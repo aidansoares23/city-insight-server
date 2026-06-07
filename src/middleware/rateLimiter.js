@@ -65,7 +65,7 @@ const AI_DAILY_USER_LIMIT = 50;
 async function userAiQuotaMiddleware(req, res, next) {
   if (NODE_ENV === "test") return next();
 
-  const userId = req.user?.userId;
+  const userId = req.user?.sub;
   if (!userId) return next(); // unauthenticated — let requireAuth handle it
 
   const now = Date.now();

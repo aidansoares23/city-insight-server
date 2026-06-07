@@ -128,7 +128,7 @@ async function getOrGenerateSummary(cityId) {
   ]);
 
   const currentReviewCount = statsSnap.exists
-    ? (statsSnap.data()?.reviewCount ?? 0)
+    ? (statsSnap.data()?.count ?? 0)
     : 0;
 
   if (cached && !shouldRegenerate(cached, currentReviewCount)) {
