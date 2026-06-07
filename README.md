@@ -355,15 +355,17 @@ Authenticated routes require a valid `ci_session` cookie (set automatically on l
 }
 ```
 
-Common codes: `NOT_FOUND`, `UNAUTHENTICATED`, `VALIDATION_ERROR`, `CSRF`, `CORS`, `RATE_LIMITED`, `BAD_CURSOR`, `INTERNAL`.
+Common codes: `NOT_FOUND`, `UNAUTHENTICATED`, `VALIDATION_ERROR`, `CSRF`, `CORS`, `RATE_LIMITED`, `DAILY_AI_LIMIT`, `BAD_CURSOR`, `INTERNAL`.
 
 **Rate limits:**
 
-| Scope                          | Limit                   | Response           |
-| ------------------------------ | ----------------------- | ------------------ |
-| General API                    | 300 req / 15 min per IP | `429 RATE_LIMITED` |
-| Auth endpoints (`/api/auth/*`) | 20 req / 15 min per IP  | `429 RATE_LIMITED` |
-| AI endpoints (`/api/ai/*`)     | 20 req / 15 min per IP  | `429 RATE_LIMITED` |
+| Scope                                          | Limit                          | Response               |
+| ---------------------------------------------- | ------------------------------ | ---------------------- |
+| General API                                    | 300 req / 15 min per IP        | `429 RATE_LIMITED`     |
+| Auth endpoints (`/api/auth/*`)                 | 20 req / 15 min per IP         | `429 RATE_LIMITED`     |
+| AI endpoints (`/api/ai/*`)                     | 20 req / 15 min per IP         | `429 RATE_LIMITED`     |
+| City list on cache miss (`GET /api/cities`)    | 30 req / 15 min per IP         | `429 RATE_LIMITED`     |
+| Per-user daily AI quota (`POST /api/ai/query`) | 50 queries / day (resets midnight UTC) | `429 DAILY_AI_LIMIT` |
 
 Rate-limited responses include a `Retry-After` header (seconds). The client should back off and retry after that interval.
 
@@ -533,11 +535,14 @@ GET /api/cities/portland-or/reviews?pageSize=10&cursorId=abc123&cursorCreatedAt=
 | Method   | Path                      | Auth     | Description                                |
 | -------- | ------------------------- | -------- | ------------------------------------------ |
 | `GET`    | `/api/me`                 | Required | Current user profile                       |
+| `PATCH`  | `/api/me`                 | Required | Update profile (display name)              |
 | `DELETE` | `/api/me`                 | Required | Permanently delete account and all reviews |
 | `GET`    | `/api/me/reviews`         | Required | All reviews by current user                |
 | `GET`    | `/api/me/favorites`       | Required | List saved favorite cities                 |
 | `PUT`    | `/api/me/favorites/:slug` | Required | Add a city to favorites (idempotent)       |
 | `DELETE` | `/api/me/favorites/:slug` | Required | Remove a city from favorites (idempotent)  |
+
+**`PATCH /api/me`** accepts `{ "displayName": "string" }` and returns `{ "ok": true, "user": { ... } }`.
 
 **`GET /api/me/reviews` query params:**
 
