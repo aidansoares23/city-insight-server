@@ -1,15 +1,14 @@
-/**
- * Convert Census "NAME" field into your slug format: "<city>-ca"
- * Example: "San Luis Obispo city, California" -> "san-luis-obispo-ca"
- * @deprecated Use `censusNameToStateSlug` for multi-state support.
- */
-function censusNameToSlug(name) {
-  const cleaned = String(name).trim();
-  const withoutSuffix = cleaned
-    .replace(/\s+(city|town|village|CDP)\s*,\s*California\s*$/i, "")
-    .replace(/\s*,\s*California\s*$/i, "");
+/** City slugs look like "san-luis-obispo-ca": lowercase letters, digits and dashes. */
+const SLUG_RE = /^[a-z0-9-]{3,50}$/;
 
-  return withoutSuffix.toLowerCase().replace(/\s+/g, "-") + "-ca";
+/** Trims and lowercases a raw slug / city id for consistent Firestore doc lookups. */
+function normalizeSlug(raw) {
+  return String(raw ?? "").trim().toLowerCase();
+}
+
+/** Returns true when `slug` (already normalized) is a well-formed city slug. */
+function isValidSlug(slug) {
+  return SLUG_RE.test(slug);
 }
 
 // Census NAME values that don't match the city's common name.
@@ -38,4 +37,4 @@ function censusNameToStateSlug(name, stateAbbr) {
   return cityName + "-" + abbr;
 }
 
-module.exports = { censusNameToSlug, censusNameToStateSlug };
+module.exports = { SLUG_RE, normalizeSlug, isValidSlug, censusNameToStateSlug };

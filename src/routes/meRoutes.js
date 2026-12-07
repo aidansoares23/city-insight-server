@@ -1,16 +1,29 @@
 const express = require("express");
+const { requireAuth } = require("../middleware/requireAuth");
+const { validateSlugParam } = require("../middleware/validateSlug");
+const {
+  getMe,
+  updateProfile,
+  deleteAccount,
+  listMyReviews,
+  listMyFavorites,
+  addFavorite,
+  removeFavorite,
+} = require("../controllers/meController");
+
 const router = express.Router();
 
-const { requireAuth } = require("../middleware/requireAuth");
-const { listMyReviews, getMe, deleteAccount, listMyFavorites, addFavorite, removeFavorite, updateProfile } = require("../controllers/meController");
+// Every /api/me route needs a signed-in user.
+router.use(requireAuth);
+router.param("slug", validateSlugParam);
 
-router.get("/", requireAuth, getMe);
-router.patch("/", requireAuth, updateProfile);
-router.get("/reviews", requireAuth, listMyReviews);
-router.delete("/", requireAuth, deleteAccount);
+router.get("/", getMe);
+router.patch("/", updateProfile);
+router.delete("/", deleteAccount);
+router.get("/reviews", listMyReviews);
 
-router.get("/favorites", requireAuth, listMyFavorites);
-router.put("/favorites/:slug", requireAuth, addFavorite);
-router.delete("/favorites/:slug", requireAuth, removeFavorite);
+router.get("/favorites", listMyFavorites);
+router.put("/favorites/:slug", addFavorite);
+router.delete("/favorites/:slug", removeFavorite);
 
 module.exports = router;

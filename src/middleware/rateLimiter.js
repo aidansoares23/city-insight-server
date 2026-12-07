@@ -3,6 +3,8 @@ const rateLimit = require("express-rate-limit");
 const { NODE_ENV } = require("../config/env");
 const { db, admin } = require("../config/firebase");
 
+const FIFTEEN_MIN = 15 * 60 * 1000;
+
 /** express-rate-limit handler that returns a 429 JSON error response. */
 function handler(req, res) {
   res.status(429).json({
@@ -13,43 +15,28 @@ function handler(req, res) {
   });
 }
 
-// General API limit — 300 req / 15 min per IP
-const apiLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: NODE_ENV === "test" ? 0 : 300, // 0 = disabled in tests
-  standardHeaders: "draft-7",
-  legacyHeaders: false,
-  handler,
-});
+/** Builds a per-IP limiter; `max: 0` disables it in tests. */
+function perIpLimiter(max) {
+  return rateLimit({
+    windowMs: FIFTEEN_MIN,
+    max: NODE_ENV === "test" ? 0 : max,
+    standardHeaders: "draft-7",
+    legacyHeaders: false,
+    handler,
+  });
+}
 
-// Auth limit — 20 req / 15 min per IP (stricter for login)
-const authLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: NODE_ENV === "test" ? 0 : 20,
-  standardHeaders: "draft-7",
-  legacyHeaders: false,
-  handler,
-});
+// General API limit for every /api route.
+const apiLimiter = perIpLimiter(300);
 
-// AI limit — tight because each query can trigger up to 8 Anthropic API calls
-const aiLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: NODE_ENV === "test" ? 0 : 20,
-  standardHeaders: "draft-7",
-  legacyHeaders: false,
-  handler,
-});
+// Login is the brute-force target, so it's much stricter.
+const authLimiter = perIpLimiter(20);
 
-// Expensive public endpoint limit — applied to routes that trigger fetchAllCityRows()
-// on cache miss (~900 Firestore reads). Tighter than the general limit to protect
-// against cache-busting abuse from a single IP.
-const expensivePublicLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: NODE_ENV === "test" ? 0 : 30,
-  standardHeaders: "draft-7",
-  legacyHeaders: false,
-  handler,
-});
+// Each AI query can trigger up to 8 Anthropic calls.
+const aiLimiter = perIpLimiter(20);
+
+// City summaries can trigger a paid AI generation on a cache miss.
+const summaryLimiter = perIpLimiter(60);
 
 // ---------------------------------------------------------------------------
 // Per-user daily AI quota — enforced in addition to the IP-based aiLimiter.
@@ -69,9 +56,9 @@ async function userAiQuotaMiddleware(req, res, next) {
   if (!userId) return next(); // unauthenticated — let requireAuth handle it
 
   const now = Date.now();
-  const todayMidnightUtc = new Date();
-  todayMidnightUtc.setUTCHours(24, 0, 0, 0); // next midnight UTC
-  const resetAt = todayMidnightUtc.getTime();
+  const nextMidnightUtc = new Date();
+  nextMidnightUtc.setUTCHours(24, 0, 0, 0);
+  const resetAt = nextMidnightUtc.getTime();
 
   try {
     const ref = db.collection("aiQuota").doc(userId);
@@ -83,9 +70,7 @@ async function userAiQuotaMiddleware(req, res, next) {
       return next();
     }
 
-    const { count } = snap.data();
-
-    if (count >= AI_DAILY_USER_LIMIT) {
+    if (snap.data().count >= AI_DAILY_USER_LIMIT) {
       return res.status(429).json({
         error: {
           code: "DAILY_AI_LIMIT",
@@ -95,12 +80,12 @@ async function userAiQuotaMiddleware(req, res, next) {
     }
 
     await ref.update({ count: admin.firestore.FieldValue.increment(1) });
-    next();
+    return next();
   } catch (err) {
     // Fail open so a Firestore outage doesn't block all AI queries
     console.error("[aiQuota] Firestore error, allowing request:", err.message);
-    next();
+    return next();
   }
 }
 
-module.exports = { apiLimiter, authLimiter, aiLimiter, expensivePublicLimiter, userAiQuotaMiddleware };
+module.exports = { apiLimiter, authLimiter, aiLimiter, summaryLimiter, userAiQuotaMiddleware };

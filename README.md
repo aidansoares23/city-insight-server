@@ -64,71 +64,57 @@ REST API backend for City Insight, a platform where users discover cities, brows
 
 ```
 src/
-├── app.js                  # Express app: middleware, CORS, route mounting
-├── index.js                # Entry point (binds port)
+├── app.js                  # Express app: middleware, CORS, health, route mounting
+├── index.js                # Entry point: binds port, graceful SIGTERM shutdown
 ├── config/
-│   ├── anthropic.js        # Anthropic SDK client init
+│   ├── anthropic.js        # Anthropic SDK client + model id
 │   ├── env.js              # Env var validation and export
 │   └── firebase.js         # Firebase Admin SDK init (emulator-aware)
-├── routes/                 # Thin route layer — wires URLs to controllers
-│   ├── authRoutes.js
-│   ├── cityRoutes.js
-│   ├── meRoutes.js
-│   └── aiRoutes.js
-├── controllers/            # HTTP layer — parses requests, calls services
-│   ├── aiController.js     # AI query handler; intent detection, tool loop, ai_logs write
-│   ├── authController.js
-│   ├── cityController.js
-│   ├── meController.js
-│   ├── reactionController.js
-│   └── reviewController.js # Create / update / delete reviews per city
-├── services/               # Business logic + Firestore transactions
+├── routes/                 # URL → middleware → controller; validates :slug once via router.param
+├── controllers/            # HTTP layer: parse/validate input, call a service, shape the response.
+│                           # Async handlers just throw — Express 5 forwards rejections to errorHandler.
+├── services/               # Business logic + Firestore reads/writes/transactions
+│   ├── ai/
+│   │   ├── agent.js        # answerQuery(): ranking fast path + model↔tool loop
+│   │   ├── intent.js       # Pure: ranking metric / order / state detection
+│   │   ├── model.js        # Anthropic call wrapper; upstream errors → 503 AI_UNAVAILABLE
+│   │   ├── prompt.js       # System prompt + city-line sanitizing
+│   │   └── sessionStore.js # ai_sessions history + ai_logs audit writes
 │   ├── aiQueryService.js   # AI tool implementations (getCity, rankCities, filterCities, …)
-│   ├── aiSummaryService.js # City summary generation and caching
-│   ├── airQualityService.js # OpenAQ API client (air quality / AQI data)
-│   ├── censusService.js    # Census ACS API client (population, median rent)
-│   ├── cityService.js      # City list (search/sort/paginate), details, attractions; in-memory caches
-│   ├── fbiService.js       # FBI Crime Data Explorer API client (crime rates)
-│   ├── foursquareService.js # OpenStreetMap Overpass API client → places by category
-│   ├── meService.js        # User profile, review history, favorites, account deletion
-│   ├── reactionService.js  # Review reactions (upsert, delete, count)
-│   └── reviewService.js    # Upsert/delete with atomic stats recomputation
+│   ├── aiSummaryService.js # City snapshot generation + caching (exact-slug, deduped)
+│   ├── cityService.js      # City list/search/sort, details, attractions, recommendations
+│   ├── meService.js        # Profile, review history, favorites, account deletion
+│   ├── reactionService.js  # Review reactions
+│   ├── reviewService.js    # Review upsert/delete with atomic stats recomputation
+│   └── *Service.js         # External API clients used by the admin CLI (Census, FBI, OpenAQ, Overpass)
 ├── middleware/
-│   ├── errorHandlers.js    # 404 handler + central error formatter
-│   ├── optionalAuth.js     # JWT validation — sets req.user if valid, never 401
-│   ├── rateLimiter.js      # Per-IP rate limiters (auth, AI, general)
-│   └── requireAuth.js      # JWT validation, CSRF-lite, dev bypass
+│   ├── authHelpers.js      # Session cookie → req.user, dev-bypass helpers
+│   ├── csrf.js             # CSRF-lite X-Requested-With check
+│   ├── errorHandlers.js    # 404 handler + central error formatter (hides 5xx detail in prod)
+│   ├── optionalAuth.js     # Sets req.user if signed in, never 401s
+│   ├── rateLimiter.js      # Per-IP limiters + per-user daily AI quota
+│   ├── requireAuth.js      # Session + CSRF-lite enforcement, dev bypass
+│   └── validateSlug.js     # router.param handler: normalize :slug, 404 malformed ones
 ├── utils/
 │   ├── cityMetrics.js      # Objective metrics with pipeline ownership model
-│   └── cityStats.js        # Aggregation math, livability formulas (v0 fallback + v1 relative), norms computation
+│   └── cityStats.js        # Aggregation math, livability formulas (v0 fallback + v1 relative), norms
 ├── lib/                    # Pure utilities
-│   ├── aiTools.js          # Anthropic tool definitions for the AI query endpoint
-│   ├── errors.js           # AppError class
-│   ├── firestore.js        # Timestamp helpers, cursor helpers
+│   ├── aiTools.js          # Anthropic tool definitions
+│   ├── errors.js           # AppError + badRequest/notFound/… helpers
+│   ├── firestore.js        # Timestamp + cursor helpers
 │   ├── meta.js             # Namespaced metadata builder for metrics pipelines
-│   ├── numbers.js          # toNumOrNull, clamp, normalize, rangeScore, rangeScoreInverted
+│   ├── numbers.js          # toNumOrNull, clamp, rangeScore, …
 │   ├── objects.js          # isPlainObject
-│   ├── reviews.js          # Validation rules, deterministic ID (HMAC-SHA-256)
-│   └── slugs.js            # Slug normalization
-└── scripts/
-    ├── ci.js               # Admin CLI entrypoint (Commander.js)
-    ├── devInit.js          # One-off dev environment initialization
-    ├── seedMissingReviews.js # One-off: seeds fake reviews for cities with no reviews
-    └── tasks/
-        ├── airQuality.js   # OpenAQ API → city AQI sync
-        ├── attractions.js  # Overpass API → city_attractions sync
-        ├── cities.js       # city-upsert / city-upsert-batch tasks
-        ├── livability.js   # Livability score recomputation (computes + stores norms on --all)
-        ├── metrics.js      # ACS Census sync
-        ├── run.js          # Pipeline orchestrator
-        ├── safety.js       # Legacy: crime CSV → safety scores
-        ├── safetyApi.js    # FBI Crime Data Explorer API → safety scores
-        ├── stats.js        # Review aggregate recomputation
-        └── summaries.js    # AI city summary generation
+│   ├── reviews.js          # Review validation, deterministic ID (HMAC-SHA-256)
+│   ├── slugs.js            # Slug validation/normalization, Census name → slug
+│   └── ttlCache.js         # In-memory TTL cache with size cap + in-flight dedupe
+└── scripts/                # Admin CLI (`npm run admin -- <command>`) and one-off seeders
+    ├── ci.js
+    ├── devInit.js
+    ├── seedMissingReviews.js
+    └── tasks/              # metrics, safety(-api), air-quality, stats, livability, attractions, summaries, run
 
-test/                       # Node built-in test runner, all services mocked
-data/
-└── cities-ca-batch.json    # California cities seed data
+test/                       # Node built-in test runner; Firestore/Anthropic mocked via require.cache
 ```
 
 ### Firestore collections
@@ -156,13 +142,14 @@ A request travels through four layers:
 routes/        Declares the URL pattern and attaches middleware (requireAuth, optionalAuth)
 controllers/   Parses + validates the HTTP request, calls a service, shapes the response
 services/      Business logic, Firestore reads/writes, transactions
-lib/ + utils/  Pure functions — no I/O, fully unit-testable
+lib/           Pure functions — no I/O, fully unit-testable
+utils/         Scoring math (pure) plus the Firestore helpers that apply it
 ```
 
 **Adding a new endpoint:**
 
 1. Add the route in the appropriate `routes/` file.
-2. Write a controller function that validates input and calls a service.
+2. Write an async controller that validates input (throw `badRequest(...)` on bad input) and calls a service.
 3. Write (or extend) the service function for the business logic.
 4. Add unit tests in `test/` — mock the Firestore calls with the existing pattern.
 
@@ -268,6 +255,7 @@ openssl rand -hex 32   # use once for SESSION_JWT_SECRET, once for REVIEW_ID_SAL
 | `DEV_AUTH_BYPASS`               | No               | `true` to skip Google auth locally. Localhost-only; hard-blocked in prod    |
 | `AI_ENABLED`                    | No (def true)    | `false` to disable the `/api/ai` endpoints without removing the API key     |
 | `FIRESTORE_EMULATOR_HOST`       | No               | Firestore emulator address (e.g. `localhost:8080`) for local development    |
+| `TRUST_PROXY_HOPS`              | No (def 1)       | Proxies in front of the app in prod; decides `req.ip` for rate limiting. See `config/env.js` before raising it |
 
 ---
 
@@ -286,8 +274,17 @@ The server starts at `http://localhost:3000` (or `$PORT`).
 **Health check:**
 
 ```bash
-curl http://localhost:3000/health
+curl http://localhost:3000/health      # Render's health check path
+curl http://localhost:3000/api/health  # same handler, reachable through the Vercel /api rewrite
 ```
+
+Both return `{ ok, service, ts, uptimeS }` with `Cache-Control: no-store`, touch no database, and skip rate limiting, so they answer as soon as the process is up.
+
+### Render free tier: cold starts
+
+Free Render instances sleep after ~15 minutes without traffic and take roughly 30–60 seconds to boot. The client handles this on every route: it pings `/api/health` as soon as the app loads, holds API requests until the server answers, shows a "waking up" notice only if that takes more than a couple of seconds, and sends a light heartbeat while a tab is visible so an active visitor doesn't hit a cold server mid-session. On the server side, startup is kept fast (Firestore work happens after `listen`), and the city list cache is warmed in the background.
+
+In the Render dashboard, set **Health Check Path** to `/health`.
 
 ### Dev Auth Bypass
 
@@ -355,7 +352,9 @@ Authenticated routes require a valid `ci_session` cookie (set automatically on l
 }
 ```
 
-Common codes: `NOT_FOUND`, `UNAUTHENTICATED`, `VALIDATION_ERROR`, `CSRF`, `CORS`, `RATE_LIMITED`, `DAILY_AI_LIMIT`, `BAD_CURSOR`, `INTERNAL`.
+Common codes: `NOT_FOUND`, `UNAUTHENTICATED`, `INVALID_ID_TOKEN`, `VALIDATION_ERROR`, `CSRF`, `CORS`, `RATE_LIMITED`, `DAILY_AI_LIMIT`, `AI_UNAVAILABLE`, `AI_DISABLED`, `BAD_CURSOR`, `INTERNAL`.
+
+Malformed city slugs (anything not matching `^[a-z0-9-]{3,50}$` after lowercasing) return `404 NOT_FOUND`. In production, unexpected 5xx errors return a generic `"Internal server error"` message; the details go to the server log only.
 
 **Rate limits:**
 
@@ -364,24 +363,22 @@ Common codes: `NOT_FOUND`, `UNAUTHENTICATED`, `VALIDATION_ERROR`, `CSRF`, `CORS`
 | General API                                    | 300 req / 15 min per IP        | `429 RATE_LIMITED`     |
 | Auth endpoints (`/api/auth/*`)                 | 20 req / 15 min per IP         | `429 RATE_LIMITED`     |
 | AI endpoints (`/api/ai/*`)                     | 20 req / 15 min per IP         | `429 RATE_LIMITED`     |
-| City list on cache miss (`GET /api/cities`)    | 30 req / 15 min per IP         | `429 RATE_LIMITED`     |
+| City AI summaries (`GET /api/cities/:slug/summary`) | 60 req / 15 min per IP    | `429 RATE_LIMITED`     |
 | Per-user daily AI quota (`POST /api/ai/query`) | 50 queries / day (resets midnight UTC) | `429 DAILY_AI_LIMIT` |
 
 Rate-limited responses include a `Retry-After` header (seconds). The client should back off and retry after that interval.
 
 **For contributors — how errors propagate:**
 
-Services and controllers signal errors by throwing `AppError` from `lib/errors.js`. The central error handler in `middleware/errorHandlers.js` catches it and formats the response. Never call `res.status(...).json(...)` directly for domain errors — throw instead:
+Services and controllers signal errors by throwing an `AppError` (or one of the helpers) from `lib/errors.js`. The central error handler in `middleware/errorHandlers.js` formats the response. Express 5 forwards rejected promises from async handlers automatically, so controllers don't need `try/catch`:
 
 ```js
-const { AppError } = require("../lib/errors");
+const { notFound } = require("../lib/errors");
 
-// In a service:
-throw new AppError("City not found", { status: 404, code: "NOT_FOUND" });
-
-// In a controller, unexpected errors are passed to Express's error pipeline:
-} catch (err) {
-  next(err);
+async function getThing(req, res) {
+  const thing = await thingService.get(req.params.id);
+  if (!thing) throw notFound("Thing not found");
+  res.json({ thing });
 }
 ```
 

@@ -1,5 +1,8 @@
+const { NODE_ENV } = require("../config/env");
+const { AppError } = require("../lib/errors");
+
 /** Express middleware that returns a `404 NOT_FOUND` JSON response for unmatched routes. */
-function notFoundHandler(req, res, next) {
+function notFoundHandler(req, res) {
   res.status(404).json({
     error: {
       code: "NOT_FOUND",
@@ -8,45 +11,54 @@ function notFoundHandler(req, res, next) {
   });
 }
 
+/** Picks a valid HTTP error status from an error, defaulting to 500. */
+function statusOf(err) {
+  // body-parser and http-errors use `status`/`statusCode`; AppError uses `status`.
+  const status = Number(err?.status ?? err?.statusCode);
+  return Number.isInteger(status) && status >= 400 && status <= 599 ? status : 500;
+}
+
 /**
  * Express error-handling middleware (4-arg signature).
- * Logs the error, derives HTTP status/code/message from the error object (falling back to 500/INTERNAL),
- * and returns a JSON `{ error }` payload. Attaches `details` when present.
+ * Returns `{ error: { code, message, details? } }`.
+ *
+ * 5xx messages are replaced with a generic one in production so internal
+ * details (Firestore errors, missing env vars, SDK messages) never reach clients.
+ * 4xx errors are expected traffic and are not logged as errors.
  */
+// eslint-disable-next-line no-unused-vars
 function errorHandler(err, req, res, next) {
-  const status = Number.isFinite(Number(err?.status)) ? Number(err.status) : 500;
+  const status = statusOf(err);
+  const isServerError = status >= 500;
+  const isProd = NODE_ENV === "production";
+  // AppErrors are written by us, so their code and message are safe to return.
+  // Anything else that is a 5xx is an unexpected failure and stays opaque in prod.
+  const trusted = err instanceof AppError || !isServerError;
 
   const code =
-    typeof err?.code === "string" && err.code.trim()
+    trusted && typeof err?.code === "string" && err.code.trim()
       ? err.code
-      : status === 500
-      ? "INTERNAL"
-      : "ERROR";
+      : isServerError
+        ? "INTERNAL"
+        : "ERROR";
 
+  const rawMessage = typeof err?.message === "string" ? err.message.trim() : "";
   const message =
-    typeof err?.message === "string" && err.message.trim()
-      ? err.message
-      : status === 500
+    isServerError && isProd && !trusted
       ? "Internal server error"
-      : "Request failed";
+      : rawMessage || (isServerError ? "Internal server error" : "Request failed");
 
-  const isProd = process.env.NODE_ENV === "production";
-  console.error("ERROR:", {
-    status,
-    code,
-    message,
-    ...(isProd ? {} : { details: err?.details, stack: err?.stack }),
-  });
-
-  const payload = { error: { code, message } };
-  if (err?.details && typeof err.details === "object") {
-    payload.error.details = err.details;
+  if (isServerError) {
+    console.error(`[error] ${req.method} ${req.originalUrl} → ${status} ${code}:`, rawMessage, isProd ? "" : err?.stack);
   }
 
+  if (res.headersSent) return;
+
+  const payload = { error: { code, message } };
+  if (!isServerError && err?.details && typeof err.details === "object") {
+    payload.error.details = err.details;
+  }
   res.status(status).json(payload);
 }
 
-module.exports = {
-  notFoundHandler,
-  errorHandler,
-};
+module.exports = { notFoundHandler, errorHandler };

@@ -1,6 +1,16 @@
 node_modules
 .env
+.env.*
+!.env.example
 
+# Credentials (service account keys etc.)
 secrets/
 *.json
 .DS_STORE
+.DS_Store
+
+# Local data and tooling — may contain production snapshots; never commit
+.snapshots/
+.cache/
+.experiment/
+*.log

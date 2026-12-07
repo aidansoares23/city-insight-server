@@ -8,12 +8,51 @@ const {
   assertSumsNonNegative,
   computeAverages,
   normalizeFlatCityMetrics,
-  computeLivabilityV0,
-  computeLivabilityV1,
+  computeLivability,
 } = require("../utils/cityStats");
 
 const { makeReviewId } = require("../lib/reviews");
 const { AppError } = require("../lib/errors");
+
+/** Firestore refs touched by a review write for one city. */
+function refsFor(cityId, reviewId) {
+  return {
+    cityRef: db.collection("cities").doc(cityId),
+    reviewRef: db.collection("reviews").doc(reviewId),
+    statsRef: db.collection("city_stats").doc(cityId),
+    metricsRef: db.collection("city_metrics").doc(cityId),
+    normsRef: db.collection("livability_config").doc("norms"),
+  };
+}
+
+/**
+ * Applies a review delta to the running city_stats and recomputes livability.
+ * Pure: takes the snapshots read inside the transaction, returns the stats patch.
+ */
+function nextStatsPatch({ cityId, statsSnap, metricsSnap, normsSnap, deltaCount, applySums }) {
+  const prevStats = statsSnap.exists ? statsSnap.data() || {} : {};
+  const nextCount = Math.max(0, Number(prevStats.count ?? 0) + deltaCount);
+  const nextSums = applySums(normalizeRatings(prevStats.sums));
+
+  assertSumsNonNegative({ cityId, sums: nextSums });
+
+  const averages = computeAverages(nextCount, nextSums);
+  const metrics = normalizeFlatCityMetrics(cityId, metricsSnap.exists ? metricsSnap.data() || {} : {});
+  const norms = normsSnap.exists ? normsSnap.data() : null;
+
+  return {
+    cityId,
+    count: nextCount,
+    sums: nextSums,
+    livability: computeLivability({ averages, metrics, norms }),
+    ...updatedTimestamp(),
+  };
+}
+
+/** Throws the 404 used when a review targets a city that doesn't exist. */
+function cityNotFound() {
+  return new AppError("City not found", { status: 404, code: "CITY_NOT_FOUND" });
+}
 
 /*
  * Atomically create or update a review and recompute city_stats + livability
@@ -38,61 +77,40 @@ async function upsertMyReviewForCity({
   const uid = String(userId).trim();
   const reviewId = makeReviewId(uid, cityId);
 
-  const cityRef    = db.collection("cities").doc(cityId);
-  const reviewRef  = db.collection("reviews").doc(reviewId);
-  const statsRef   = db.collection("city_stats").doc(cityId);
-  const metricsRef = db.collection("city_metrics").doc(cityId);
-  const normsRef   = db.collection("livability_config").doc("norms");
+  const { cityRef, reviewRef, statsRef, metricsRef, normsRef } = refsFor(cityId, reviewId);
 
   const txResult = await db.runTransaction(async (tx) => {
     // 1. City must exist before accepting a review.
     const citySnap = await tx.get(cityRef);
-    if (!citySnap.exists) {
-      throw new AppError("City not found", {
-        status: 404,
-        code: "CITY_NOT_FOUND",
-      });
-    }
+    if (!citySnap.exists) throw cityNotFound();
 
-    // 2. Determine create vs. update and snapshot previous ratings for delta math.
+    // 2. Create vs. update, and previous ratings for the delta.
     const reviewSnap = await tx.get(reviewRef);
     const isNew = !reviewSnap.exists;
-    const prevData = reviewSnap.exists ? reviewSnap.data() || {} : {};
+    const prevData = isNew ? {} : reviewSnap.data() || {};
     const prevRatings = normalizeRatings(prevData.ratings);
 
-    // 3–5. Fetch aggregate state, metrics, and distribution norms in parallel.
+    // 3–5. Aggregate state, metrics, and distribution norms.
     const [statsSnap, metricsSnap, normsSnap] = await Promise.all([
       tx.get(statsRef),
       tx.get(metricsRef),
       tx.get(normsRef),
     ]);
 
-    const prevStats = statsSnap.exists ? statsSnap.data() || {} : {};
-    const prevCount = Number(prevStats.count ?? 0);
-    const prevSums = normalizeRatings(prevStats.sums);
-
-    // On create: delta = full new ratings. On update: delta = new − old.
+    // On create: add the full ratings. On update: add (new − old).
     const normalizedRatings = normalizeRatings(ratings);
-    const deltaCount = isNew ? 1 : 0;
-    const deltaRatings = isNew
-      ? normalizedRatings
-      : subRatings(normalizedRatings, prevRatings);
+    const deltaRatings = isNew ? normalizedRatings : subRatings(normalizedRatings, prevRatings);
 
-    const nextCount = Math.max(0, prevCount + deltaCount);
-    const nextSums = addRatings(prevSums, deltaRatings);
+    const statsPatch = nextStatsPatch({
+      cityId,
+      statsSnap,
+      metricsSnap,
+      normsSnap,
+      deltaCount: isNew ? 1 : 0,
+      applySums: (sums) => addRatings(sums, deltaRatings),
+    });
 
-    assertSumsNonNegative({ cityId, sums: nextSums });
-
-    const averages = computeAverages(nextCount, nextSums);
-
-    const metricsDoc = metricsSnap.exists ? metricsSnap.data() || {} : {};
-    const metrics = normalizeFlatCityMetrics(cityId, metricsDoc);
-    const norms   = normsSnap.exists ? normsSnap.data() : null;
-    const livability = norms
-      ? computeLivabilityV1({ averages, metrics, norms })
-      : computeLivabilityV0({ averages, metrics });
     const now = admin.firestore.Timestamp.now();
-
     const reviewPatch = {
       userId: uid,
       cityId,
@@ -104,17 +122,9 @@ async function upsertMyReviewForCity({
     };
 
     tx.set(reviewRef, reviewPatch, { merge: true });
-
-    const statsPatch = {
-      cityId,
-      count: nextCount,
-      sums: nextSums,
-      livability,
-      ...updatedTimestamp(),
-    };
     tx.set(statsRef, statsPatch, { merge: true });
 
-    // Build response data with a local timestamp to avoid a post-transaction read.
+    // Response data built locally to avoid a post-transaction read.
     // createdAt is preserved from the existing doc on updates.
     const reviewData = {
       userId: uid,
@@ -152,31 +162,17 @@ async function getMyReviewForCity({ cityId, userId }) {
 async function deleteMyReviewForCity({ cityId, userId }) {
   const reviewId = makeReviewId(String(userId).trim(), cityId);
 
-  const cityRef    = db.collection("cities").doc(cityId);
-  const reviewRef  = db.collection("reviews").doc(reviewId);
-  const statsRef   = db.collection("city_stats").doc(cityId);
-  const metricsRef = db.collection("city_metrics").doc(cityId);
-  const normsRef   = db.collection("livability_config").doc("norms");
+  const { cityRef, reviewRef, statsRef, metricsRef, normsRef } = refsFor(cityId, reviewId);
 
   await db.runTransaction(async (tx) => {
     const citySnap = await tx.get(cityRef);
-    if (!citySnap.exists) {
-      throw new AppError("City not found", {
-        status: 404,
-        code: "CITY_NOT_FOUND",
-      });
-    }
+    if (!citySnap.exists) throw cityNotFound();
 
     const reviewSnap = await tx.get(reviewRef);
     if (!reviewSnap.exists) {
-      throw new AppError("Review not found", {
-        status: 404,
-        code: "NOT_FOUND",
-      });
+      throw new AppError("Review not found", { status: 404, code: "NOT_FOUND" });
     }
-
-    const existing = reviewSnap.data() || {};
-    const oldRatings = normalizeRatings(existing.ratings || {});
+    const oldRatings = normalizeRatings(reviewSnap.data()?.ratings || {});
 
     const [statsSnap, metricsSnap, normsSnap] = await Promise.all([
       tx.get(statsRef),
@@ -184,37 +180,17 @@ async function deleteMyReviewForCity({ cityId, userId }) {
       tx.get(normsRef),
     ]);
 
-    const prevStats = statsSnap.exists ? statsSnap.data() || {} : {};
-    const prevCount = Number(prevStats.count ?? 0);
-    const prevSums = normalizeRatings(prevStats.sums);
-
-    const nextCount = Math.max(0, prevCount - 1);
-    const nextSums = subRatings(prevSums, oldRatings);
-
-    assertSumsNonNegative({ cityId, sums: nextSums });
-
-    const averages = computeAverages(nextCount, nextSums);
-
-    const metricsDoc = metricsSnap.exists ? metricsSnap.data() || {} : {};
-    const metrics = normalizeFlatCityMetrics(cityId, metricsDoc);
-    const norms   = normsSnap.exists ? normsSnap.data() : null;
-    const livability = norms
-      ? computeLivabilityV1({ averages, metrics, norms })
-      : computeLivabilityV0({ averages, metrics });
+    const statsPatch = nextStatsPatch({
+      cityId,
+      statsSnap,
+      metricsSnap,
+      normsSnap,
+      deltaCount: -1,
+      applySums: (sums) => subRatings(sums, oldRatings),
+    });
 
     tx.delete(reviewRef);
-
-    tx.set(
-      statsRef,
-      {
-        cityId,
-        count: nextCount,
-        sums: nextSums,
-        livability,
-        ...updatedTimestamp(),
-      },
-      { merge: true },
-    );
+    tx.set(statsRef, statsPatch, { merge: true });
   });
 
   invalidateCityListCache();

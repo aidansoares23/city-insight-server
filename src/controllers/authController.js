@@ -1,10 +1,17 @@
 const jwt = require("jsonwebtoken");
 const { OAuth2Client } = require("google-auth-library");
 const { GOOGLE_CLIENT_ID, SESSION_JWT_SECRET, NODE_ENV } = require("../config/env");
+const { SESSION_COOKIE } = require("../middleware/authHelpers");
+const { AppError, badRequest, unauthorized } = require("../lib/errors");
 
 const googleClient = new OAuth2Client(GOOGLE_CLIENT_ID);
+const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 7; // 7 days
 
-/** Returns Express `res.cookie` options; sets `secure` and `sameSite: "none"` in production for cross-site cookies. */
+/**
+ * Cookie options for the session cookie. In production the client (Vercel) and
+ * API (Render) are different sites unless proxied, so the cookie must be
+ * `secure` + `sameSite: "none"` to be sent cross-site.
+ */
 function cookieOptions() {
   const isProd = NODE_ENV === "production";
   return {
@@ -12,64 +19,52 @@ function cookieOptions() {
     secure: isProd,
     sameSite: isProd ? "none" : "lax",
     path: "/",
-    maxAge: 1000 * 60 * 60 * 24 * 7,
+    maxAge: SESSION_TTL_MS,
   };
 }
 
-/** Verifies a Google ID token, signs a 7-day session JWT, sets the `ci_session` httpOnly cookie, and returns the user payload. */
-async function login(req, res, next) {
+/** Verifies a Google ID token and returns its payload, or throws 401. */
+async function verifyGoogleIdToken(idToken) {
   try {
-    const idToken = String(req.body?.idToken || "").trim();
-    if (!idToken) {
-      return res.status(400).json({
-        error: { code: "BAD_REQUEST", message: "Missing idToken" },
-      });
-    }
-    if (!GOOGLE_CLIENT_ID) {
-      return res.status(500).json({
-        error: { code: "SERVER_MISCONFIG", message: "Server configuration error" },
-      });
-    }
-
-    const ticket = await googleClient.verifyIdToken({
-      idToken,
-      audience: GOOGLE_CLIENT_ID,
-    });
-    const googlePayload = ticket.getPayload();
-
-    const sessionToken = jwt.sign(
-      {
-        sub: googlePayload.sub,
-        email: googlePayload.email || null,
-        name: googlePayload.name || null,
-        picture: googlePayload.picture || null,
-        emailVerified: googlePayload.email_verified ?? false,
-      },
-      SESSION_JWT_SECRET,
-      { expiresIn: "7d" },
-    );
-
-    res.cookie("ci_session", sessionToken, cookieOptions());
-
-    return res.json({
-      ok: true,
-      user: {
-        sub: googlePayload.sub,
-        email: googlePayload.email || null,
-        name: googlePayload.name || null,
-        picture: googlePayload.picture || null,
-        emailVerified: googlePayload.email_verified ?? false,
-      },
-    });
-  } catch (err) {
-    return next(err);
+    const ticket = await googleClient.verifyIdToken({ idToken, audience: GOOGLE_CLIENT_ID });
+    const payload = ticket.getPayload();
+    if (!payload?.sub) throw new Error("token has no subject");
+    return payload;
+  } catch {
+    // Expired, wrong audience, malformed... all mean "not signed in", not a server fault.
+    throw unauthorized("Google sign-in could not be verified. Please try again.", "INVALID_ID_TOKEN");
   }
 }
 
-/** Clears the `ci_session` cookie and returns `{ ok: true }`. */
+/**
+ * POST /api/auth/login — verifies a Google ID token, sets the 7-day `ci_session`
+ * httpOnly cookie, and returns the user.
+ */
+async function login(req, res) {
+  const idToken = String(req.body?.idToken || "").trim();
+  if (!idToken) throw badRequest("Missing idToken");
+  if (!GOOGLE_CLIENT_ID) {
+    throw new AppError("Server configuration error", { status: 500, code: "SERVER_MISCONFIG" });
+  }
+
+  const google = await verifyGoogleIdToken(idToken);
+  const user = {
+    sub: google.sub,
+    email: google.email || null,
+    name: google.name || null,
+    picture: google.picture || null,
+    emailVerified: google.email_verified ?? false,
+  };
+
+  const sessionToken = jwt.sign(user, SESSION_JWT_SECRET, { expiresIn: "7d" });
+  res.cookie(SESSION_COOKIE, sessionToken, cookieOptions());
+  res.json({ ok: true, user });
+}
+
+/** POST /api/auth/logout — clears the session cookie. */
 function logout(_req, res) {
-  res.clearCookie("ci_session", { ...cookieOptions(), maxAge: 0 });
-  return res.json({ ok: true });
+  res.clearCookie(SESSION_COOKIE, { ...cookieOptions(), maxAge: 0 });
+  res.json({ ok: true });
 }
 
 module.exports = { login, logout };

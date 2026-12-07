@@ -2,15 +2,10 @@ const { db, admin } = require("../config/firebase");
 const { computeAveragesFromStats } = require("../utils/cityStats");
 const { getCityMetrics } = require("../utils/cityMetrics");
 const { tsToIso, buildNextCursorFromDoc } = require("../lib/firestore");
-const { toNumOrNull } = require("../lib/numbers");
-const { AppError } = require("../lib/errors");
-
-/** Trims and lowercases a raw city ID / slug for consistent Firestore doc lookups. */
-function normalizeId(rawId) {
-  return String(rawId ?? "")
-    .trim()
-    .toLowerCase();
-}
+const { toNumOrNull, medianRentToAffordability10, normalizeSafetyTo10 } = require("../lib/numbers");
+const { notFound } = require("../lib/errors");
+const { normalizeSlug: normalizeId } = require("../lib/slugs");
+const { createTtlCache } = require("../lib/ttlCache");
 
 /**
  * Descending comparator that sorts `null` values to the end.
@@ -36,136 +31,96 @@ function cmpNullLastAsc(a, b) {
 }
 
 // ---------------------------------------------------------------------------
-// City list cache — avoids 3N Firestore reads on every Cities page load.
-// Stores the merged rows (city + stats + metrics) before search/sort/limit.
-// TTL of 15 minutes; sync scripts can call invalidateCityListCache() after writes.
-// NOTE: this cache is per-process (in-memory). It resets on server restart and
-// is not shared across multiple instances. Budget ~900 Firestore reads per miss.
+// Caches (per-process, in-memory — see lib/ttlCache.js)
+//
+// cityRows:    merged city + stats + metrics rows for every city. One miss
+//              costs ~3N Firestore reads (~300 for ~100 cities), so it is warmed
+//              on startup and shared by the list, recommend and AI tools.
+// details:     per-city detail payloads; invalidated on every review write.
+// attractions: per-city things-to-do; only changes during the weekly sync
+//              (which runs as a separate CLI process, so it expires by TTL).
 // ---------------------------------------------------------------------------
-let cityListCache = { rows: null, loadedAt: 0 };
-let cityListInflight = null;
-const CITY_LIST_CACHE_TTL_MS = 15 * 60 * 1000;
+const ALL_ROWS_KEY = "all";
+const cityRowsCache = createTtlCache({ ttlMs: 15 * 60 * 1000 });
+const cityDetailsCache = createTtlCache({ ttlMs: 5 * 60 * 1000, maxEntries: 500 });
+const cityAttractionsCache = createTtlCache({ ttlMs: 10 * 60 * 1000, maxEntries: 500 });
 
 /** Clears the city list cache. Call after any write that changes city data. */
 function invalidateCityListCache() {
-  cityListCache = { rows: null, loadedAt: 0 };
+  cityRowsCache.clear();
 }
-
-/**
- * Warms the city list cache proactively (e.g. on server startup).
- * Returns immediately if cache is already fresh.
- */
-async function warmCityListCache() {
-  await fetchAllCityRows();
-}
-
-/**
- * Fetches and merges all city rows (city + stats + metrics) from Firestore,
- * with a short in-memory cache to prevent repeated full-collection reads.
- */
-async function fetchAllCityRows() {
-  if (
-    cityListCache.rows &&
-    Date.now() - cityListCache.loadedAt < CITY_LIST_CACHE_TTL_MS
-  ) {
-    return cityListCache.rows;
-  }
-  if (cityListInflight) return cityListInflight;
-
-  cityListInflight = (async () => {
-    const snap = await db.collection("cities").orderBy("name", "asc").get();
-
-    const baseCities = snap.docs.map((doc) => {
-      const d = doc.data() || {};
-      return {
-        id: doc.id,
-        slug: d.slug ?? doc.id,
-        name: d.name ?? null,
-        state: d.state ?? null,
-        lat: d.lat ?? null,
-        lng: d.lng ?? null,
-      };
-    });
-
-    const statsRefs = baseCities.map((c) =>
-      db.collection("city_stats").doc(c.id),
-    );
-    const metricsRefs = baseCities.map((c) =>
-      db.collection("city_metrics").doc(c.id),
-    );
-
-    const [statsSnaps, metricsSnaps] = await Promise.all([
-      statsRefs.length ? db.getAll(...statsRefs) : Promise.resolve([]),
-      metricsRefs.length ? db.getAll(...metricsRefs) : Promise.resolve([]),
-    ]);
-
-    const rows = baseCities.map((city, idx) => {
-      const statsDoc = statsSnaps[idx]?.exists
-        ? statsSnaps[idx].data() || {}
-        : {};
-      const metricsDoc = metricsSnaps[idx]?.exists
-        ? metricsSnaps[idx].data() || {}
-        : {};
-
-      const { averages } = computeAveragesFromStats(statsDoc);
-
-      return {
-        id: city.id,
-        slug: city.slug,
-        name: city.name,
-        state: city.state,
-        lat: city.lat,
-        lng: city.lng,
-        reviewCount: Number(statsDoc?.count ?? 0),
-        livabilityScore: statsDoc?.livability?.score ?? null,
-        safetyScore: metricsDoc?.safetyScore ?? null,
-        medianRent: metricsDoc?.medianRent ?? null,
-        aqiValue: metricsDoc?.aqiValue ?? null,
-        population: toNumOrNull(metricsDoc?.population),
-        walkabilityAvg: averages.walkability,
-        cleanlinessAvg: averages.cleanliness,
-        overallAvg: averages.overall,
-      };
-    });
-
-    cityListCache = { rows, loadedAt: Date.now() };
-    return rows;
-  })().finally(() => {
-    cityListInflight = null;
-  });
-
-  return cityListInflight;
-}
-
-// ---------------------------------------------------------------------------
-// City details cache — city/stats/metrics docs are stable between review
-// submissions. Cache for 5 minutes; invalidate after any review write.
-// ---------------------------------------------------------------------------
-const cityDetailsCache = new Map(); // cityId -> { data, loadedAt }
-const CITY_DETAILS_CACHE_TTL_MS = 5 * 60 * 1000;
 
 /** Clears the city details cache for a specific city. Call after any review write. */
 function invalidateCityDetailsCache(cityId) {
   if (cityId) cityDetailsCache.delete(normalizeId(cityId));
 }
 
-// ---------------------------------------------------------------------------
-// City attractions cache — attractions only change during weekly sync,
-// so a 10-minute TTL avoids re-reading the same data on every city visit.
-// ---------------------------------------------------------------------------
-const cityAttractionsCache = new Map(); // cityId -> { data, loadedAt }
-const ATTRACTIONS_CACHE_TTL_MS = 10 * 60 * 1000;
+/** Warms the city list cache (e.g. on server startup). No-op if already fresh. */
+async function warmCityListCache() {
+  await fetchAllCityRows();
+}
 
-/** Clears the attractions cache entry for a city. Call after a sync write. */
-function invalidateCityAttractionsCache(cityId) {
-  cityAttractionsCache.delete(normalizeId(cityId));
+/** Throws the standard 404 for a missing city. */
+function cityNotFound() {
+  return notFound("City not found");
+}
+
+/** Reads every city plus its stats and metrics docs and merges them into list rows. */
+async function loadAllCityRows() {
+  const snap = await db.collection("cities").orderBy("name", "asc").get();
+
+  const baseCities = snap.docs.map((doc) => {
+    const d = doc.data() || {};
+    return {
+      id: doc.id,
+      slug: d.slug ?? doc.id,
+      name: d.name ?? null,
+      state: d.state ?? null,
+      lat: d.lat ?? null,
+      lng: d.lng ?? null,
+    };
+  });
+
+  if (baseCities.length === 0) return [];
+
+  const [statsSnaps, metricsSnaps] = await Promise.all([
+    db.getAll(...baseCities.map((c) => db.collection("city_stats").doc(c.id))),
+    db.getAll(...baseCities.map((c) => db.collection("city_metrics").doc(c.id))),
+  ]);
+
+  return baseCities.map((city, idx) => {
+    const statsDoc = statsSnaps[idx]?.exists ? statsSnaps[idx].data() || {} : {};
+    const metricsDoc = metricsSnaps[idx]?.exists ? metricsSnaps[idx].data() || {} : {};
+    const { averages } = computeAveragesFromStats(statsDoc);
+
+    return {
+      ...city,
+      reviewCount: Number(statsDoc?.count ?? 0),
+      livabilityScore: statsDoc?.livability?.score ?? null,
+      safetyScore: metricsDoc?.safetyScore ?? null,
+      medianRent: metricsDoc?.medianRent ?? null,
+      aqiValue: metricsDoc?.aqiValue ?? null,
+      population: toNumOrNull(metricsDoc?.population),
+      walkabilityAvg: averages.walkability,
+      cleanlinessAvg: averages.cleanliness,
+      overallAvg: averages.overall,
+    };
+  });
+}
+
+/**
+ * Returns merged rows for all cities from the cache, loading them on a miss.
+ * Concurrent misses share one Firestore read. Callers must not mutate the array.
+ */
+function fetchAllCityRows() {
+  return cityRowsCache.getOrLoad(ALL_ROWS_KEY, loadAllCityRows);
 }
 
 /**
  * Returns a filtered, sorted, and paginated list of cities with stats and metrics.
  * Uses an in-memory cache to avoid re-fetching all Firestore data on every request.
  * @param {object} [options]
- * @param {number|string} [options.limit=50] - max results, capped at 100
+ * @param {number|string} [options.limit=50] - max results (the client asks for 200 to get every city)
  * @param {string} [options.q] - search string matched against name, state, and slug
  * @param {string} [options.sort="name_asc"] - sort key: `name_asc`, `livability_desc`, `safety_desc`, `rent_asc`, `rent_desc`, `reviews_desc`
  * @returns {Promise<{ cities: object[], meta: object }>}
@@ -236,9 +191,7 @@ async function listCities({ limit, q, sort } = {}) {
 async function getCityBySlug(slug) {
   const cityId = normalizeId(slug);
   const snap = await db.collection("cities").doc(cityId).get();
-  if (!snap.exists) {
-    throw new AppError("City not found", { status: 404, code: "NOT_FOUND" });
-  }
+  if (!snap.exists) throw cityNotFound();
   return { id: snap.id, data: snap.data() || {} };
 }
 
@@ -251,16 +204,12 @@ async function getCityBySlug(slug) {
  */
 async function getCityDetails(slug) {
   const cityId = normalizeId(slug);
+  return cityDetailsCache.getOrLoad(cityId, () => loadCityDetails(cityId));
+}
 
-  const cached = cityDetailsCache.get(cityId);
-  if (cached && Date.now() - cached.loadedAt < CITY_DETAILS_CACHE_TTL_MS) {
-    return cached.data;
-  }
-
+async function loadCityDetails(cityId) {
   const citySnap = await db.collection("cities").doc(cityId).get();
-  if (!citySnap.exists) {
-    throw new AppError("City not found", { status: 404, code: "NOT_FOUND" });
-  }
+  if (!citySnap.exists) throw cityNotFound();
 
   const pageSize = 10;
   const [statsSnap, metrics, reviewsSnap] = await Promise.all([
@@ -331,7 +280,7 @@ async function getCityDetails(slug) {
     updatedAt: tsToIso(cityData.updatedAt),
   };
 
-  const result = {
+  return {
     city,
     stats,
     metrics,
@@ -339,16 +288,13 @@ async function getCityDetails(slug) {
     reviews,
     reviewsPage: { pageSize, nextCursor },
   };
-
-  cityDetailsCache.set(cityId, { data: result, loadedAt: Date.now() });
-  return result;
 }
 
 const EMPTY_CATEGORIES = { attractions: [], restaurants: [], outdoors: [], nightlife: [] };
 
 /**
  * Returns cached "things to do" attractions for a city from `city_attractions`.
- * Results are cached for 10 minutes since attractions only change during weekly sync.
+ * Cached for 10 minutes since attractions only change during the weekly sync.
  * Returns empty category arrays gracefully if no sync has been run yet.
  * Throws a 404 `AppError` if the city itself does not exist.
  * @param {string} slug
@@ -356,31 +302,24 @@ const EMPTY_CATEGORIES = { attractions: [], restaurants: [], outdoors: [], night
  */
 async function getCityAttractions(slug) {
   const cityId = normalizeId(slug);
+  return cityAttractionsCache.getOrLoad(cityId, () => loadCityAttractions(cityId));
+}
 
-  const cached = cityAttractionsCache.get(cityId);
-  if (cached && Date.now() - cached.loadedAt < ATTRACTIONS_CACHE_TTL_MS) {
-    return cached.data;
-  }
-
+async function loadCityAttractions(cityId) {
   const [citySnap, attractionsSnap] = await Promise.all([
     db.collection("cities").doc(cityId).get(),
     db.collection("city_attractions").doc(cityId).get(),
   ]);
 
-  if (!citySnap.exists) {
-    throw new AppError("City not found", { status: 404, code: "NOT_FOUND" });
-  }
+  if (!citySnap.exists) throw cityNotFound();
 
   const data = attractionsSnap.exists ? attractionsSnap.data() || {} : {};
-  const result = {
+  return {
     cityId,
     categories: data.categories ?? EMPTY_CATEGORIES,
     syncedAtIso: data.syncedAtIso ?? null,
     source: data.source ?? null,
   };
-
-  cityAttractionsCache.set(cityId, { data: result, loadedAt: Date.now() });
-  return result;
 }
 
 // ---------------------------------------------------------------------------
@@ -430,8 +369,6 @@ async function recommendCities({ rawWeights = {}, stateFilter = null, sizeFilter
   if (rows.length === 0) return { cities: [] };
 
   // Phase 3: Score and rank — all signal data already available in row objects
-  const { medianRentToAffordability10, normalizeSafetyTo10 } = require("../lib/numbers");
-
   const scored = rows.map((row) => {
     const safetyVal   = normalizeSafetyTo10(row.safetyScore);
     const safetyNorm  = safetyVal != null ? safetyVal / 10 : null;
@@ -498,6 +435,5 @@ module.exports = {
   recommendCities,
   invalidateCityListCache,
   invalidateCityDetailsCache,
-  invalidateCityAttractionsCache,
   warmCityListCache,
 };
