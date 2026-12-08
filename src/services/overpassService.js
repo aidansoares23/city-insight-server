@@ -1,7 +1,7 @@
 /**
  * Fetches nearby places using the OpenStreetMap Overpass API.
  * No API key required — free public service.
- * Exported as foursquareService for backward compatibility with attractions.js.
+ * Data © OpenStreetMap contributors (ODbL); the client credits it wherever places appear.
  *
  * Uses a single combined query per city to minimize API calls.
  * Includes retry logic with exponential backoff for 429/504 responses.

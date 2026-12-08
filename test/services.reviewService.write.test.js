@@ -1,0 +1,128 @@
+// The review write path end to end against an in-memory Firestore: creating, editing
+// and deleting a review keeps city_stats (count, sums, livability) exact, and deleting
+// your review also clears its reactions so a new review in the same slot starts at zero.
+const { describe, it, beforeEach } = require("node:test");
+const assert = require("node:assert/strict");
+const { setMock, fresh } = require("./helpers");
+
+process.env.REVIEW_ID_SALT ||= "test-salt";
+
+/** A tiny Firestore: docs keyed by "collection/id", transactions run straight through. */
+function memoryDb(seed = {}) {
+  const docs = new Map(Object.entries(seed));
+  const snap = (path) => ({
+    id: path.split("/")[1],
+    exists: docs.has(path),
+    data: () => (docs.has(path) ? structuredClone(docs.get(path)) : undefined),
+    ref: ref(path),
+  });
+  function ref(path) {
+    return {
+      path,
+      async get() { return snap(path); },
+      async delete() { docs.delete(path); },
+      async set(data, opts) { docs.set(path, opts?.merge ? { ...(docs.get(path) || {}), ...data } : data); },
+    };
+  }
+  const db = {
+    docs,
+    collection(name) {
+      return {
+        doc: (id) => ref(`${name}/${id}`),
+        where(field, op, value) {
+          return {
+            async get() {
+              const found = [...docs.keys()].filter((p) => p.startsWith(`${name}/`) && docs.get(p)[field] === value);
+              return { docs: found.map(snap), size: found.length };
+            },
+          };
+        },
+      };
+    },
+    async runTransaction(fn) {
+      return fn({
+        get: (r) => r.get(),
+        set: (r, data, opts) => { docs.set(r.path, opts?.merge ? { ...(docs.get(r.path) || {}), ...data } : data); },
+        delete: (r) => { docs.delete(r.path); },
+      });
+    },
+  };
+  return db;
+}
+
+const ALL = (n) => ({ safety: n, affordability: n, walkability: n, cleanliness: n, overall: n });
+const NORMS = { reviewPrior: { mean: 6, weight: 5 }, safetyScore: { min: 0, max: 10 } };
+
+let db;
+let svc;
+beforeEach(() => {
+  db = memoryDb({
+    "cities/fresno-ca": { name: "Fresno" },
+    "city_metrics/fresno-ca": { safetyScore: 5 },
+    "livability_config/norms": NORMS,
+  });
+  setMock("src/config/firebase.js", { db, admin: { firestore: { Timestamp: { now: () => "now" } } } });
+  setMock("src/utils/timestamps.js", { updatedTimestamp: () => ({}), serverTimestamps: () => ({}) });
+  setMock("src/services/cityService.js", { invalidateCityListCache() {}, invalidateCityDetailsCache() {} });
+  setMock("src/services/livabilityRefresh.js", { maybeRefreshLivability() {} });
+  fresh("src/utils/cityStats.js");
+  svc = fresh("src/services/reviewService.js");
+});
+
+const stats = () => db.docs.get("city_stats/fresno-ca");
+
+describe("review writes keep city_stats exact", () => {
+  it("create: count 1, sums equal the ratings, livability includes the rating", async () => {
+    const r = await svc.upsertMyReviewForCity({ cityId: "fresno-ca", userId: "u1", ratings: ALL(8), comment: "Nice" });
+    assert.equal(r.created, true);
+    assert.equal(stats().count, 1);
+    assert.deepEqual(stats().sums, ALL(8));
+    // Safety 5/10 -> 50. Rating 8 shrunk with 5 x 6 -> 6.33 -> 59 (each part is rounded).
+    // Weights 0.45 and 0.30 renormalized: (59 x 0.45 + 50 x 0.30) / 0.75 = 55.4 -> 55.
+    assert.equal(stats().livability.version, "v3");
+    assert.equal(stats().livability.score, 55);
+  });
+
+  it("edit: applies only the difference, count unchanged, marked edited", async () => {
+    await svc.upsertMyReviewForCity({ cityId: "fresno-ca", userId: "u1", ratings: ALL(8), comment: "Nice" });
+    await svc.upsertMyReviewForCity({ cityId: "fresno-ca", userId: "u2", ratings: ALL(4), comment: null });
+    const r = await svc.upsertMyReviewForCity({ cityId: "fresno-ca", userId: "u1", ratings: ALL(6), comment: "Okay" });
+    assert.equal(r.created, false);
+    assert.equal(r.review.isEdited, true);
+    assert.equal(stats().count, 2);
+    assert.deepEqual(stats().sums, ALL(10));
+  });
+
+  it("delete: count and sums go back down; the last delete leaves no review score", async () => {
+    await svc.upsertMyReviewForCity({ cityId: "fresno-ca", userId: "u1", ratings: ALL(8), comment: null });
+    await svc.deleteMyReviewForCity({ cityId: "fresno-ca", userId: "u1" });
+    assert.equal(stats().count, 0);
+    assert.deepEqual(stats().sums, ALL(0));
+    assert.equal(stats().livability.score, 50, "safety alone once no reviews are left");
+  });
+
+  it("rejects a review for a city that doesn't exist, writing nothing", async () => {
+    await assert.rejects(
+      svc.upsertMyReviewForCity({ cityId: "atlantis-ca", userId: "u1", ratings: ALL(5), comment: null }),
+      (err) => err.code === "CITY_NOT_FOUND",
+    );
+    assert.equal(stats(), undefined);
+  });
+
+  it("deleting a review that isn't there is a 404 and leaves stats alone", async () => {
+    await svc.upsertMyReviewForCity({ cityId: "fresno-ca", userId: "u1", ratings: ALL(8), comment: null });
+    await assert.rejects(svc.deleteMyReviewForCity({ cityId: "fresno-ca", userId: "nobody" }), (err) => err.status === 404);
+    assert.equal(stats().count, 1);
+  });
+});
+
+describe("reactions follow their review", () => {
+  it("deleting your review clears its reactions, so a new review starts at zero", async () => {
+    const { reviewId } = await svc.upsertMyReviewForCity({ cityId: "fresno-ca", userId: "u1", ratings: ALL(8), comment: null });
+    db.docs.set(`review_reactions/u2:${reviewId}`, { reviewId, userId: "u2", type: "disagree" });
+    db.docs.set("review_reactions/u2:other", { reviewId: "other", userId: "u2", type: "helpful" });
+    await svc.deleteMyReviewForCity({ cityId: "fresno-ca", userId: "u1" });
+    assert.equal(db.docs.has(`review_reactions/u2:${reviewId}`), false);
+    assert.equal(db.docs.has("review_reactions/u2:other"), true, "other reviews' reactions stay");
+  });
+});

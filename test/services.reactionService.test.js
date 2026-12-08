@@ -3,14 +3,9 @@
 const { describe, it, beforeEach } = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("node:path");
+const { setMock } = require("./helpers");
 
 // ─── Module injection helpers ─────────────────────────────────────────────────
-
-function setMock(relPath, exports) {
-  const abs = path.resolve(__dirname, "..", relPath);
-  const resolved = require.resolve(abs);
-  require.cache[resolved] = { id: resolved, filename: resolved, loaded: true, exports };
-}
 
 // ─── In-memory Firestore store ────────────────────────────────────────────────
 // `store` is reset before every test via beforeEach.

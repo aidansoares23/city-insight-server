@@ -1,11 +1,7 @@
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("node:path");
-
-function setMock(relPath, exports) {
-  const resolved = require.resolve(path.resolve(__dirname, "..", relPath));
-  require.cache[resolved] = { id: resolved, filename: resolved, loaded: true, exports };
-}
+const { setMock } = require("./helpers");
 
 function snap(data) {
   return { exists: data != null, data: () => data };

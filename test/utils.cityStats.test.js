@@ -2,13 +2,9 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("node:path");
+const { setMock } = require("./helpers");
 
 // Mock firebase and timestamps before requiring cityStats
-function setMock(relPath, exportsValue) {
-  const absPath = path.join(__dirname, "..", relPath);
-  const resolved = require.resolve(absPath);
-  require.cache[resolved] = { id: resolved, filename: resolved, loaded: true, exports: exportsValue };
-}
 
 setMock("src/config/firebase.js", {
   db: {},
@@ -28,7 +24,7 @@ const {
   assertSumsNonNegative,
   normalizeFlatCityMetrics,
   computeLivabilityV0,
-  computeLivabilityV1,
+  computeLivabilityFromNorms,
   computeLivabilityNorms,
   computeLivability,
 } = require("../src/utils/cityStats");
@@ -239,7 +235,7 @@ test("computeLivabilityV0: rent above ceiling clamped to 0", () => {
   assert.equal(result.score, 38);
 });
 
-// ─── computeLivabilityV1 ─────────────────────────────────────────────────────
+// ─── computeLivabilityFromNorms ─────────────────────────────────────────────────────
 
 // Norms used across v1 tests: review 4–8, safety 5–9, rent $1,000–$3,000
 const TEST_NORMS = {
@@ -248,9 +244,9 @@ const TEST_NORMS = {
   medianRent:    { min: 1000, max: 3000 },
 };
 
-test("computeLivabilityV1: top-of-range inputs → 100", () => {
+test("computeLivabilityFromNorms: top-of-range inputs → 100", () => {
   // overallAvg=8 → reviewScore=100, safety=9 → safetyScore=100, rent=$1000 → rentScore=100
-  const result = computeLivabilityV1({
+  const result = computeLivabilityFromNorms({
     averages: { overall: 8 },
     metrics: { safetyScore: 9, medianRent: 1000 },
     norms: TEST_NORMS,
@@ -259,9 +255,9 @@ test("computeLivabilityV1: top-of-range inputs → 100", () => {
   assert.equal(result.score, 100);
 });
 
-test("computeLivabilityV1: bottom-of-range inputs → 0", () => {
+test("computeLivabilityFromNorms: bottom-of-range inputs → 0", () => {
   // overallAvg=4 → 0, safety=5 → 0, rent=$3000 → 0
-  const result = computeLivabilityV1({
+  const result = computeLivabilityFromNorms({
     averages: { overall: 4 },
     metrics: { safetyScore: 5, medianRent: 3000 },
     norms: TEST_NORMS,
@@ -269,10 +265,10 @@ test("computeLivabilityV1: bottom-of-range inputs → 0", () => {
   assert.equal(result.score, 0);
 });
 
-test("computeLivabilityV1: midpoint inputs → 50", () => {
+test("computeLivabilityFromNorms: midpoint inputs → 50", () => {
   // overallAvg=6 → 50, safety=7 → 50, rent=$2000 → 50
   // all signals = 50, blend = 50
-  const result = computeLivabilityV1({
+  const result = computeLivabilityFromNorms({
     averages: { overall: 6 },
     metrics: { safetyScore: 7, medianRent: 2000 },
     norms: TEST_NORMS,
@@ -280,11 +276,11 @@ test("computeLivabilityV1: midpoint inputs → 50", () => {
   assert.equal(result.score, 50);
 });
 
-test("computeLivabilityV1: renormalizes when safety norm is absent", () => {
+test("computeLivabilityFromNorms: renormalizes when safety norm is absent", () => {
   // safety norm missing → signal dropped. review(0.5) + rent(0.15) → totalWeight=0.65
   // reviewScore = (6-4)/(8-4)*100 = 50, rentScore = (3000-2000)/(3000-1000)*100 = 50
   // score = round(50*(0.5/0.65) + 50*(0.15/0.65)) = round(50) = 50
-  const result = computeLivabilityV1({
+  const result = computeLivabilityFromNorms({
     averages: { overall: 6 },
     metrics: { safetyScore: 7, medianRent: 2000 },
     norms: { reviewOverall: { min: 4, max: 8 }, medianRent: { min: 1000, max: 3000 } },
@@ -292,8 +288,8 @@ test("computeLivabilityV1: renormalizes when safety norm is absent", () => {
   assert.equal(result.score, 50);
 });
 
-test("computeLivabilityV1: returns null when no norms are present for any signal", () => {
-  const result = computeLivabilityV1({
+test("computeLivabilityFromNorms: returns null when no norms are present for any signal", () => {
+  const result = computeLivabilityFromNorms({
     averages: { overall: 6 },
     metrics: { safetyScore: 7, medianRent: 2000 },
     norms: {},
@@ -302,8 +298,8 @@ test("computeLivabilityV1: returns null when no norms are present for any signal
   assert.equal(result.score, null);
 });
 
-test("computeLivabilityV1: returns null when averages and metrics are empty", () => {
-  const result = computeLivabilityV1({ averages: {}, metrics: {}, norms: TEST_NORMS });
+test("computeLivabilityFromNorms: returns null when averages and metrics are empty", () => {
+  const result = computeLivabilityFromNorms({ averages: {}, metrics: {}, norms: TEST_NORMS });
   assert.equal(result.score, null);
 });
 

@@ -7,17 +7,7 @@ const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
-
-function setMock(relPath, exports) {
-  const resolved = require.resolve(path.resolve(__dirname, "..", relPath));
-  require.cache[resolved] = { id: resolved, filename: resolved, loaded: true, exports };
-}
-
-function fresh(relPath) {
-  const resolved = require.resolve(path.resolve(__dirname, "..", relPath));
-  delete require.cache[resolved];
-  return require(resolved);
-}
+const { setMock, fresh } = require("./helpers");
 
 /** A promise plus its resolve function, to hold a fake Firestore read open. */
 function deferred() {

@@ -1,12 +1,8 @@
+const { setMock } = require("./helpers");
 const { describe, it, beforeEach } = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("node:path");
 const { EventEmitter } = require("node:events");
-
-function setMock(relPath, exports) {
-  const resolved = require.resolve(path.resolve(__dirname, "..", relPath));
-  require.cache[resolved] = { id: resolved, filename: resolved, loaded: true, exports };
-}
 
 let answerImpl;
 let sessions;

@@ -2,11 +2,6 @@ const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("node:path");
 
-function setMock(relPath, exports) {
-  const resolved = require.resolve(path.resolve(__dirname, "..", relPath));
-  require.cache[resolved] = { id: resolved, filename: resolved, loaded: true, exports };
-}
-
 function loadErrorHandler(NODE_ENV) {
   setMock("src/config/env.js", { NODE_ENV });
   const p = require.resolve("../src/middleware/errorHandlers");
@@ -33,6 +28,7 @@ function run(errorHandler, err) {
 }
 
 const { AppError } = require("../src/lib/errors");
+const { setMock } = require("./helpers");
 
 describe("errorHandler", () => {
   it("returns AppError status, code, message and details", () => {

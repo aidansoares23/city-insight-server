@@ -162,7 +162,7 @@ program
 
 program
   .command("attractions")
-  .description("Sync things-to-do attractions from Foursquare Places API")
+  .description("Sync things-to-do attractions from OpenStreetMap (Overpass API)")
   .option("--cities <slugs>", "comma-separated city ids")
   .action((opts, cmd) =>
     withAdmin(() =>

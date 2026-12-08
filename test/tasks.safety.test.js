@@ -2,13 +2,9 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("node:path");
+const { setMock } = require("./helpers");
 
 // Mock firebase before requiring safety task
-function setMock(relPath, exportsValue) {
-  const absPath = path.join(__dirname, "..", relPath);
-  const resolved = require.resolve(absPath);
-  require.cache[resolved] = { id: resolved, filename: resolved, loaded: true, exports: exportsValue };
-}
 
 setMock("src/config/firebase.js", { db: {}, admin: {} });
 setMock("src/utils/cityMetrics.js", { upsertCityMetrics: async () => {} });
