@@ -6,6 +6,7 @@ const {
   normalizeFlatCityMetrics,
   computeLivabilityNorms,
   recomputeCityLivabilityWithNorms,
+  computeLivability,
 } = require("../utils/cityStats");
 const { invalidateCityListCache, invalidateCityDetailsCache } = require("./cityService");
 
@@ -26,9 +27,30 @@ async function computeCurrentNorms() {
     const statsDoc = statsSnaps[i].exists ? statsSnaps[i].data() || {} : {};
     const metricsDoc = metricsSnaps[i].exists ? metricsSnaps[i].data() || {} : {};
     const { count, sums } = computeAveragesFromStats(statsDoc);
-    return { count, averages: computeAverages(count, sums), metrics: normalizeFlatCityMetrics(id, metricsDoc) };
+    return {
+      id,
+      count,
+      averages: computeAverages(count, sums),
+      metrics: normalizeFlatCityMetrics(id, metricsDoc),
+      currentScore: statsDoc.livability?.score ?? null,
+    };
   });
-  return { cityIds, norms: computeLivabilityNorms(cityData) };
+  return { cityIds, cityData, norms: computeLivabilityNorms(cityData) };
+}
+
+/**
+ * What a full refresh would do, without writing anything: each city's current
+ * score next to the score it would get against freshly computed ranges.
+ * @returns {Promise<{ norms: object, cities: { cityId: string, before: number|null, after: number|null }[] }>}
+ */
+async function previewAllLivability() {
+  const { cityData, norms } = await computeCurrentNorms();
+  const cities = cityData.map((d) => ({
+    cityId: d.id,
+    before: d.currentScore,
+    after: computeLivability({ averages: d.averages, metrics: d.metrics, norms, count: d.count }).score ?? null,
+  }));
+  return { norms, cities };
 }
 
 /**
@@ -109,6 +131,7 @@ async function getLivabilityNorms() {
 module.exports = {
   REFRESH_EVERY_MS,
   refreshAllLivability,
+  previewAllLivability,
   maybeRefreshLivability,
   getLivabilityNorms,
   normsAgeMs,

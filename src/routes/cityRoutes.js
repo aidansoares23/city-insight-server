@@ -20,6 +20,7 @@ const { requireAuth } = require("../middleware/requireAuth");
 const { optionalAuth } = require("../middleware/optionalAuth");
 const { validateSlugParam } = require("../middleware/validateSlug");
 const { summaryLimiter } = require("../middleware/rateLimiter");
+const { rejectSuspended } = require("../services/admin/suspension");
 
 const router = express.Router();
 
@@ -39,11 +40,11 @@ router.get("/:slug/summary", summaryLimiter, getCitySummary);
 // "/me" routes must come before "/:reviewId" or Express treats "me" as an id.
 router.get("/:slug/reviews", optionalAuth, listReviewsForCity);
 router.get("/:slug/reviews/me", requireAuth, getMyReviewForCity);
-router.post("/:slug/reviews", requireAuth, createOrUpdateReviewForCity);
+router.post("/:slug/reviews", requireAuth, rejectSuspended, createOrUpdateReviewForCity);
 router.delete("/:slug/reviews/me", requireAuth, deleteMyReviewForCity);
 
 // Reactions — also before "/:reviewId".
-router.put("/:slug/reviews/:reviewId/reactions/:type", requireAuth, upsertReaction);
+router.put("/:slug/reviews/:reviewId/reactions/:type", requireAuth, rejectSuspended, upsertReaction);
 router.delete("/:slug/reviews/:reviewId/reactions", requireAuth, deleteReaction);
 
 router.get("/:slug/reviews/:reviewId", getReviewByIdForCity);

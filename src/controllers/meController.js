@@ -1,4 +1,6 @@
 const meService = require("../services/meService");
+const { ADMIN_EMAILS } = require("../config/env");
+const { isAdminUser } = require("../lib/adminAccess");
 
 /** GET /api/me — upserts the user from their session claims and returns `{ user, created }`. */
 async function getMe(req, res) {
@@ -6,6 +8,7 @@ async function getMe(req, res) {
   res.json({
     user: { id: result.sub, sub: result.sub, ...(result.user || {}) },
     created: result.created,
+    isAdmin: isAdminUser(req.user, ADMIN_EMAILS),
   });
 }
 

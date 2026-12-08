@@ -4,7 +4,8 @@ const { getCity, aggregateReviews, compareCities, rankCities, filterCities } = r
 const { fetchAllCityRows } = require("../cityService");
 const { detectRankingMetric, detectRankingOrder, detectStateFilter, mentionsKnownCity } = require("./intent");
 const { cityLinesFromRows, buildSystemPrompt } = require("./prompt");
-const { createMessage, streamMessage, firstText, isRefusal } = require("./model");
+const { createMessage, streamMessage, firstText, isRefusal, AI_MODEL } = require("./model");
+const { addUsage } = require("./usage");
 
 const MAX_AGENTIC_TURNS = 8;
 // Room for adaptive thinking plus a short answer (thinking counts toward max_tokens).
@@ -80,6 +81,8 @@ function createRun(systemPrompt, { onEvent = null, signal = null } = {}) {
     onEvent,
     signal,
     toolCallTrace: [],
+    // Tokens and estimated cost across every model call in this answer.
+    usage: { calls: 0, costUsd: 0 },
     // Dedup within one request: identical name+input is only executed once.
     toolResultCache: new Map(),
   };
@@ -87,15 +90,21 @@ function createRun(systemPrompt, { onEvent = null, signal = null } = {}) {
 
 /** One model call: streamed when the run has a listener, otherwise a plain request. */
 async function callModel(params, run) {
-  if (!run.onEvent) return checkRefusal(await createMessage(params));
+  if (!run.onEvent) {
+    const response = await createMessage(params, { feature: "ask" });
+    addUsage(run.usage, response?.usage, response?.model || AI_MODEL);
+    return checkRefusal(response);
+  }
   let sentText = false;
   const response = await streamMessage(params, {
+    feature: "ask",
     signal: run.signal,
     onText: (text) => {
       sentText = true;
       run.onEvent({ type: "text", text });
     },
   });
+  addUsage(run.usage, response?.usage, response?.model || AI_MODEL);
   // Text written before a tool call (or before a refusal) isn't the answer: clear it.
   if (sentText && (response.stop_reason === "tool_use" || isRefusal(response))) run.onEvent({ type: "reset" });
   return checkRefusal(response);
@@ -290,12 +299,13 @@ async function answerQuery({ userQuery, history = [], onEvent = null, signal = n
       (await runAgenticLoop(baseMessages, run));
   } catch (err) {
     if (!(err instanceof RefusalStop)) throw err;
-    return { response: REFUSAL_MESSAGE, toolCallTrace: run.toolCallTrace, cities: [], compare: null };
+    return { response: REFUSAL_MESSAGE, toolCallTrace: run.toolCallTrace, cities: [], compare: null, usage: run.usage };
   }
 
   return {
     response: response || GAVE_UP_MESSAGE,
     toolCallTrace: run.toolCallTrace,
+    usage: run.usage,
     ...referencedCities(run.toolCallTrace),
   };
 }

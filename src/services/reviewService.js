@@ -163,8 +163,69 @@ async function getMyReviewForCity({ cityId, userId }) {
 // Same atomicity guarantee as upsert: subtract the deleted review's ratings
 // from the running sums and recompute livability in one transaction.
 async function deleteMyReviewForCity({ cityId, userId }) {
-  const reviewId = makeReviewId(String(userId).trim(), cityId);
+  return deleteReviewDoc({ cityId, reviewId: makeReviewId(String(userId).trim(), cityId) });
+}
 
+/** Admin: deletes any review by id, with the same stats + livability update as deleting your own. */
+async function deleteReviewById(reviewId) {
+  const snap = await db.collection("reviews").doc(reviewId).get();
+  if (!snap.exists) throw new AppError("Review not found", { status: 404, code: "NOT_FOUND" });
+  return deleteReviewDoc({ cityId: snap.data()?.cityId, reviewId });
+}
+
+/**
+ * Admin: puts a previously removed review back exactly as it was (same id, dates
+ * and text), adding its ratings to the city's stats. Fails if the author has
+ * since written a new review for that city.
+ */
+async function restoreReview(reviewId, data) {
+  const cityId = data?.cityId;
+  const { cityRef, reviewRef, statsRef, metricsRef, normsRef } = refsFor(cityId, reviewId);
+
+  await db.runTransaction(async (tx) => {
+    const citySnap = await tx.get(cityRef);
+    if (!citySnap.exists) throw cityNotFound();
+    const reviewSnap = await tx.get(reviewRef);
+    if (reviewSnap.exists) {
+      throw new AppError("The author has posted a new review for this city since.", {
+        status: 409,
+        code: "REVIEW_EXISTS",
+      });
+    }
+    const [statsSnap, metricsSnap, normsSnap] = await Promise.all([
+      tx.get(statsRef),
+      tx.get(metricsRef),
+      tx.get(normsRef),
+    ]);
+    const ratings = normalizeRatings(data.ratings);
+    const statsPatch = nextStatsPatch({
+      cityId,
+      statsSnap,
+      metricsSnap,
+      normsSnap,
+      deltaCount: 1,
+      applySums: (sums) => addRatings(sums, ratings),
+    });
+    const { userId, comment = null, createdAt = null, updatedAt = null, isEdited = false } = data;
+    const now = admin.firestore.Timestamp.now();
+    tx.set(reviewRef, {
+      userId,
+      cityId,
+      ratings,
+      comment,
+      createdAt: createdAt ?? now,
+      updatedAt: updatedAt ?? now,
+      isEdited,
+    });
+    tx.set(statsRef, statsPatch, { merge: true });
+  });
+
+  invalidateCityListCache();
+  invalidateCityDetailsCache(cityId);
+  return { restored: true };
+}
+
+async function deleteReviewDoc({ cityId, reviewId }) {
   const { cityRef, reviewRef, statsRef, metricsRef, normsRef } = refsFor(cityId, reviewId);
 
   await db.runTransaction(async (tx) => {
@@ -260,6 +321,8 @@ async function getReviewByIdForCity({ cityId, reviewId }) {
 }
 
 module.exports = {
+  deleteReviewById,
+  restoreReview,
   upsertMyReviewForCity,
   getMyReviewForCity,
   deleteMyReviewForCity,
