@@ -351,19 +351,36 @@ test("computeLivabilityNorms: skips cities with missing/null metrics", () => {
 
 // ─── v2: review shrinkage and rent-to-income ─────────────────────────────────
 
-test("computeLivability v2: thin review counts are pulled toward the site average", () => {
+test("computeLivability v3: thin review counts are pulled toward the site average, on the 1–10 scale", () => {
   const norms = {
-    reviewOverall: { min: 4, max: 8 },
+    reviewOverall: { min: 4, max: 8 }, // ignored in v3: ratings use their own scale
     reviewPrior: { mean: 6, weight: 5 },
   };
   const few = computeLivability({ averages: { overall: 8 }, metrics: {}, norms, count: 1 }).score;
   const many = computeLivability({ averages: { overall: 8 }, metrics: {}, norms, count: 500 }).score;
-  // 1 review of 8 → (8 + 30) / 6 ≈ 6.33 → 58; 500 reviews keep ≈ 7.98 → 100 (rounded).
-  assert.equal(few, 58);
-  assert.ok(many >= 99);
+  // 1 review of 8 → (8 + 30) / 6 ≈ 6.33 → (6.33 − 1) / 9 → 59; 500 reviews keep ≈ 7.98 → 78.
+  assert.equal(few, 59);
+  assert.equal(many, 78);
 });
 
-test("computeLivability v2: affordability blends raw rent with rent as a share of income", () => {
+test("computeLivability v3: a flat or narrow review range no longer decides the review score", () => {
+  // Every real review so far says 6: the old range (6–6) scored reviews as nothing at all.
+  const flat = { reviewOverall: { min: 6, max: 6 }, reviewPrior: { mean: 6, weight: 5 } };
+  assert.equal(computeLivability({ averages: { overall: 6 }, metrics: {}, norms: flat, count: 1 }).score, 56);
+  // A narrow range (6.0–6.3) used to turn 6.3 into 100 and 6.0 into 0.
+  const narrow = { reviewOverall: { min: 6, max: 6.3 }, reviewPrior: { mean: 6, weight: 5 } };
+  const up = computeLivability({ averages: { overall: 8 }, metrics: {}, norms: narrow, count: 1 }).score;
+  const flatOne = computeLivability({ averages: { overall: 6 }, metrics: {}, norms: narrow, count: 1 }).score;
+  assert.ok(up - flatOne <= 5, `one review moved the review score by ${up - flatOne}`);
+});
+
+test("computeLivability v1 (legacy norms, no prior): reviews still ranked across cities", () => {
+  const norms = { reviewOverall: { min: 4, max: 8 } };
+  const r = computeLivability({ averages: { overall: 6 }, metrics: {}, norms, count: 10 });
+  assert.deepEqual(r, { version: "v1", score: 50 });
+});
+
+test("computeLivability v3: affordability blends raw rent with rent as a share of income", () => {
   const norms = { rentToIncome: { min: 0.2, max: 0.4 }, medianRent: { min: 1000, max: 3000 } };
   // $2,000 rent is mid-range (50). On $120k income it's a 0.20 share (100) → blend 75.
   const rich = computeLivability({ averages: {}, metrics: { medianRent: 2000, medianIncome: 120000 }, norms });
@@ -372,7 +389,7 @@ test("computeLivability v2: affordability blends raw rent with rent as a share o
   // No income: raw rent alone (50).
   const unknown = computeLivability({ averages: {}, metrics: { medianRent: 2000 }, norms });
   assert.deepEqual([rich.score, poor.score, unknown.score], [75, 25, 50]);
-  assert.equal(rich.version, "v2");
+  assert.equal(rich.version, "v3");
 });
 
 test("computeLivabilityNorms: adds the review prior and a rent-to-income range", () => {

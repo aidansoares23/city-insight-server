@@ -108,7 +108,7 @@ src/
 │   └── validateSlug.js     # router.param handler: normalize :slug, 404 malformed ones
 ├── utils/
 │   ├── cityMetrics.js      # Objective metrics with pipeline ownership model
-│   ├── cityStats.js        # Aggregation math, livability formulas (v0 fallback, v1/v2 relative), norms
+│   ├── cityStats.js        # Aggregation math, livability formulas (v0 fallback, v1 legacy, v3), norms
 │   └── timestamps.js       # serverTimestamps / updatedTimestamp helpers
 ├── lib/                    # Pure utilities
 │   ├── adminAccess.js      # isAdminUser(user, allowlist)
@@ -359,7 +359,7 @@ Uses Node.js's built-in test runner — no external framework needed. All Firest
 | `test/services.reviewService.test.js`     | 7     | Cursor validation, review lookup |
 | `test/tasks.safety.test.js`               | 15    | Safety score formula + CSV parsing |
 | `test/utils.cityMetrics.test.js`          | 5     | Metrics upsert, null-guard, snapshot audit |
-| `test/utils.cityStats.test.js`            | 38    | Aggregation math, livability v0/v1/v2, norms, review shrinkage, rent/income |
+| `test/utils.cityStats.test.js`            | 38    | Aggregation math, livability v0/v1/v3, norms, review shrinkage on the 1–10 scale, rent/income |
 
 CI runs `npm test` on every push and pull request to `main` via GitHub Actions.
 
@@ -522,12 +522,12 @@ Cache-Control: `public, max-age=300, stale-while-revalidate=600`.
 ```json
 {
   "norms": {
-    "reviewOverall": { "min": 4.55, "max": 6.82, "count": 107 },
+    "reviewOverall": { "min": 6, "max": 6, "count": 4 },
     "safetyScore":   { "min": 0, "max": 9.2, "count": 107 },
     "medianRent":    { "min": 1323, "max": 3146, "count": 107 },
     "rentToIncome":  { "min": 0.196, "max": 0.343, "count": 107 },
     "aqiValue":      { "min": 6, "max": 71, "count": 103 },
-    "reviewPrior":   { "mean": 5.66, "weight": 5 },
+    "reviewPrior":   { "mean": 6, "weight": 5 },
     "updatedAt": "2026-12-08T18:02:11.000Z"
   }
 }
@@ -875,20 +875,22 @@ The FBI API returns rates already normalized per 100k residents, so no local pop
 
 ### Livability Score (0–100)
 
-A weighted blend of four signals scored **relative to all cities in the dataset** (v2 formula). Each signal is ranked within its observed min/max range — the best city on that metric scores 100, the worst scores 0. Missing signals are dropped and the remaining weights renormalized — a city with no safety data still gets a score from reviews, rent, and air quality:
+A weighted blend of four signals (v3 formula). Safety, affordability and air quality are scored **relative to all cities in the dataset**: each is ranked within its observed min/max range, so the best city on that metric scores 100 and the worst 0. The resident rating is scored on its own **1–10 scale**. Missing signals are dropped and the remaining weights renormalized: a city nobody has reviewed is scored on safety, rent and air quality alone.
 
 | Signal             | Weight  | How it's derived                                                          |
 | ------------------ | ------- | ------------------------------------------------------------------------- |
-| Review overall     | **45%** | Shrunk average (below), then `(avg − min) / (max − min) × 100`            |
+| Review overall     | **45%** | Shrunk average (below), then `(avg − 1) / 9 × 100` (1 → 0, 10 → 100)      |
 | Safety score       | **30%** | `(safety − minSafety) / (maxSafety − minSafety) × 100`                   |
 | Affordability      | **15%** | Average of a raw-rent score and a rent-to-income score (below)            |
 | Air quality (AQI)  | **10%** | `(maxAqi − aqiValue) / (maxAqi − minAqi) × 100` (inverted — lower = better; AQI ≤ 0 counts as missing) |
 
 **Review shrinkage.** Each city's overall rating is blended with the site-wide mean as if it had 5 extra reviews at that mean: `(n × avg + 5 × siteMean) / (n + 5)`. Cities with few reviews move toward the middle; well-reviewed ones keep their own average. The site mean is stored as `reviewPrior` in the norms.
 
+**Why ratings use the fixed scale (v3).** Ratings already share one 1–10 scale, and ranking them across cities breaks down when there are few reviews: with every review at 6 the range is flat and reviews score nothing; with a 6.0–6.3 range one review would swing a city from 0 to 100 on reviews. On the fixed scale one review of 8 moves a city's review score from 56 to 59. `reviewOverall` is still computed for reference but no longer used in scoring.
+
 **Affordability.** Half "what rent costs": `(maxRent − medianRent) / (maxRent − minRent) × 100`. Half "what locals can afford": rent as a share of income, `medianRent × 12 / medianIncome`, inverted against its own min/max. If income is unknown, raw rent alone is used.
 
-The norms are computed from the live dataset and stored in `livability_config/norms`; `GET /api/livability/norms` returns them (the client's calculator uses it). Review transactions read the stored norms so individual score updates remain O(1) without a full dataset scan. Norms without `reviewPrior`/`rentToIncome` produce v1 scores (no shrinkage, raw rent only).
+The norms are computed from the live dataset and stored in `livability_config/norms`; `GET /api/livability/norms` returns them (the client's calculator uses it). Review transactions read the stored norms so individual score updates remain O(1) without a full dataset scan. Norms without `reviewPrior`/`rentToIncome` produce v1 scores (reviews ranked across cities, no shrinkage, raw rent only).
 
 A v0 fallback formula (50% review overall / 35% safety / 15% rent, absolute thresholds instead of relative norms) is used when `livability_config/norms` has not yet been computed. Run `livability --all` after first deploy.
 
