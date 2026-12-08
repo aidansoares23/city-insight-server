@@ -7,7 +7,9 @@
  * `suspended_users/{uid}`, which account deletion leaves alone. Without the second,
  * deleting the account and signing in again would clear the suspension.
  */
-const REFRESH_MS = 60_000;
+// Admin changes apply to this instance at once, so the reload only catches changes made
+// elsewhere; every 5 minutes keeps it to a few hundred reads a day (free-tier Firestore).
+const REFRESH_MS = 5 * 60_000;
 const SUSPENDED_COLLECTION = "suspended_users";
 let suspended = new Set();
 let loadedAt = 0;
