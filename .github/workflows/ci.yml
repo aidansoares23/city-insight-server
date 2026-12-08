@@ -6,6 +6,10 @@ on:
   pull_request:
     branches: [main]
 
+# The workflow only reads the code; no write access for its token.
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest

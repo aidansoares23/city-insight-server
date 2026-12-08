@@ -1,12 +1,19 @@
 const meService = require("../services/meService");
 const { ADMIN_EMAILS } = require("../config/env");
 const { isAdminUser } = require("../lib/adminAccess");
+const { parseLimit } = require("../lib/numbers");
+
+/** The user fields the client needs; internal ones (who suspended them, the session cutoff) stay server-side. */
+const PUBLIC_USER_FIELDS = ["uid", "email", "displayName", "displayNameCustomized", "picture", "emailVerified", "suspended", "createdAt", "updatedAt"];
+function publicUser(user) {
+  return Object.fromEntries(PUBLIC_USER_FIELDS.filter((k) => user?.[k] !== undefined).map((k) => [k, user[k]]));
+}
 
 /** GET /api/me — upserts the user from their session claims and returns `{ user, created }`. */
 async function getMe(req, res) {
   const result = await meService.upsertMeFromAuthClaims(req.user);
   res.json({
-    user: { id: result.sub, sub: result.sub, ...(result.user || {}) },
+    user: { id: result.sub, sub: result.sub, ...publicUser(result.user) },
     created: result.created,
     isAdmin: isAdminUser(req.user, ADMIN_EMAILS),
   });
@@ -14,8 +21,7 @@ async function getMe(req, res) {
 
 /** GET /api/me/reviews — the user's reviews; `limit` query param capped at 100. */
 async function listMyReviews(req, res) {
-  const rawLimit = Number(req.query.limit ?? 50);
-  const limit = Math.min(Number.isFinite(rawLimit) && rawLimit > 0 ? rawLimit : 50, 100);
+  const limit = parseLimit(req.query.limit, { def: 50, max: 100 });
   const reviews = await meService.listMyReviews({ userId: req.user.sub, limit });
   res.json({ reviews });
 }

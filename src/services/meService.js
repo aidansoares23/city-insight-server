@@ -4,6 +4,7 @@ const { tsToIso } = require("../lib/firestore");
 const { deleteMyReviewForCity } = require("./reviewService");
 const { AppError } = require("../lib/errors");
 const { forgetUser } = require("./sessionRevocation");
+const { SUSPENDED_COLLECTION } = require("./admin/suspension");
 
 /**
  * Creates or updates the authenticated user's Firestore document from their JWT claims.
@@ -29,8 +30,11 @@ async function upsertMeFromAuthClaims(userClaims) {
   if (!snap.exists) {
     // A new account (or one re-created after deletion) starts with a fresh session
     // cutoff, so a cookie left over from a deleted account with the same Google id
-    // can't come back to life.
-    await userRef.set({ ...base, sessionsValidAfter: Date.now(), ...serverTimestamps() }, { merge: true });
+    // can't come back to life. A suspension outlives deletion (suspended_users).
+    const record = await db.collection(SUSPENDED_COLLECTION).doc(sub).get();
+    const kept = record.exists ? record.data() || {} : null;
+    const carried = kept ? { suspended: true, suspendedAt: kept.suspendedAt ?? null, suspendedBy: kept.suspendedBy ?? null } : {};
+    await userRef.set({ ...base, ...carried, sessionsValidAfter: Date.now(), ...serverTimestamps() }, { merge: true });
     const savedSnap = await userRef.get();
     return { created: true, user: savedSnap.data() || null, sub };
   }
@@ -240,7 +244,16 @@ async function updateProfile({ userId, displayName }) {
   if (!name || name.length > 50) throw new AppError("Display name must be 1–50 characters", { status: 400, code: "INVALID_INPUT" });
   const ref = db.collection("users").doc(uid);
   const patch = { displayName: name, displayNameCustomized: true, ...updatedTimestamp() };
-  await ref.set(patch, { merge: true });
+  // update(), not set(): if the account was deleted mid-request, don't bring the doc
+  // back (a recreated doc without a session cutoff would revive old cookies).
+  try {
+    await ref.update(patch);
+  } catch (err) {
+    if (err?.code === 5 || err?.code === "not-found") {
+      throw new AppError("This session has ended. Please sign in again.", { status: 401, code: "UNAUTHENTICATED" });
+    }
+    throw err;
+  }
   // Return the known update shape rather than re-reading from Firestore, which
   // avoids an extra RPC and prevents an unwrapped Firestore error on the re-read.
   return { user: { displayName: name, displayNameCustomized: true } };

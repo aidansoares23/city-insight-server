@@ -1,11 +1,11 @@
 const adminService = require("../services/admin/adminService");
 const { badRequest } = require("../lib/errors");
 
-// Firestore ids: review ids are hex HMACs, user ids are Google subject ids.
-const ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
+const { isDocId } = require("../lib/ids");
+
 function idParam(req, name) {
   const id = String(req.params[name] || "");
-  if (!ID_RE.test(id)) throw badRequest(`Invalid ${name}`, "BAD_ID");
+  if (!isDocId(id)) throw badRequest(`Invalid ${name}`, "BAD_ID");
   return id;
 }
 

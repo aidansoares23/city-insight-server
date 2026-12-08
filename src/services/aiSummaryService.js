@@ -52,9 +52,23 @@ async function invalidateCitySummary(cityId) {
   }
 }
 
+/**
+ * Removes markdown images and links, keeping link text. Summaries are cached and shown
+ * to every visitor, so a review that talks the model into adding a tracking pixel or
+ * a phishing link must not get it onto the page. Bare URLs are cut too.
+ */
+function stripLinks(text) {
+  return String(text)
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/\bhttps?:\/\/\S+/gi, "")
+    .replace(/[ \t]{2,}/g, " ")
+    .trim();
+}
+
 /** Makes resident text safe to place inside the <resident_comments> block. */
 function quoteComment(text) {
-  return String(text).replace(/[<>]/g, "").replace(/\s+/g, " ").trim().slice(0, 200);
+  return stripLinks(String(text).replace(/[<>]/g, "")).replace(/\s+/g, " ").trim().slice(0, 200);
 }
 
 /** Shapes a cached summary doc for the API. */
@@ -138,7 +152,7 @@ async function generateCitySummary(cityId) {
     messages: [{ role: "user", content: prompt }],
   }, { feature: "summary" });
 
-  const summary = isRefusal(response) ? "" : firstText(response);
+  const summary = isRefusal(response) ? "" : stripLinks(firstText(response));
   // Never cache an empty or declined summary; the city page just hides the overview.
   if (!summary) throw serviceUnavailable("Couldn't write a summary for this city right now.", "AI_EMPTY");
   return { summary, reviewCount };
@@ -201,4 +215,4 @@ async function getOrGenerateSummary(cityId) {
   }
 }
 
-module.exports = { getOrGenerateSummary, generateCitySummary, shouldRegenerate, invalidateCitySummary, quoteComment };
+module.exports = { getOrGenerateSummary, generateCitySummary, shouldRegenerate, invalidateCitySummary, quoteComment, stripLinks };

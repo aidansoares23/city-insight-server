@@ -89,6 +89,7 @@ function loadCityService(cityDocs, statsSnaps, metricsSnaps) {
     updatedTimestamp: () => ({ updatedAt: "server-ts" }),
   });
   setMock("src/lib/numbers.js", {
+    parseLimit: require("../src/lib/numbers").parseLimit,
     toNumOrNull: (v) => (v == null || !Number.isFinite(Number(v)) ? null : Number(v)),
     medianRentToAffordability10: () => null,
     normalizeSafetyTo10: (v) => v,

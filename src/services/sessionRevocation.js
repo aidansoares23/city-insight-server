@@ -16,6 +16,8 @@ const MAX_ENTRIES = 5000;
 
 /** uid -> { validAfter: number|null (null = no user doc), at: ms } */
 const cache = new Map();
+/** uid -> count of revocations/deletions on this instance; a read that started before one must not overwrite it. */
+const writes = new Map();
 
 function db() {
   return require("../config/firebase").db;
@@ -34,8 +36,15 @@ function remember(uid, validAfter, now = Date.now()) {
 async function sessionsValidAfter(uid, { now = Date.now() } = {}) {
   const hit = cache.get(uid);
   if (hit && now - hit.at < TTL_MS) return hit.validAfter;
+  const writesBefore = writes.get(uid) || 0;
   try {
     const snap = await db().collection("users").doc(uid).get();
+    // A revocation or deletion landed while we were reading: it is newer than what we read.
+    // (Keep null: it means the account was deleted. `?? 0` would turn that into "allowed".)
+    if ((writes.get(uid) || 0) !== writesBefore) {
+      const latest = cache.get(uid);
+      return latest ? latest.validAfter : 0;
+    }
     const validAfter = snap.exists ? Number(snap.get("sessionsValidAfter")) || 0 : null;
     remember(uid, validAfter, now);
     return validAfter;
@@ -59,18 +68,21 @@ async function isSessionCurrent(user, opts) {
 /** Ends every existing session for `uid`. Returns the new cutoff (ms). */
 async function revokeSessions(uid, { now = Date.now() } = {}) {
   await db().collection("users").doc(uid).set({ sessionsValidAfter: now }, { merge: true });
+  writes.set(uid, (writes.get(uid) || 0) + 1);
   remember(uid, now, now);
   return now;
 }
 
 /** Call after deleting a user doc so this instance stops accepting its cookies at once. */
 function forgetUser(uid) {
+  writes.set(uid, (writes.get(uid) || 0) + 1);
   remember(uid, null);
 }
 
 /** Test helper. */
 function clearSessionCache() {
   cache.clear();
+  writes.clear();
 }
 
 module.exports = { sessionsValidAfter, isSessionCurrent, revokeSessions, forgetUser, clearSessionCache, TTL_MS };

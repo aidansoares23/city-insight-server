@@ -163,7 +163,21 @@ async function getMyReviewForCity({ cityId, userId }) {
 // Same atomicity guarantee as upsert: subtract the deleted review's ratings
 // from the running sums and recompute livability in one transaction.
 async function deleteMyReviewForCity({ cityId, userId }) {
-  return deleteReviewDoc({ cityId, reviewId: makeReviewId(String(userId).trim(), cityId) });
+  const reviewId = makeReviewId(String(userId).trim(), cityId);
+  const result = await deleteReviewDoc({ cityId, reviewId });
+  // Review ids are fixed per author and city, so a later review would inherit these.
+  await deleteReactionsForReview(reviewId);
+  return result;
+}
+
+/** Removes every reaction on a review. Best effort: a failure is logged, not thrown. */
+async function deleteReactionsForReview(reviewId) {
+  try {
+    const snap = await db.collection("review_reactions").where("reviewId", "==", reviewId).get();
+    await Promise.allSettled(snap.docs.map((d) => d.ref.delete()));
+  } catch (err) {
+    console.error(`[reviews] could not delete reactions for ${reviewId}:`, err.message);
+  }
 }
 
 /** Admin: deletes any review by id, with the same stats + livability update as deleting your own. */
@@ -326,6 +340,7 @@ module.exports = {
   upsertMyReviewForCity,
   getMyReviewForCity,
   deleteMyReviewForCity,
+  deleteReactionsForReview,
   listReviewsForCity,
   getReviewByIdForCity,
 };

@@ -85,7 +85,18 @@ function normalizeSafetyTo10(value) {
   return clamp0to10(Math.round(scaled * 10) / 10);
 }
 
+/**
+ * A `limit`/`pageSize` query value as a whole number in [1, max]; `def` when missing
+ * or not a number. parseInt, not Number(): Firestore's limit() rejects 2.5.
+ */
+function parseLimit(value, { def, max }) {
+  const n = Number.parseInt(String(value ?? ""), 10);
+  if (!Number.isFinite(n)) return def;
+  return Math.max(1, Math.min(n, max));
+}
+
 module.exports = {
+  parseLimit,
   toNumOrNull,
   toOptionalNumOrNull,
   toFiniteNumber,
