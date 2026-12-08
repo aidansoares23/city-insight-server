@@ -1,7 +1,6 @@
 const { upsertCityMetrics } = require("../../utils/cityMetrics");
 const { db } = require("../../config/firebase");
-const { fetchAcsPlacesByState, ACS_YEAR } = require("../../services/censusService");
-const { censusNameToStateSlug } = require("../../lib/slugs");
+const { fetchAcsPlacesByState, indexPlacesBySlug, ACS_YEAR } = require("../../services/censusService");
 
 /**
  * Syncs population and median rent from the Census ACS API into `city_metrics`.
@@ -42,7 +41,11 @@ async function taskMetrics({ cities, dryRun = false, verbose = false } = {}) {
 
   const touchedCityIds = [];
 
+  let first = true;
   for (const [stateAbbr, stateCities] of byState) {
+    // Space out per-state requests so a multi-state run doesn't burst the API.
+    if (!first) await new Promise((resolve) => setTimeout(resolve, 1000));
+    first = false;
     let acsRows;
     try {
       acsRows = await fetchAcsPlacesByState(stateAbbr);
@@ -51,12 +54,7 @@ async function taskMetrics({ cities, dryRun = false, verbose = false } = {}) {
       continue;
     }
 
-    // Build slug -> row map for fast lookups.
-    const bySlug = new Map();
-    for (const r of acsRows) {
-      const slug = censusNameToStateSlug(r.name, stateAbbr);
-      bySlug.set(slug, r);
-    }
+    const bySlug = indexPlacesBySlug(acsRows, stateAbbr);
 
     const writes = [];
     for (const city of stateCities) {
