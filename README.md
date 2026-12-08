@@ -31,11 +31,12 @@ REST API backend for City Insight, a platform where users discover cities, brows
 - **Reviews** — authenticated users create, update, and delete 1–10 ratings across safety, affordability, walkability, and cleanliness; livability scores recompute atomically on every write
 - **Review reactions** — authenticated users can react to reviews with `helpful`, `agree`, or `disagree`; users cannot react to their own reviews
 - **Favorites** — authenticated users can save cities to a personal favorites list
-- **AI assistant** — agentic query endpoint powered by Claude Haiku; answers natural-language questions about cities using live Firestore data via tool use; supports multi-turn sessions via `sessionId`
+- **AI assistant (Ask)** — agentic query endpoint powered by Claude Haiku 5.5; answers natural-language questions about cities using live Firestore data via tool use; streams the answer as it is written; multi-turn conversations are saved per user and can be listed, reopened and deleted
 - **City summaries** — AI-generated 3–4 sentence city snapshots, cached and regenerated after 50+ new reviews
 - **Attractions** — per-city "things to do" data (restaurants, attractions, outdoors, nightlife) sourced from the OpenStreetMap Overpass API; synced via the `attractions` CLI task
 - **Auth** — Google OAuth 2.0 login issues a signed JWT stored as an `httpOnly` session cookie; no tokens in localStorage
-- **Data pipelines** — admin CLI syncs Census ACS metrics, fetches crime data from the FBI Crime Data Explorer API into safety scores, syncs air quality data from OpenAQ, and recomputes livability across all cities
+- **Data pipelines** — admin CLI syncs Census ACS metrics (population, rent, income), fetches crime data from the FBI Crime Data Explorer API into safety scores, syncs air quality data from OpenAQ, and recomputes livability across all cities; the server also refreshes livability ranges daily after review writes
+- **Admin** — `/api/admin` for allowlisted accounts (`ADMIN_EMAILS`): site overview with AI spend and data freshness, review moderation (hide/restore/delete), dry-run-first data tools, and user management (Ask quota reset, suspension)
 - **Rate limiting and CSRF** — per-IP rate limits on all routes and auth endpoints; CSRF-lite via `X-Requested-With` header on state-changing requests
 
 ---
@@ -48,7 +49,7 @@ REST API backend for City Insight, a platform where users discover cities, brows
 | Framework     | Express 5                             |
 | Database      | Firestore (Firebase Admin SDK)        |
 | Auth          | Google OAuth 2.0 + JWT session cookie |
-| AI            | Anthropic SDK (Claude Haiku)          |
+| AI            | Anthropic SDK (Claude Haiku 5.5)      |
 | Places data   | OpenStreetMap Overpass API            |
 | Air quality   | OpenAQ API                            |
 | Rate limiting | express-rate-limit                    |
@@ -79,10 +80,16 @@ src/
 │   │   ├── intent.js       # Pure: ranking metric / order / state detection
 │   │   ├── model.js        # Anthropic call wrapper; upstream errors → 503 AI_UNAVAILABLE
 │   │   ├── prompt.js       # System prompt + city-line sanitizing
-│   │   └── sessionStore.js # ai_sessions history + ai_logs audit writes
+│   │   ├── sessionStore.js # ai_sessions history (titles, list, delete) + ai_logs audit writes
+│   │   └── usage.js        # Token usage → estimated cost; daily totals in ai_usage_daily
+│   ├── admin/
+│   │   ├── adminService.js # Overview, review moderation, data tools, users (all audited)
+│   │   ├── errorLog.js     # Rate-capped 5xx log for the admin overview
+│   │   └── suspension.js   # Cached suspended-user set + rejectSuspended middleware
 │   ├── aiQueryService.js   # AI tool implementations (getCity, rankCities, filterCities, …)
 │   ├── aiSummaryService.js # City snapshot generation + caching (exact-slug, deduped)
 │   ├── cityService.js      # City list/search/sort, details, attractions, recommendations
+│   ├── livabilityRefresh.js # Recompute ranges + rescore every city; daily refresh; norms read
 │   ├── meService.js        # Profile, review history, favorites, account deletion
 │   ├── reactionService.js  # Review reactions
 │   ├── reviewService.js    # Review upsert/delete with atomic stats recomputation
@@ -93,12 +100,15 @@ src/
 │   ├── errorHandlers.js    # 404 handler + central error formatter (hides 5xx detail in prod)
 │   ├── optionalAuth.js     # Sets req.user if signed in, never 401s
 │   ├── rateLimiter.js      # Per-IP limiters + per-user daily AI quota
+│   ├── requireAdmin.js     # requireAuth + ADMIN_EMAILS allowlist
 │   ├── requireAuth.js      # Session + CSRF-lite enforcement, dev bypass
 │   └── validateSlug.js     # router.param handler: normalize :slug, 404 malformed ones
 ├── utils/
 │   ├── cityMetrics.js      # Objective metrics with pipeline ownership model
-│   └── cityStats.js        # Aggregation math, livability formulas (v0 fallback, v1/v2 relative), norms
+│   ├── cityStats.js        # Aggregation math, livability formulas (v0 fallback, v1/v2 relative), norms
+│   └── timestamps.js       # serverTimestamps / updatedTimestamp helpers
 ├── lib/                    # Pure utilities
+│   ├── adminAccess.js      # isAdminUser(user, allowlist)
 │   ├── aiTools.js          # Anthropic tool definitions
 │   ├── errors.js           # AppError + badRequest/notFound/… helpers
 │   ├── firestore.js        # Timestamp + cursor helpers
@@ -135,8 +145,8 @@ test/                       # Node built-in test runner; Firestore/Anthropic moc
 | `reviews`                       | HMAC-SHA-256(key=salt, msg=userId:cityId) | Ratings, comment, timestamps                                                                                   |
 | `review_reactions`              | `{userId}:{reviewId}`                    | Reaction type (helpful/agree/disagree), reviewer and review IDs, timestamps                                    |
 | `users`                         | Google `sub`                             | Profile data from Google; subcollection `favorites` stores saved city slugs                                    |
-| `ai_sessions`                   | UUID                                     | Multi-turn AI conversation history; max 40 messages (20 turns), trimmed FIFO                                   |
-| `ai_logs`                       | auto-id                                  | AI query audit log: raw query, final response, tool call trace, timestamp                                      |
+| `ai_sessions`                   | UUID                                     | A user's Ask conversation: `messages` (max 40, trimmed oldest first), `title` (first question), `userId`, `createdAt`, `lastActiveAt`, `turnCount` |
+| `ai_logs`                       | auto-id                                  | Ask audit log: raw query, final response, tool call trace, `userId`, `model`, token `usage` + estimated cost, timestamp |
 
 ### Request lifecycle
 
@@ -250,6 +260,7 @@ openssl rand -hex 32   # use once for SESSION_JWT_SECRET, once for REVIEW_ID_SAL
 | `REVIEW_ID_SALT`                | Yes              | Salt for deterministic review ID generation. **Never change after launch.** |
 | `GOOGLE_CLIENT_ID`              | Yes              | OAuth 2.0 client ID from Google Cloud Console                               |
 | `ANTHROPIC_API_KEY`             | Yes (AI)         | Anthropic API key. Required for the `/api/ai` endpoints                     |
+| `AI_MODEL`                      | No               | Override the Claude model (default `claude-haiku-5-5`)                       |
 | `FBI_API_KEY`                   | Yes (safety)     | FBI Crime Data Explorer API key. Required for the `safety-api` task         |
 | `CENSUS_API_KEY`                | Yes (metrics)    | Census API key (free at api.census.gov). Required for the `metrics` task    |
 | `OPENAQ_API_KEY`                | Yes (air quality)| OpenAQ API key. Required for the `air-quality` task                         |
@@ -313,24 +324,33 @@ npm test
 
 Uses Node.js's built-in test runner — no external framework needed. All Firestore calls are mocked, so no Firebase connection is required.
 
-**211 tests** across 13 files:
+**298 tests** across 23 files:
 
-| File                                       | Tests | What it covers                                                                          |
-| ------------------------------------------ | ----- | --------------------------------------------------------------------------------------- |
-| `test/app.smoke.test.js`                   | 12    | HTTP routes, auth, CSRF, account deletion                                               |
-| `test/controllers.aiController.test.js`    | 19    | `detectRankingMetric`, `detectStateFilter`, `sanitizeCityLine` helpers                  |
-| `test/lib.numbers.test.js`                 | 26    | Numeric utility functions including `rangeScore` / `rangeScoreInverted`                 |
-| `test/lib.reviews.test.js`                 | 20    | Review validation + deterministic ID generation                                         |
-| `test/middleware.requireAuth.test.js`       | 17    | JWT validation, dev bypass, CSRF-lite                                                   |
-| `test/utils.cityStats.test.js`             | 37    | Aggregation math + livability v0/v1/v2 formulas + norms computation                     |
-| `test/admin.test.js`                       | 12    | Admin allowlist + guard, AI cost estimates, overview/moderation helpers                  |
-| `test/tasks.safety.test.js`                | 15    | Safety score formula + CSV parsing                                                      |
-| `test/services.aiQueryService.test.js`     | 25    | `rankCities`, `filterCities`, `getCity` — metric routing, state filtering, name match  |
-| `test/services.meService.test.js`          | 10    | Account deletion (partial failure recovery), user profile, review list                  |
-| `test/services.reactionService.test.js`    | 14    | Reaction upsert/delete, count aggregation, per-user reaction lookup                     |
-| `test/services.reviewService.test.js`      | 7     | Cursor validation (both directions), review lookup                                      |
-| `test/services.cityService.test.js`        | 9     | City list — all sort modes, search filter, 404 behaviour                                |
-| `test/utils.cityMetrics.test.js`           | 5     | Metrics upsert, null-guard, snapshot audit, getCityMetrics                              |
+| File                                      | Tests | What it covers |
+| ----------------------------------------- | ----- | -------------- |
+| `test/app.smoke.test.js`                  | 17    | HTTP routes, auth, CSRF, account deletion |
+| `test/admin.test.js`                      | 12    | Admin allowlist + guard, AI cost estimates, overview/moderation helpers |
+| `test/controllers.ai.stream.test.js`      | 8     | Streamed Ask replies, session ownership, past-chat list/delete, titles |
+| `test/lib.numbers.test.js`                | 26    | Numeric utilities including `rangeScore` / `rangeScoreInverted` |
+| `test/lib.reviews.test.js`                | 20    | Review validation + deterministic ID generation |
+| `test/lib.ttlCache.test.js`               | 5     | TTL cache expiry, size cap, in-flight dedupe |
+| `test/middleware.errorHandlers.test.js`   | 7     | Error formatting; 5xx details hidden in production |
+| `test/middleware.rateLimiter.test.js`     | 4     | Client IP behind Vercel / Render proxies |
+| `test/middleware.requireAuth.test.js`     | 16    | JWT validation, dev bypass, CSRF-lite |
+| `test/services.ai.agent.test.js`          | 16    | Ranking fast path, tool loop, refusals, upstream errors → 503 |
+| `test/services.ai.intent.test.js`         | 25    | Ranking metric / order / state detection |
+| `test/services.ai.sessionStore.test.js`   | 2     | Past-chat titles and summaries |
+| `test/services.aiQueryService.test.js`    | 26    | `rankCities`, `filterCities`, `getCity`: metric routing, state filter, name match |
+| `test/services.aiSummaryService.test.js`  | 7     | City summary caching, shared generation, stale fallback, AI-off behaviour |
+| `test/services.censusService.test.js`     | 3     | ACS "no data" codes → null, city beats a same-named CDP |
+| `test/services.cityService.test.js`       | 9     | City list: sort modes, search filter, 404s |
+| `test/services.livabilityRefresh.test.js` | 6     | Full refresh, daily trigger, single-flight, never throws |
+| `test/services.meService.test.js`         | 10    | Account deletion (partial failure recovery), profile, review list |
+| `test/services.reactionService.test.js`   | 14    | Reaction upsert/delete, counts, per-user lookup |
+| `test/services.reviewService.test.js`     | 7     | Cursor validation, review lookup |
+| `test/tasks.safety.test.js`               | 15    | Safety score formula + CSV parsing |
+| `test/utils.cityMetrics.test.js`          | 5     | Metrics upsert, null-guard, snapshot audit |
+| `test/utils.cityStats.test.js`            | 38    | Aggregation math, livability v0/v1/v2, norms, review shrinkage, rent/income |
 
 CI runs `npm test` on every push and pull request to `main` via GitHub Actions.
 
@@ -359,7 +379,7 @@ Authenticated routes require a valid `ci_session` cookie (set automatically on l
 }
 ```
 
-Common codes: `NOT_FOUND`, `UNAUTHENTICATED`, `INVALID_ID_TOKEN`, `VALIDATION_ERROR`, `CSRF`, `CORS`, `RATE_LIMITED`, `DAILY_AI_LIMIT`, `AI_UNAVAILABLE`, `AI_DISABLED`, `BAD_CURSOR`, `INTERNAL`.
+Common codes: `NOT_FOUND`, `UNAUTHENTICATED`, `INVALID_ID_TOKEN`, `VALIDATION_ERROR`, `CSRF`, `CORS`, `RATE_LIMITED`, `DAILY_AI_LIMIT`, `AI_UNAVAILABLE`, `AI_DISABLED`, `BAD_CURSOR`, `FORBIDDEN`, `ACCOUNT_SUSPENDED`, `REVIEW_EXISTS`, `SESSION_NOT_FOUND`, `INTERNAL`.
 
 Malformed city slugs (anything not matching `^[a-z0-9-]{3,50}$` after lowercasing) return `404 NOT_FOUND`. In production, unexpected 5xx errors return a generic `"Internal server error"` message; the details go to the server log only.
 
@@ -607,36 +627,40 @@ Signed-in users whose verified email is on `ADMIN_EMAILS` only (everyone else ge
 
 ### AI — `/api/ai`
 
-| Method | Path                       | Auth     | Description                               |
-| ------ | -------------------------- | -------- | ----------------------------------------- |
-| `GET`  | `/api/ai/status`           | —        | Returns `{ enabled: boolean }`            |
-| `POST` | `/api/ai/query`            | Required | Run a natural-language city data query    |
-| `GET`  | `/api/ai/session/:sessionId` | Required | Retrieve message history for a session  |
+| Method   | Path                         | Auth     | Description                                         |
+| -------- | ---------------------------- | -------- | --------------------------------------------------- |
+| `GET`    | `/api/ai/status`             | —        | Returns `{ enabled: boolean }`                      |
+| `POST`   | `/api/ai/query`              | Required | Ask a natural-language question (JSON or streamed)  |
+| `GET`    | `/api/ai/sessions`           | Required | Your past conversations, newest first (up to 30)    |
+| `GET`    | `/api/ai/session/:sessionId` | Required | One of your conversations' messages                 |
+| `DELETE` | `/api/ai/session/:sessionId` | Required | Delete one of your conversations                    |
 
 **`POST /api/ai/query` request body:**
 
 ```json
 {
   "query": "Which cities have the best safety scores in California?",
-  "sessionId": "optional-uuid-for-multi-turn-conversation"
+  "sessionId": "optional-uuid-to-continue-a-conversation"
 }
 ```
 
-`query` must be a non-empty string, max 1000 characters. Omit `sessionId` to start a new single-turn conversation; include it to continue an existing session (up to 20 turns / 40 messages).
+`query` must be a non-empty string, max 1000 characters. Omit `sessionId` to start a new conversation (its first question becomes its title); include one of your own to continue it (up to 20 turns / 40 messages are kept). Suspended accounts get `403 ACCOUNT_SUSPENDED`.
 
-**Response:**
+**JSON response:**
 
 ```json
 {
   "response": "**San Jose, CA** leads California with a safety score of **8.4/10**...",
-  "toolCallTrace": [
-    { "tool": "rankCities", "input": { "metric": "safetyScore", "limit": 10, "state": "CA" }, "result": { ... } }
-  ],
-  "sessionId": "uuid"
+  "cities": [{ "slug": "san-jose-ca", "name": "San Jose", "state": "CA" }],
+  "compare": null,
+  "sessionId": "uuid",
+  "remainingToday": 42
 }
 ```
 
-The endpoint runs an agentic tool-use loop using `claude-haiku-4-5-20251001`. Available tools:
+`toolCallTrace` is added outside production only. **Streaming:** send `Accept: application/x-ndjson` and the reply is one JSON object per line: `{type:"status", text}` (progress, e.g. "Looking up Fresno"), `{type:"text", text}` (answer text as it's written), `{type:"reset"}` (clear text that turned out not to be the answer), then `{type:"done", ...same fields as above}` or `{type:"error", code, message}`. Closing the connection cancels the model call.
+
+The endpoint runs an agentic tool-use loop on `claude-haiku-5-5` (override with `AI_MODEL`); ranking questions ("safest city…") pre-run `rankCities` and only ask the model to write the answer. Available tools:
 
 | Tool               | Description                                                                 |
 | ------------------ | --------------------------------------------------------------------------- |
@@ -646,13 +670,13 @@ The endpoint runs an agentic tool-use loop using `claude-haiku-4-5-20251001`. Av
 | `rankCities`       | Top N cities by a metric; supports optional `state` filter                  |
 | `filterCities`     | Multi-constraint filter: `minSafetyScore`, `maxMedianRent`, `minLivabilityScore`, `minWalkabilityAvg`, `minCleanlinessAvg`, `maxAqiValue`, `state`, `limit` |
 
-Requires `ANTHROPIC_API_KEY` to be set. Returns `503 AI_DISABLED` if `AI_ENABLED=false`.
+Requires `ANTHROPIC_API_KEY`. Returns `503 AI_DISABLED` if `AI_ENABLED=false`, and `503 AI_UNAVAILABLE` for any upstream model error (so a bad key never looks like an expired session).
 
-Rate limit: **20 req / 15 min per IP** (tighter than the general API because each query can trigger up to 8 Anthropic API calls internally).
+Rate limit: **20 req / 15 min per IP** plus **50 questions a day per user**.
 
-All queries and responses are logged to the `ai_logs` Firestore collection.
+Every question is logged to `ai_logs` (with the asker's `userId` and token usage), and every model call, Ask or city summary, adds its tokens and estimated cost to `ai_usage_daily`, shown on the admin overview.
 
-**`GET /api/ai/session/:sessionId`** returns the full message history for a session. Users can only access their own sessions (or anonymous sessions); other users' sessions return 403.
+**Conversations:** `GET /api/ai/sessions` returns `{ sessions: [{ sessionId, title, lastActiveAt, turns }] }`. Only your own conversations are listed, opened (`403` otherwise) or deleted. They're also deleted with your account.
 
 ---
 
