@@ -1,4 +1,4 @@
-const rateLimit = require("express-rate-limit");
+const { rateLimit, ipKeyGenerator } = require("express-rate-limit");
 
 const { NODE_ENV } = require("../config/env");
 const { db, admin } = require("../config/firebase");
@@ -15,13 +15,39 @@ function handler(req, res) {
   });
 }
 
-/** Builds a per-IP limiter; `max: 0` disables it in tests. */
+/**
+ * The visitor's IP, for rate-limit keys.
+ *
+ * Production traffic passes through several proxies (Vercel's /api rewrite, then
+ * Cloudflare and Render's load balancer), so `req.ip` with a fixed hop count lands
+ * on a rotating proxy address shared by everyone. Instead:
+ *  - via Vercel (`x-vercel-id` present): Vercel overwrites X-Forwarded-For with the
+ *    visitor's IP, so its first entry is the visitor;
+ *  - direct to Render: Cloudflare sets CF-Connecting-IP to the connecting client;
+ *  - otherwise (local dev, tests): `req.ip`.
+ * A direct caller can forge the Vercel headers to rotate keys, which only lets them
+ * dodge this limit; the per-user AI quota below is the real cost guard.
+ */
+function clientIp(req) {
+  const headers = req.headers || {};
+  if (headers["x-vercel-id"]) {
+    const first = String(headers["x-forwarded-for"] || "").split(",")[0].trim();
+    if (first) return first;
+  }
+  const cf = String(headers["cf-connecting-ip"] || "").trim();
+  if (cf) return cf;
+  return req.ip || "unknown";
+}
+
+/** Builds a per-visitor limiter; `max: 0` disables it in tests. */
 function perIpLimiter(max) {
   return rateLimit({
     windowMs: FIFTEEN_MIN,
     max: NODE_ENV === "test" ? 0 : max,
     standardHeaders: "draft-7",
     legacyHeaders: false,
+    // ipKeyGenerator groups IPv6 addresses by /56 so one host can't rotate through its range.
+    keyGenerator: (req) => ipKeyGenerator(clientIp(req)),
     handler,
   });
 }
@@ -88,4 +114,4 @@ async function userAiQuotaMiddleware(req, res, next) {
   }
 }
 
-module.exports = { apiLimiter, authLimiter, aiLimiter, summaryLimiter, userAiQuotaMiddleware };
+module.exports = { apiLimiter, authLimiter, aiLimiter, summaryLimiter, userAiQuotaMiddleware, clientIp };
