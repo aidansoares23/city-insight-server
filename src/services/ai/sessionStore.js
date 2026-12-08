@@ -49,12 +49,15 @@ async function saveSessionMessages(sessionId, messages, userId) {
 }
 
 /** Appends a full audit record (including the tool-call trace) to ai_logs. */
-async function writeAuditLog({ query, response, toolCallTrace, sessionId }) {
+async function writeAuditLog({ query, response, toolCallTrace, sessionId, userId = null, usage = null, model = null }) {
   await db.collection(LOGS).add({
     query,
     response,
     toolCallTrace,
     sessionId,
+    userId,
+    model,
+    ...(usage ? { usage } : {}),
     createdAt: admin.firestore.FieldValue.serverTimestamp(),
   });
 }

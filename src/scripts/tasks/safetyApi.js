@@ -85,6 +85,7 @@ async function taskSafetyApi({ cities, dryRun = false, verbose = false } = {}) {
 
   const syncedAt = new Date().toISOString();
   const touchedCityIds = [];
+  const patches = [];
 
   for (const [stateAbbr, stateCities] of byState) {
     let agencies;
@@ -167,6 +168,7 @@ async function taskSafetyApi({ cities, dryRun = false, verbose = false } = {}) {
       }
 
       touchedCityIds.push(city.id);
+      patches.push({ cityId: city.id, patch });
       console.log(
         `[ok] ${city.id}: crimeIndexPer100k=${crimeIndexPer100k.toFixed(2)} safetyScore=${safetyScore}`,
       );
@@ -174,7 +176,7 @@ async function taskSafetyApi({ cities, dryRun = false, verbose = false } = {}) {
   }
 
   console.log(`✅ safety-api done. Updated ${touchedCityIds.length}/${cityDocs.length} cities.`);
-  return { touchedCityIds };
+  return { touchedCityIds, patches };
 }
 
 module.exports = { taskSafetyApi };

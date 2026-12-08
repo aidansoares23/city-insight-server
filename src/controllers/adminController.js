@@ -1,0 +1,79 @@
+const adminService = require("../services/admin/adminService");
+const { badRequest } = require("../lib/errors");
+
+// Firestore ids: review ids are hex HMACs, user ids are Google subject ids.
+const ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
+function idParam(req, name) {
+  const id = String(req.params[name] || "");
+  if (!ID_RE.test(id)) throw badRequest(`Invalid ${name}`, "BAD_ID");
+  return id;
+}
+
+/** Data tools default to a dry run; only an explicit `dryRun: false` writes. */
+const isDryRun = (body) => body?.dryRun !== false;
+
+/** GET /api/admin/overview */
+async function getOverview(_req, res) {
+  res.json(await adminService.getOverview());
+}
+
+/** GET /api/admin/reviews?q=&cityId=&limit= */
+async function listReviews(req, res) {
+  const { q = "", cityId = "", limit } = req.query;
+  res.json(await adminService.listReviews({ q: String(q).slice(0, 200), cityId: String(cityId).slice(0, 100), limit }));
+}
+
+/** POST /api/admin/reviews/:reviewId/hide */
+async function hideReview(req, res) {
+  res.json(await adminService.hideReview(idParam(req, "reviewId"), req.user));
+}
+
+/** POST /api/admin/reviews/:reviewId/unhide */
+async function unhideReview(req, res) {
+  res.json(await adminService.unhideReview(idParam(req, "reviewId"), req.user));
+}
+
+/** DELETE /api/admin/reviews/:reviewId */
+async function deleteReview(req, res) {
+  res.json(await adminService.deleteReview(idParam(req, "reviewId"), req.user));
+}
+
+/** POST /api/admin/data/livability  body { dryRun? } */
+async function runLivability(req, res) {
+  res.json(await adminService.runLivability({ dryRun: isDryRun(req.body) }, req.user));
+}
+
+/** POST /api/admin/data/resync  body { source: "census"|"fbi", cityId, dryRun? } */
+async function resyncCity(req, res) {
+  const { source, cityId } = req.body || {};
+  res.json(await adminService.resyncCity({ source, cityId, dryRun: isDryRun(req.body) }, req.user));
+}
+
+/** GET /api/admin/users */
+async function listUsers(_req, res) {
+  res.json(await adminService.listUsers());
+}
+
+/** POST /api/admin/users/:uid/quota-reset */
+async function resetAskQuota(req, res) {
+  res.json(await adminService.resetAskQuota(idParam(req, "uid"), req.user));
+}
+
+/** POST /api/admin/users/:uid/suspend  body { suspended: boolean } */
+async function setSuspended(req, res) {
+  if (typeof req.body?.suspended !== "boolean") throw badRequest("suspended must be true or false");
+  res.json(await adminService.setSuspended(idParam(req, "uid"), req.body.suspended, req.user));
+}
+
+module.exports = {
+  getOverview,
+  listReviews,
+  hideReview,
+  unhideReview,
+  deleteReview,
+  runLivability,
+  resyncCity,
+  listUsers,
+  resetAskQuota,
+  setSuspended,
+};

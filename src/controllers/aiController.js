@@ -2,6 +2,7 @@ const { randomUUID } = require("crypto");
 const { AI_ENABLED, NODE_ENV } = require("../config/env");
 const { badRequest, forbidden, notFound, serviceUnavailable } = require("../lib/errors");
 const { answerQuery } = require("../services/ai/agent");
+const { AI_MODEL } = require("../services/ai/model");
 const {
   SESSION_ID_RE,
   getSession,
@@ -53,7 +54,7 @@ async function resolveSession(requestedSessionId, userId) {
 
 /** Saves the turn and the audit record, fire-and-forget. */
 function recordTurn({ sessionId, history, userQuery, rawQuery, userId, result }) {
-  const { response, toolCallTrace, cities, compare } = result;
+  const { response, toolCallTrace, cities, compare, usage } = result;
   saveSessionMessages(
     sessionId,
     [
@@ -64,7 +65,7 @@ function recordTurn({ sessionId, history, userQuery, rawQuery, userId, result })
     userId,
   ).catch((err) => console.error("[ai_sessions] write failed:", err.message));
 
-  writeAuditLog({ query: rawQuery, response, toolCallTrace, sessionId })
+  writeAuditLog({ query: rawQuery, response, toolCallTrace, sessionId, userId, usage, model: AI_MODEL })
     .catch((err) => console.error("[ai_logs] write failed:", err.message));
 }
 

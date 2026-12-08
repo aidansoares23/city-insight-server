@@ -36,6 +36,14 @@ if (NODE_ENV === "production" && DEV_AUTH_BYPASS) {
 
 const CENSUS_API_KEY = String(process.env.CENSUS_API_KEY || "").trim();
 
+// Comma-separated emails allowed into /api/admin. Empty means nobody is an admin.
+const ADMIN_EMAILS = new Set(
+  String(process.env.ADMIN_EMAILS || "")
+    .split(",")
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean),
+);
+
 const FBI_API_KEY = String(process.env.FBI_API_KEY || "").trim();
 if (!FBI_API_KEY) {
   console.warn("FBI_API_KEY is not set. FBI crime data sync will fail.");
@@ -68,6 +76,7 @@ if (!process.env.CLIENT_ORIGINS && NODE_ENV === "production") {
 const TRUST_PROXY_HOPS = Math.max(0, Number.parseInt(process.env.TRUST_PROXY_HOPS ?? "1", 10) || 0);
 
 module.exports = {
+  ADMIN_EMAILS,
   NODE_ENV,
   DEV_AUTH_BYPASS,
   GOOGLE_CLIENT_ID,

@@ -1,0 +1,29 @@
+const express = require("express");
+const c = require("../controllers/adminController");
+const { requireAdmin } = require("../middleware/requireAdmin");
+
+const router = express.Router();
+
+// Every route: signed in, CSRF header on writes, and email on ADMIN_EMAILS.
+router.use(requireAdmin);
+// Admin data is per-person and changes constantly: never cache it.
+router.use((_req, res, next) => {
+  res.set("Cache-Control", "no-store");
+  next();
+});
+
+router.get("/overview", c.getOverview);
+
+router.get("/reviews", c.listReviews);
+router.post("/reviews/:reviewId/hide", c.hideReview);
+router.post("/reviews/:reviewId/unhide", c.unhideReview);
+router.delete("/reviews/:reviewId", c.deleteReview);
+
+router.post("/data/livability", c.runLivability);
+router.post("/data/resync", c.resyncCity);
+
+router.get("/users", c.listUsers);
+router.post("/users/:uid/quota-reset", c.resetAskQuota);
+router.post("/users/:uid/suspend", c.setSuspended);
+
+module.exports = router;

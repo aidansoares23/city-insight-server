@@ -149,6 +149,8 @@ async function deleteAccount({ userId }) {
     reactions: () => deleteQueryResults(db.collection("review_reactions").where("userId", "==", uid)),
     aiSessions: () => deleteQueryResults(db.collection("ai_sessions").where("userId", "==", uid)),
     aiQuota: () => db.collection("aiQuota").doc(uid).delete(),
+    // Reviews an admin hid are kept aside in hidden_reviews; they go with the account.
+    hiddenReviews: () => deleteQueryResults(db.collection("hidden_reviews").where("userId", "==", uid)),
   });
 
   // Delete the user document regardless — a partially cleaned up account is

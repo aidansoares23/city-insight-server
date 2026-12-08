@@ -128,6 +128,10 @@ test/                       # Node built-in test runner; Firestore/Anthropic moc
 | `city_attractions`              | slug                                     | Things-to-do data per city: attractions, restaurants, outdoors, nightlife; written by `attractions` task       |
 | `city_summaries`                | slug                                     | Cached AI-generated city snapshots (3–4 sentences); regenerated after 50+ new reviews                         |
 | `livability_config`             | `norms`                                  | Dataset-wide min/max per signal (reviewOverall, safetyScore, medianRent, rentToIncome, aqiValue) plus `reviewPrior` (site-wide mean rating); written by `livability --all` and the server's daily refresh, read by every review transaction |
+| `hidden_reviews`                | review id                                | Reviews an admin hid: off the site and out of the stats, restorable. Deleted with the author's account |
+| `admin_actions`                 | auto                                     | Audit log of every admin change (who, what, when)                                                              |
+| `error_logs`                    | auto                                     | Recent 5xx errors for the admin overview (path, code, message; at most 20 writes a minute)                     |
+| `ai_usage_daily`                | `YYYY-MM-DD` (UTC)                       | Claude calls, tokens and estimated cost per day, split by feature (`ask`, `summary`)                          |
 | `reviews`                       | HMAC-SHA-256(key=salt, msg=userId:cityId) | Ratings, comment, timestamps                                                                                   |
 | `review_reactions`              | `{userId}:{reviewId}`                    | Reaction type (helpful/agree/disagree), reviewer and review IDs, timestamps                                    |
 | `users`                         | Google `sub`                             | Profile data from Google; subcollection `favorites` stores saved city slugs                                    |
@@ -249,6 +253,7 @@ openssl rand -hex 32   # use once for SESSION_JWT_SECRET, once for REVIEW_ID_SAL
 | `FBI_API_KEY`                   | Yes (safety)     | FBI Crime Data Explorer API key. Required for the `safety-api` task         |
 | `CENSUS_API_KEY`                | Yes (metrics)    | Census API key (free at api.census.gov). Required for the `metrics` task    |
 | `OPENAQ_API_KEY`                | Yes (air quality)| OpenAQ API key. Required for the `air-quality` task                         |
+| `ADMIN_EMAILS`                  | No               | Comma-separated Google emails allowed into `/api/admin`. Empty: no admins   |
 | `FOURSQUARE_API_KEY`            | No               | Foursquare API key (currently unused; Overpass API is used instead)         |
 | `PORT`                          | No (def 3000)    | Port the server listens on                                                  |
 | `NODE_ENV`                      | No (def dev)     | `development` or `production`                                               |
@@ -318,6 +323,7 @@ Uses Node.js's built-in test runner — no external framework needed. All Firest
 | `test/lib.reviews.test.js`                 | 20    | Review validation + deterministic ID generation                                         |
 | `test/middleware.requireAuth.test.js`       | 17    | JWT validation, dev bypass, CSRF-lite                                                   |
 | `test/utils.cityStats.test.js`             | 37    | Aggregation math + livability v0/v1/v2 formulas + norms computation                     |
+| `test/admin.test.js`                       | 12    | Admin allowlist + guard, AI cost estimates, overview/moderation helpers                  |
 | `test/tasks.safety.test.js`                | 15    | Safety score formula + CSV parsing                                                      |
 | `test/services.aiQueryService.test.js`     | 25    | `rankCities`, `filterCities`, `getCity` — metric routing, state filtering, name match  |
 | `test/services.meService.test.js`          | 10    | Account deletion (partial failure recovery), user profile, review list                  |
@@ -547,6 +553,23 @@ GET /api/cities/portland-or/reviews?pageSize=10&cursorId=abc123&cursorCreatedAt=
 `nextCursor` is `null` when there are no more results. Both `cursorId` and `cursorCreatedAt` must be provided together — passing only one is a `400 BAD_CURSOR` error.
 
 ---
+
+### Admin — `/api/admin`
+
+Signed-in users whose verified email is on `ADMIN_EMAILS` only (everyone else gets `403 FORBIDDEN`); writes need the usual `X-Requested-With` header. `GET /api/me` returns `isAdmin` so the client can show its admin link. Responses are `Cache-Control: no-store`, and every change is written to `admin_actions`.
+
+| Method & path                          | What it does |
+| -------------------------------------- | ------------ |
+| `GET /overview`                        | Totals, users/reviews/Ask per day (14 days), AI spend (30 days, estimated), data freshness per source, last 20 server errors, last 10 admin actions |
+| `GET /reviews?q=&cityId=&limit=`       | Newest reviews (or a search over comment, city and author) with the author's name and email, plus hidden reviews |
+| `POST /reviews/:id/hide`               | Takes a review off the site and out of the city's stats and livability; keeps a copy in `hidden_reviews` |
+| `POST /reviews/:id/unhide`             | Restores a hidden review exactly as it was (`409 REVIEW_EXISTS` if the author has written a new one since) |
+| `DELETE /reviews/:id`                  | Deletes a live or hidden review for good, with its reactions |
+| `POST /data/livability` `{ dryRun }`   | Dry run (the default) lists every score that would change; `dryRun: false` refreshes the ranges and rescores all cities |
+| `POST /data/resync` `{ source, cityId, dryRun }` | Re-fetches one city from `census` or `fbi`. Dry run (default) returns the field changes and the resulting livability; otherwise saves them and rescores the city |
+| `GET /users`                           | Every user with review count, Ask questions today and in 30 days, Ask cost, suspended and admin flags |
+| `POST /users/:uid/quota-reset`         | Clears the user's daily Ask count |
+| `POST /users/:uid/suspend` `{ suspended }` | Suspended users can sign in and read but get `403 ACCOUNT_SUSPENDED` on reviews, reactions and Ask. Admins and yourself can't be suspended |
 
 ### Me — `/api/me`
 

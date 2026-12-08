@@ -1,5 +1,6 @@
 const { NODE_ENV } = require("../config/env");
 const { AppError } = require("../lib/errors");
+const { recordServerError } = require("../services/admin/errorLog");
 
 /** Express middleware that returns a `404 NOT_FOUND` JSON response for unmatched routes. */
 function notFoundHandler(req, res) {
@@ -50,6 +51,7 @@ function errorHandler(err, req, res, next) {
 
   if (isServerError) {
     console.error(`[error] ${req.method} ${req.originalUrl} → ${status} ${code}:`, rawMessage, isProd ? "" : err?.stack);
+    recordServerError({ method: req.method, path: req.originalUrl, status, code, message: rawMessage });
   }
 
   if (res.headersSent) return;

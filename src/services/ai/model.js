@@ -1,5 +1,6 @@
 const { anthropicClient, AI_MODEL } = require("../../config/anthropic");
 const { AppError } = require("../../lib/errors");
+const { recordUsage } = require("./usage");
 
 /**
  * Calls the Anthropic Messages API with the app's model.
@@ -9,9 +10,11 @@ const { AppError } = require("../../lib/errors");
  * that status to the browser, and a 401 there looks like "your session
  * expired". So every upstream failure becomes a 503 AI_UNAVAILABLE here.
  */
-async function createMessage(params) {
+async function createMessage(params, { feature } = {}) {
   try {
-    return await anthropicClient.messages.create({ model: AI_MODEL, ...params });
+    const response = await anthropicClient.messages.create({ model: AI_MODEL, ...params });
+    recordUsage(response?.usage, { model: response?.model || AI_MODEL, feature });
+    return response;
   } catch (err) {
     console.error(`[anthropic] request failed (status ${err?.status ?? "n/a"}):`, err?.message);
     throw new AppError("The AI assistant is temporarily unavailable. Please try again shortly.", {
@@ -26,7 +29,7 @@ async function createMessage(params) {
  * text as it arrives, then resolves with the complete message. `signal` cancels
  * the request (used when the browser goes away mid-answer).
  */
-async function streamMessage(params, { onText, signal } = {}) {
+async function streamMessage(params, { onText, signal, feature } = {}) {
   try {
     const stream = anthropicClient.messages.stream({ model: AI_MODEL, ...params }, signal ? { signal } : undefined);
     for await (const event of stream) {
@@ -34,7 +37,9 @@ async function streamMessage(params, { onText, signal } = {}) {
         onText?.(event.delta.text);
       }
     }
-    return await stream.finalMessage();
+    const response = await stream.finalMessage();
+    recordUsage(response?.usage, { model: response?.model || AI_MODEL, feature });
+    return response;
   } catch (err) {
     if (signal?.aborted) throw err;
     console.error(`[anthropic] stream failed (status ${err?.status ?? "n/a"}):`, err?.message);

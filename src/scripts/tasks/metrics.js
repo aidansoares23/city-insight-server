@@ -40,6 +40,7 @@ async function taskMetrics({ cities, dryRun = false, verbose = false } = {}) {
   }
 
   const touchedCityIds = [];
+  const patches = [];
 
   let first = true;
   for (const [stateAbbr, stateCities] of byState) {
@@ -75,6 +76,7 @@ async function taskMetrics({ cities, dryRun = false, verbose = false } = {}) {
         },
       };
 
+      patches.push({ cityId: city.id, patch });
       if (dryRun) {
         console.log(`[dry-run][metrics] would upsert ${city.id}`, patch);
         touchedCityIds.push(city.id);
@@ -95,7 +97,7 @@ async function taskMetrics({ cities, dryRun = false, verbose = false } = {}) {
   }
 
   console.log(`✅ metrics done. Updated ${touchedCityIds.length}/${cityDocs.length} cities.`);
-  return { touchedCityIds };
+  return { touchedCityIds, patches };
 }
 
 module.exports = { taskMetrics };

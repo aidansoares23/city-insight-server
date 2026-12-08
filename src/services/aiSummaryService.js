@@ -107,7 +107,7 @@ async function generateCitySummary(cityId) {
     max_tokens: 1500,
     output_config: { effort: "low" },
     messages: [{ role: "user", content: prompt }],
-  });
+  }, { feature: "summary" });
 
   const summary = isRefusal(response) ? "" : firstText(response);
   // Never cache an empty or declined summary; the city page just hides the overview.
