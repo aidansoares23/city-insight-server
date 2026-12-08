@@ -198,6 +198,8 @@ const REVIEW_PRIOR_WEIGHT = 5;
  * Without a prior or a count, returns the plain average.
  */
 function shrunkOverall(average, count, prior) {
+  // No rating means no rating: Number(null) is 0, which the prior would turn into a site-average score.
+  if (average == null || toFiniteNumber(count, 1) <= 0) return NaN;
   const avg = toFiniteNumber(average, NaN);
   if (!Number.isFinite(avg)) return NaN;
   const n = toFiniteNumber(count, NaN);
