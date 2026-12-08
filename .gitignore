@@ -25,3 +25,4 @@ secrets/
 
 # Local Firestore emulator data (a copy of production, see npm run dev:seed)
 .emulator-data/
+.emulator-data.new/

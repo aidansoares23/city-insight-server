@@ -1,5 +1,6 @@
-const admin = require("firebase-admin");
-const path = require("path");
+const path = require("node:path");
+const { initializeApp, getApps, cert } = require("firebase-admin/app");
+const { getFirestore, FieldValue, Timestamp, FieldPath } = require("firebase-admin/firestore");
 
 /**
  * Initializes Firebase Admin SDK once (idempotent).
@@ -9,7 +10,7 @@ const path = require("path");
  * Throws if the env var is missing.
  */
 function initFirebaseAdmin() {
-  if (admin.apps.length) return;
+  if (getApps().length) return;
 
   const serviceAccountPath = process.env.FIREBASE_SERVICE_ACCOUNT_PATH;
 
@@ -23,9 +24,7 @@ function initFirebaseAdmin() {
     ? serviceAccountPath
     : path.join(process.cwd(), serviceAccountPath);
 
-  admin.initializeApp({
-    credential: admin.credential.cert(require(absolutePath)),
-  });
+  initializeApp({ credential: cert(require(absolutePath)) });
 
   if (process.env.FIRESTORE_EMULATOR_HOST) {
     console.log(
@@ -41,6 +40,13 @@ function initFirebaseAdmin() {
 
 initFirebaseAdmin();
 
-const db = admin.firestore();
+const db = getFirestore();
+
+/**
+ * firebase-admin 13+ dropped the namespaced `admin.firestore.*` API. The app's code uses
+ * `admin.firestore.FieldValue` / `Timestamp` / `FieldPath` from here, so this keeps that
+ * shape on top of the modular exports.
+ */
+const admin = { firestore: { FieldValue, Timestamp, FieldPath } };
 
 module.exports = { admin, db };
