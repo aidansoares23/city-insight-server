@@ -2,7 +2,7 @@ const { db } = require("../../config/firebase");
 const { fetchAgenciesByState, fetchOffenseRates } = require("../../services/fbiService");
 const { upsertCityMetrics } = require("../../utils/cityMetrics");
 const { toNumOrNull } = require("../../lib/numbers");
-const { YEARS_TO_AVG, WEIGHT_VIOLENT, WEIGHT_PROPERTY, computeSafetyScore } = require("../lib/safetyCalibration");
+const { YEARS_TO_AVG, WEIGHT_VIOLENT, WEIGHT_PROPERTY, RATE_AT_ZERO, computeSafetyScore } = require("../lib/safetyCalibration");
 
 const FROM_YEAR = 2020;
 const TO_YEAR   = 2023;
