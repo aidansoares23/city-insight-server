@@ -1,3 +1,8 @@
+const jwt = require("jsonwebtoken");
+
+/** Name of the httpOnly session cookie set by POST /api/auth/login. */
+const SESSION_COOKIE = "ci_session";
+
 /** Returns `true` if `ip` is a loopback address (`127.0.0.1`, `::1`, or `::ffff:127.0.0.1`). */
 function isLocalhostIp(ip) {
   const ipStr = String(ip || "");
@@ -40,4 +45,32 @@ function resolveDevBypassUser(req) {
   return { sub: devUser, isDevBypass: true };
 }
 
-module.exports = { isLocalDevRequest, isBypassEnabled, resolveDevBypassUser };
+/**
+ * Verifies a session JWT and maps its claims to the `req.user` shape.
+ * Returns `null` when the token is missing, invalid or expired.
+ * Reads the secret at call time for the same reason as `isBypassEnabled`.
+ */
+function userFromSessionToken(token) {
+  if (!token) return null;
+  const { SESSION_JWT_SECRET } = require("../config/env");
+  try {
+    const payload = jwt.verify(token, SESSION_JWT_SECRET);
+    return {
+      sub: payload.sub,
+      email: payload.email || null,
+      name: payload.name || null,
+      picture: payload.picture || null,
+      emailVerified: payload.emailVerified ?? false,
+    };
+  } catch {
+    return null;
+  }
+}
+
+module.exports = {
+  SESSION_COOKIE,
+  isLocalDevRequest,
+  isBypassEnabled,
+  resolveDevBypassUser,
+  userFromSessionToken,
+};

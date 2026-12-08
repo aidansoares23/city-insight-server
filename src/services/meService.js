@@ -82,9 +82,34 @@ async function listMyReviews({ userId, limit = 50 }) {
   });
 }
 
+/** Deletes every doc returned by `query`, in batches of up to 500 writes. */
+async function deleteQueryResults(query) {
+  const snap = await query.get();
+  for (let i = 0; i < snap.docs.length; i += 500) {
+    const batch = db.batch();
+    snap.docs.slice(i, i + 500).forEach((doc) => batch.delete(doc.ref));
+    await batch.commit();
+  }
+  return snap.docs.length;
+}
+
 /**
- * Permanently deletes the user's account and all their reviews.
- * Each review deletion goes through `deleteMyReviewForCity` so city stats are recomputed correctly.
+ * Runs best-effort cleanup steps. Each step's failure is logged and never
+ * blocks the others (sync throws are caught too, via the async wrapper).
+ */
+async function bestEffort(uid, steps) {
+  const results = await Promise.allSettled(Object.values(steps).map((fn) => (async () => fn())()));
+  Object.keys(steps).forEach((name, i) => {
+    if (results[i].status === "rejected") {
+      console.error(`[deleteAccount] ${name} cleanup failed for uid=${uid}:`, results[i].reason?.message);
+    }
+  });
+}
+
+/**
+ * Permanently deletes the user's account and everything tied to it:
+ * reviews (through `deleteMyReviewForCity`, so city stats stay correct),
+ * favorites, the reactions they left, their AI sessions and AI quota doc.
  * @param {{ userId: string }} options
  * @returns {Promise<{ deleted: true }>}
  */
@@ -94,8 +119,7 @@ async function deleteAccount({ userId }) {
 
   const snap = await db.collection("reviews").where("userId", "==", uid).limit(5000).get();
 
-  // Run all review deletions in parallel. Use allSettled so a single failure
-  // (e.g. transient network error) does not block the rest or prevent user deletion.
+  // Parallel, and allSettled so one transient failure doesn't block the rest.
   // NOT_FOUND means the review is already gone — safe to ignore.
   const results = await Promise.allSettled(
     snap.docs
@@ -114,14 +138,22 @@ async function deleteAccount({ userId }) {
     );
   }
 
-  // Delete favorites subcollection. Firestore doesn't cascade-delete subcollections,
-  // so we must do it explicitly before removing the parent document.
-  const favSnap = await db.collection("users").doc(uid).collection("favorites").get();
-  await Promise.allSettled(favSnap.docs.map((doc) => doc.ref.delete()));
+  const userRef = db.collection("users").doc(uid);
+
+  await bestEffort(uid, {
+    // Firestore doesn't cascade-delete subcollections.
+    favorites: async () => {
+      const favSnap = await userRef.collection("favorites").get();
+      await Promise.allSettled(favSnap.docs.map((doc) => doc.ref.delete()));
+    },
+    reactions: () => deleteQueryResults(db.collection("review_reactions").where("userId", "==", uid)),
+    aiSessions: () => deleteQueryResults(db.collection("ai_sessions").where("userId", "==", uid)),
+    aiQuota: () => db.collection("aiQuota").doc(uid).delete(),
+  });
 
   // Delete the user document regardless — a partially cleaned up account is
   // far better than a permanently blocked deletion.
-  await db.collection("users").doc(uid).delete();
+  await userRef.delete();
 
   return { deleted: true };
 }

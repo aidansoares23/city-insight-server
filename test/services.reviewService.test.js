@@ -36,6 +36,7 @@ function loadReviewService(dbMock) {
     computeAverages: () => ({}),
     normalizeFlatCityMetrics: () => ({}),
     computeLivabilityV0: () => ({ score: 75 }),
+    computeLivability: () => ({ score: 75 }),
   });
 
   const p = require.resolve("../src/services/reviewService");

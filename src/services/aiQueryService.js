@@ -2,15 +2,15 @@ const { db } = require("../config/firebase");
 const { computeAveragesFromStats } = require("../utils/cityStats");
 const { tsToIso } = require("../lib/firestore");
 const { fetchAllCityRows } = require("./cityService");
+const { createTtlCache } = require("../lib/ttlCache");
 
 // ---------------------------------------------------------------------------
 // Short-lived city lookup cache — avoids re-fetching the same city docs when
 // multiple tools (getCity, aggregateReviews, compareCities) reference the same
-// city within a single agentic loop invocation.
-// TTL matches the city details cache in cityService (5 minutes).
+// city within one agentic loop. Keys come from model/user input, so the cache
+// is size-capped. TTL matches the city details cache in cityService.
 // ---------------------------------------------------------------------------
-const getCityCache = new Map(); // normalizedName -> { result, loadedAt }
-const GET_CITY_CACHE_TTL_MS = 5 * 60 * 1000;
+const getCityCache = createTtlCache({ ttlMs: 5 * 60 * 1000, maxEntries: 300 });
 
 // ---------------------------------------------------------------------------
 // City name matching helper
@@ -40,12 +40,10 @@ function nameToSlugGuess(input) {
 async function getCity(name) {
   const raw = String(name || "").trim();
   const cacheKey = raw.toLowerCase();
-  const cached = getCityCache.get(cacheKey);
-  if (cached && Date.now() - cached.loadedAt < GET_CITY_CACHE_TTL_MS) {
-    return cached.result;
-  }
+  return getCityCache.getOrLoad(cacheKey, () => lookupCity(raw, cacheKey));
+}
 
-  const searchLower = cacheKey;
+async function lookupCity(raw, searchLower) {
   const slugGuess = nameToSlugGuess(raw);
 
   const allRows = await fetchAllCityRows();
@@ -69,11 +67,7 @@ async function getCity(name) {
     .sort((a, b) => b.score - a.score)
     .slice(0, 3);
 
-  if (scored.length === 0) {
-    const notFound = { found: false, cities: [] };
-    getCityCache.set(cacheKey, { result: notFound, loadedAt: Date.now() });
-    return notFound;
-  }
+  if (scored.length === 0) return { found: false, cities: [] };
 
   const cityIds = scored.map((s) => s.row.id);
 
@@ -111,9 +105,7 @@ async function getCity(name) {
     };
   });
 
-  const result = { found: true, cities };
-  getCityCache.set(cacheKey, { result, loadedAt: Date.now() });
-  return result;
+  return { found: true, cities };
 }
 
 /**

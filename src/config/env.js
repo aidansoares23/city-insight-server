@@ -59,6 +59,12 @@ if (!process.env.CLIENT_ORIGINS && NODE_ENV === "production") {
   console.warn("CLIENT_ORIGINS is not set. CORS will only allow http://localhost:5173.");
 }
 
+// Proxies in front of the app in production (Render's load balancer = 1).
+// Raise to 2 if requests arrive via the Vercel /api rewrite and req.ip should be
+// the visitor rather than Vercel — but only if Render never receives direct
+// traffic, since a higher value lets direct callers spoof X-Forwarded-For.
+const TRUST_PROXY_HOPS = Math.max(0, Number.parseInt(process.env.TRUST_PROXY_HOPS ?? "1", 10) || 0);
+
 module.exports = {
   NODE_ENV,
   DEV_AUTH_BYPASS,
@@ -69,4 +75,5 @@ module.exports = {
   AI_ENABLED,
   OPENAQ_API_KEY,
   CLIENT_ORIGINS,
+  TRUST_PROXY_HOPS,
 };

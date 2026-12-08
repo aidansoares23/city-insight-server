@@ -8,17 +8,13 @@ const {
   normalizeIncomingRatings,
   normalizeIncomingComment,
 } = require("../lib/reviews");
-
+const { badRequest, notFound } = require("../lib/errors");
 const reviewService = require("../services/reviewService");
 const reactionService = require("../services/reactionService");
 
-const SLUG_RE = /^[a-z0-9-]{3,50}$/;
+// `req.params.slug` is already normalized and validated by router.param in cityRoutes.
 
-/** Normalizes and validates a city slug param. Returns the slug string or null if invalid. */
-function parseCitySlug(raw) {
-  const slug = String(raw).trim().toLowerCase();
-  return SLUG_RE.test(slug) ? slug : null;
-}
+const EMPTY_COUNTS = Object.freeze({ helpful: 0, agree: 0, disagree: 0 });
 
 /** Shapes a Firestore review document into the public API response format with ISO timestamps. */
 function toReview(docId, data, reactions = null) {
@@ -30,156 +26,86 @@ function toReview(docId, data, reactions = null) {
     isEdited: data.isEdited ?? false,
     createdAt: data.createdAt,
     updatedAt: data.updatedAt,
-    reactions: reactions ?? { helpful: 0, agree: 0, disagree: 0 },
+    reactions: reactions ?? { ...EMPTY_COUNTS },
   });
 }
 
-/** Extends `toReview` with the `userId` field for authenticated user responses. */
+/** Extends `toReview` with `userId`, for responses about the caller's own review. */
 function toMyReview(docId, data) {
   return { ...toReview(docId, data), userId: data.userId };
 }
 
-/** Validates and upserts the authenticated user's review for a city; returns 201 on create, 200 on update. */
-async function createOrUpdateReviewForCity(req, res, next) {
-  try {
-    const cityId = parseCitySlug(req.params.slug);
-    if (!cityId) return res.status(400).json({ error: { code: "INVALID_SLUG", message: "Invalid city identifier." } });
-    const userId = req.user.sub;
+/** POST /api/cities/:slug/reviews — upserts the caller's review; 201 on create, 200 on update. */
+async function createOrUpdateReviewForCity(req, res) {
+  const { ok, errors } = validateReviewBody(req.body);
+  if (!ok) throw badRequest("Invalid review payload", "VALIDATION_ERROR", { errors });
 
-    const { ok, errors } = validateReviewBody(req.body);
-    if (!ok) {
-      return res.status(400).json({
-        error: {
-          code: "VALIDATION_ERROR",
-          message: "Invalid review payload",
-          details: { errors },
-        },
-      });
-    }
+  const result = await reviewService.upsertMyReviewForCity({
+    cityId: req.params.slug,
+    userId: req.user.sub,
+    ratings: normalizeIncomingRatings(req.body.ratings),
+    comment: normalizeIncomingComment(req.body.comment),
+  });
 
-    const ratings = normalizeIncomingRatings(req.body.ratings);
-    const comment = normalizeIncomingComment(req.body.comment);
-
-    const result = await reviewService.upsertMyReviewForCity({
-      cityId,
-      userId,
-      ratings,
-      comment,
-    });
-
-    return res.status(result.created ? 201 : 200).json({
-      ok: true,
-      created: result.created,
-      review: result.review ? toMyReview(result.reviewId, result.review) : null,
-    });
-  } catch (err) {
-    next(err);
-  }
+  res.status(result.created ? 201 : 200).json({
+    ok: true,
+    created: result.created,
+    review: result.review ? toMyReview(result.reviewId, result.review) : null,
+  });
 }
 
-/** Returns a paginated list of reviews for a city; accepts `pageSize` (1–50) and cursor query params. */
-async function listReviewsForCity(req, res, next) {
-  try {
-    const cityId = parseCitySlug(req.params.slug);
-    if (!cityId) return res.status(400).json({ error: { code: "INVALID_SLUG", message: "Invalid city identifier." } });
+/** GET /api/cities/:slug/reviews — paginated; `pageSize` (1–50) plus cursor params. */
+async function listReviewsForCity(req, res) {
+  const rawPageSize = parseInt(req.query.pageSize || "10", 10);
+  const pageSize = Math.max(1, Math.min(Number.isFinite(rawPageSize) ? rawPageSize : 10, 50));
 
-    const rawPageSize = parseInt(req.query.pageSize || "10", 10);
-    const pageSize = Math.max(
-      1,
-      Math.min(Number.isFinite(rawPageSize) ? rawPageSize : 10, 50),
-    );
+  const docs = await reviewService.listReviewsForCity({
+    cityId: req.params.slug,
+    pageSize,
+    cursor: parseCursorFromQuery(req.query),
+  });
 
-    const cursor = parseCursorFromQuery(req.query);
+  const reviewIds = docs.map((doc) => doc.id);
+  const [countsMap, myReactionsMap] = await Promise.all([
+    reactionService.getReactionCountsForReviews(reviewIds),
+    req.user
+      ? reactionService.getMyReactionsForReviews({ userId: req.user.sub, reviewIds })
+      : new Map(),
+  ]);
 
-    const docs = await reviewService.listReviewsForCity({
-      cityId,
-      pageSize,
-      cursor,
-    });
+  const reviews = docs.map((doc) => ({
+    ...toReview(doc.id, doc.data(), countsMap.get(doc.id) ?? EMPTY_COUNTS),
+    myReaction: myReactionsMap.get(doc.id) ?? null,
+  }));
 
-    const reviewIds = docs.map((doc) => doc.id);
-
-    // Fetch reaction counts for all reviews in a single query (batched by reviewId)
-    const [countsMap, myReactionsMap] = await Promise.all([
-      reactionService.getReactionCountsForReviews(reviewIds),
-      req.user
-        ? reactionService.getMyReactionsForReviews({
-            userId: req.user.sub,
-            reviewIds,
-          })
-        : Promise.resolve(new Map()),
-    ]);
-
-    const EMPTY_COUNTS = { helpful: 0, agree: 0, disagree: 0 };
-    const reviews = docs.map((doc) => ({
-      ...toReview(doc.id, doc.data(), countsMap.get(doc.id) ?? EMPTY_COUNTS),
-      myReaction: myReactionsMap.get(doc.id) ?? null,
-    }));
-
-    const nextCursor = docs.length
-      ? buildNextCursorFromDoc(docs[docs.length - 1])
-      : null;
-
-    res.json({ reviews, pageSize, nextCursor });
-  } catch (err) {
-    next(err);
-  }
+  const nextCursor = docs.length ? buildNextCursorFromDoc(docs[docs.length - 1]) : null;
+  res.json({ reviews, pageSize, nextCursor });
 }
 
-/** Fetches a single review by `reviewId` scoped to a city; 404s if not found or if the review belongs to a different city. */
-async function getReviewByIdForCity(req, res, next) {
-  try {
-    const cityId = parseCitySlug(req.params.slug);
-    if (!cityId) return res.status(400).json({ error: { code: "INVALID_SLUG", message: "Invalid city identifier." } });
-    const reviewId = String(req.params.reviewId).trim();
+/** GET /api/cities/:slug/reviews/:reviewId — 404 if missing or from another city. */
+async function getReviewByIdForCity(req, res) {
+  const reviewDoc = await reviewService.getReviewByIdForCity({
+    cityId: req.params.slug,
+    reviewId: String(req.params.reviewId).trim(),
+  });
+  if (!reviewDoc) throw notFound("Review not found for this city");
 
-    const reviewDoc = await reviewService.getReviewByIdForCity({
-      cityId,
-      reviewId,
-    });
-    if (!reviewDoc) {
-      return res.status(404).json({
-        error: { code: "NOT_FOUND", message: "Review not found for this city" },
-      });
-    }
-
-    return res.json({ review: toReview(reviewDoc.id, reviewDoc.data) });
-  } catch (err) {
-    next(err);
-  }
+  res.json({ review: toReview(reviewDoc.id, reviewDoc.data) });
 }
 
-/** Returns the authenticated user's review for a city, or `{ review: null }` if none exists. */
-async function getMyReviewForCity(req, res, next) {
-  try {
-    const cityId = parseCitySlug(req.params.slug);
-    if (!cityId) return res.status(400).json({ error: { code: "INVALID_SLUG", message: "Invalid city identifier." } });
-    const userId = req.user.sub;
-
-    const { reviewId, review } = await reviewService.getMyReviewForCity({
-      cityId,
-      userId,
-    });
-    if (!review) return res.json({ review: null });
-
-    return res.json({ review: toMyReview(reviewId, review) });
-  } catch (err) {
-    next(err);
-  }
+/** GET /api/cities/:slug/reviews/me — the caller's review, or `{ review: null }`. */
+async function getMyReviewForCity(req, res) {
+  const { reviewId, review } = await reviewService.getMyReviewForCity({
+    cityId: req.params.slug,
+    userId: req.user.sub,
+  });
+  res.json({ review: review ? toMyReview(reviewId, review) : null });
 }
 
-/** Deletes the authenticated user's review for a city and returns `{ ok: true, deleted: true }`. */
-async function deleteMyReviewForCity(req, res, next) {
-  try {
-    const cityId = parseCitySlug(req.params.slug);
-    if (!cityId) return res.status(400).json({ error: { code: "INVALID_SLUG", message: "Invalid city identifier." } });
-    const userId = req.user.sub;
-
-    await reviewService.deleteMyReviewForCity({ cityId, userId });
-    return res.json({ ok: true, deleted: true });
-  } catch (err) {
-    next(err);
-  }
+/** DELETE /api/cities/:slug/reviews/me */
+async function deleteMyReviewForCity(req, res) {
+  await reviewService.deleteMyReviewForCity({ cityId: req.params.slug, userId: req.user.sub });
+  res.json({ ok: true, deleted: true });
 }
 
 module.exports = {

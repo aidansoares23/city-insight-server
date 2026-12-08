@@ -298,3 +298,39 @@ test("POST /api/auth/logout without X-Requested-With returns 403", async () => {
   assert.equal(response.status, 403);
   assert.equal(payload.error.code, "CSRF");
 });
+
+test("GET /api/health is reachable through the /api prefix and never cached", async () => {
+  const { response, payload } = await requestJson("/api/health");
+  assert.equal(response.status, 200);
+  assert.equal(payload.ok, true);
+  assert.equal(typeof payload.uptimeS, "number");
+  assert.equal(response.headers.get("cache-control"), "no-store");
+});
+
+test("malformed city slugs 404 before reaching services", async () => {
+  for (const slug of ["x", "a".repeat(60), "bad_slug!"]) {
+    const { response, payload } = await requestJson(`/api/cities/${encodeURIComponent(slug)}/summary`);
+    assert.equal(response.status, 404, slug);
+    assert.equal(payload.error.code, "NOT_FOUND");
+  }
+});
+
+test("city slugs are normalized to lowercase", async () => {
+  const { response, payload } = await requestJson("/api/cities/SAN-FRANCISCO-CA/reviews");
+  assert.equal(response.status, 200);
+  assert.ok(Array.isArray(payload.reviews));
+});
+
+test("unknown /api routes return the JSON 404 shape", async () => {
+  const { response, payload } = await requestJson("/api/nope");
+  assert.equal(response.status, 404);
+  assert.equal(payload.error.code, "NOT_FOUND");
+});
+
+test("disallowed origins get a 403 CORS error", async () => {
+  const { response, payload } = await requestJson("/api/cities", {
+    headers: { Origin: "https://evil.example" },
+  });
+  assert.equal(response.status, 403);
+  assert.equal(payload.error.code, "CORS");
+});

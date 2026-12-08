@@ -11,11 +11,6 @@ const {
 const { isPlainObject } = require("../lib/objects");
 const { REQUIRED_RATING_KEYS: RATING_KEYS } = require("../lib/reviews");
 
-/** Returns `0` if `n` is negative; otherwise returns `n` unchanged. */
-function clampNonNegative(n) {
-  return n < 0 ? 0 : n;
-}
-
 /** Coerces all rating keys to finite numbers; missing or non-numeric values become `0` (safe for aggregation). */
 function normalizeRatings(ratings) {
   const ratingsInput = isPlainObject(ratings) ? ratings : {};
@@ -216,6 +211,16 @@ function computeLivabilityNorms(cityDataList) {
   };
 }
 
+/**
+ * Picks the livability formula: v1 (dataset-relative) when norms exist,
+ * otherwise the v0 fixed-threshold fallback.
+ */
+function computeLivability({ averages, metrics, norms }) {
+  return norms
+    ? computeLivabilityV1({ averages, metrics, norms })
+    : computeLivabilityV0({ averages, metrics });
+}
+
 /** Normalizes a raw `city_metrics` document into `{ cityId, medianRent, population, safetyScore, aqiValue }` with null-safe coercion. */
 function normalizeFlatCityMetrics(cityId, metricsDoc) {
   const safeDoc = isPlainObject(metricsDoc) ? metricsDoc : {};
@@ -226,41 +231,6 @@ function normalizeFlatCityMetrics(cityId, metricsDoc) {
     safetyScore: normalizeSafetyTo10(safeDoc.safetyScore),
     aqiValue:    Number.isFinite(Number(safeDoc.aqiValue))    ? Number(safeDoc.aqiValue)    : null,
   };
-}
-
-/**
- * Applies an incremental delta to `city_stats` in a Firestore transaction, then recomputes livability.
- * Use `deltaCount = +1` / `-1` and `deltaRatings` as the review's ratings when adding/removing a review.
- */
-async function applyCityStatsDelta(cityId, { deltaCount, deltaRatings }) {
-  const statsRef   = db.collection("city_stats").doc(cityId);
-  const metricsRef = db.collection("city_metrics").doc(cityId);
-  const normsRef   = db.collection("livability_config").doc("norms");
-
-  return db.runTransaction(async (tx) => {
-    const [statsSnap, metricsSnap, normsSnap] = await Promise.all([
-      tx.get(statsRef),
-      tx.get(metricsRef),
-      tx.get(normsRef),
-    ]);
-
-    const prevStats = statsSnap.exists ? statsSnap.data() || {} : {};
-    const nextCount = clampNonNegative(toFiniteNumber(prevStats.count, 0) + toFiniteNumber(deltaCount, 0));
-    const nextSums = addRatings(normalizeRatings(prevStats.sums), normalizeRatings(deltaRatings));
-
-    assertSumsNonNegative({ cityId, sums: nextSums });
-
-    const averages = computeAverages(nextCount, nextSums);
-    const metrics  = normalizeFlatCityMetrics(cityId, metricsSnap.exists ? metricsSnap.data() || {} : {});
-    const norms    = normsSnap.exists ? normsSnap.data() : null;
-    const livability = norms
-      ? computeLivabilityV1({ averages, metrics, norms })
-      : computeLivabilityV0({ averages, metrics });
-
-    const patch = { cityId, count: nextCount, sums: nextSums, livability, ...updatedTimestamp() };
-    tx.set(statsRef, patch, { merge: true });
-    return { stats: patch, livability };
-  });
 }
 
 /** Recomputes and writes the livability score for a city from its current `city_stats`, `city_metrics`, and `livability_config/norms` in a transaction. */
@@ -280,9 +250,7 @@ async function recomputeCityLivability(cityId) {
     const averages = computeAverages(count, sums);
     const metrics  = normalizeFlatCityMetrics(cityId, metricsSnap.exists ? metricsSnap.data() || {} : {});
     const norms    = normsSnap.exists ? normsSnap.data() : null;
-    const livability = norms
-      ? computeLivabilityV1({ averages, metrics, norms })
-      : computeLivabilityV0({ averages, metrics });
+    const livability = computeLivability({ averages, metrics, norms });
 
     tx.set(statsRef, { cityId, livability, ...updatedTimestamp() }, { merge: true });
     return livability;
@@ -307,9 +275,7 @@ async function recomputeCityLivabilityWithNorms(cityId, norms) {
     const { count, sums } = computeAveragesFromStats(statsSnap.exists ? statsSnap.data() || {} : {});
     const averages = computeAverages(count, sums);
     const metrics  = normalizeFlatCityMetrics(cityId, metricsSnap.exists ? metricsSnap.data() || {} : {});
-    const livability = norms
-      ? computeLivabilityV1({ averages, metrics, norms })
-      : computeLivabilityV0({ averages, metrics });
+    const livability = computeLivability({ averages, metrics, norms });
 
     tx.set(statsRef, { cityId, livability, ...updatedTimestamp() }, { merge: true });
     return livability;
@@ -347,10 +313,10 @@ module.exports = {
 
   computeLivabilityV0,
   computeLivabilityV1,
+  computeLivability,
   computeLivabilityNorms,
   recomputeCityLivability,
   recomputeCityLivabilityWithNorms,
 
-  applyCityStatsDelta,
   recomputeCityStatsFromReviews,
 };

@@ -55,13 +55,6 @@ async function deleteReaction({ userId, reviewId }) {
   await db.collection(COLLECTION).doc(docId).delete();
 }
 
-/** Returns the reaction type the user has on a review, or `null` if none. */
-async function getMyReaction({ userId, reviewId }) {
-  const docId = reactionDocId(userId, reviewId);
-  const snap = await db.collection(COLLECTION).doc(docId).get();
-  return snap.exists ? snap.data().type : null;
-}
-
 /**
  * Returns reaction counts for every review in the list in a single query.
  * Returns a Map<reviewId, { helpful, agree, disagree }>.
@@ -114,7 +107,6 @@ async function getMyReactionsForReviews({ userId, reviewIds }) {
 module.exports = {
   upsertReaction,
   deleteReaction,
-  getMyReaction,
   getReactionCountsForReviews,
   getMyReactionsForReviews,
 };

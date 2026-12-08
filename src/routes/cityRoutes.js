@@ -1,5 +1,4 @@
 const express = require("express");
-const router = express.Router();
 
 const {
   listCities,
@@ -9,7 +8,6 @@ const {
   getCitySummary,
   recommendCities,
 } = require("../controllers/cityController");
-
 const {
   listReviewsForCity,
   getMyReviewForCity,
@@ -17,43 +15,37 @@ const {
   deleteMyReviewForCity,
   getReviewByIdForCity,
 } = require("../controllers/reviewController");
-
+const { upsertReaction, deleteReaction } = require("../controllers/reactionController");
 const { requireAuth } = require("../middleware/requireAuth");
 const { optionalAuth } = require("../middleware/optionalAuth");
-const { upsertReaction, deleteReaction } = require("../controllers/reactionController");
+const { validateSlugParam } = require("../middleware/validateSlug");
+const { summaryLimiter } = require("../middleware/rateLimiter");
 
-/**
- * -------------------------
- * Cities
- * -------------------------
- */
+const router = express.Router();
+
+// Normalizes :slug and 404s malformed ones for every route below.
+router.param("slug", validateSlugParam);
+
+// ── Cities ──────────────────────────────────────────────────────────────────
 router.get("/", listCities);
 router.post("/recommend", recommendCities);
 router.get("/:slug", getCityBySlug);
 router.get("/:slug/details", getCityDetails);
 router.get("/:slug/attractions", getCityAttractions);
-router.get("/:slug/summary", getCitySummary);
+// Can trigger a paid AI generation on a cache miss, so it gets its own limit.
+router.get("/:slug/summary", summaryLimiter, getCitySummary);
 
-/**
- * -------------------------
- * City Reviews (nested)
- * -------------------------
- *
- * IMPORTANT:
- * Put "/me" routes BEFORE "/:reviewId" or Express will treat "me" as a reviewId.
- */
+// ── Reviews (nested) ────────────────────────────────────────────────────────
+// "/me" routes must come before "/:reviewId" or Express treats "me" as an id.
 router.get("/:slug/reviews", optionalAuth, listReviewsForCity);
-
-// Auth “me” routes
 router.get("/:slug/reviews/me", requireAuth, getMyReviewForCity);
 router.post("/:slug/reviews", requireAuth, createOrUpdateReviewForCity);
 router.delete("/:slug/reviews/me", requireAuth, deleteMyReviewForCity);
 
-// Reaction routes — must come before /:reviewId to avoid Express treating "reactions" as a reviewId
+// Reactions — also before "/:reviewId".
 router.put("/:slug/reviews/:reviewId/reactions/:type", requireAuth, upsertReaction);
 router.delete("/:slug/reviews/:reviewId/reactions", requireAuth, deleteReaction);
 
-// Public single-review route (for clicking into a review)
 router.get("/:slug/reviews/:reviewId", getReviewByIdForCity);
 
 module.exports = router;

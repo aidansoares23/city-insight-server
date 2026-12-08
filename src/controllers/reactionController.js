@@ -1,54 +1,34 @@
 const reactionService = require("../services/reactionService");
+const { badRequest } = require("../lib/errors");
 
 const VALID_TYPES = ["helpful", "agree", "disagree"];
 
 /**
- * PUT /cities/:slug/reviews/:reviewId/reactions/:type
- * Creates or replaces the authenticated user's reaction on a review.
- * - 400 if type is not one of helpful/agree/disagree
- * - 404 if the review doesn't exist or doesn't belong to this city (thrown by service)
- * - 403 if the user tries to react to their own review (thrown by service)
+ * PUT /api/cities/:slug/reviews/:reviewId/reactions/:type
+ * Creates or replaces the user's reaction on a review.
+ * 400 bad type · 404 review missing / other city · 403 own review (from the service).
  */
-async function upsertReaction(req, res, next) {
-  try {
-    const cityId = String(req.params.slug).trim().toLowerCase();
-    const reviewId = String(req.params.reviewId).trim();
-    const type = String(req.params.type).trim().toLowerCase();
-    const userId = req.user.sub;
+async function upsertReaction(req, res) {
+  const cityId = req.params.slug;
+  const reviewId = String(req.params.reviewId).trim();
+  const type = String(req.params.type).trim().toLowerCase();
 
-    if (!VALID_TYPES.includes(type)) {
-      return res.status(400).json({
-        error: {
-          code: "VALIDATION_ERROR",
-          message: `type must be one of: ${VALID_TYPES.join(", ")}`,
-        },
-      });
-    }
-
-    await reactionService.upsertReaction({ userId, reviewId, cityId, type });
-
-    return res.json({ ok: true, reaction: { type, reviewId } });
-  } catch (err) {
-    next(err);
+  if (!VALID_TYPES.includes(type)) {
+    throw badRequest(`type must be one of: ${VALID_TYPES.join(", ")}`, "VALIDATION_ERROR");
   }
+
+  await reactionService.upsertReaction({ userId: req.user.sub, reviewId, cityId, type });
+  res.json({ ok: true, reaction: { type, reviewId } });
 }
 
 /**
- * DELETE /cities/:slug/reviews/:reviewId/reactions
- * Removes the authenticated user's reaction on a review.
- * Always returns 200 (idempotent).
+ * DELETE /api/cities/:slug/reviews/:reviewId/reactions
+ * Removes the user's reaction. Always 200 (idempotent).
  */
-async function deleteReaction(req, res, next) {
-  try {
-    const reviewId = String(req.params.reviewId).trim();
-    const userId = req.user.sub;
-
-    await reactionService.deleteReaction({ userId, reviewId });
-
-    return res.json({ ok: true, deleted: true });
-  } catch (err) {
-    next(err);
-  }
+async function deleteReaction(req, res) {
+  const reviewId = String(req.params.reviewId).trim();
+  await reactionService.deleteReaction({ userId: req.user.sub, reviewId });
+  res.json({ ok: true, deleted: true });
 }
 
 module.exports = { upsertReaction, deleteReaction };
