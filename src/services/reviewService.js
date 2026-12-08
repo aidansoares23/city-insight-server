@@ -45,7 +45,7 @@ function nextStatsPatch({ cityId, statsSnap, metricsSnap, normsSnap, deltaCount,
     cityId,
     count: nextCount,
     sums: nextSums,
-    livability: computeLivability({ averages, metrics, norms }),
+    livability: computeLivability({ averages, metrics, norms, count: nextCount }),
     ...updatedTimestamp(),
   };
 }

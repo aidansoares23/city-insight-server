@@ -97,7 +97,7 @@ src/
 │   └── validateSlug.js     # router.param handler: normalize :slug, 404 malformed ones
 ├── utils/
 │   ├── cityMetrics.js      # Objective metrics with pipeline ownership model
-│   └── cityStats.js        # Aggregation math, livability formulas (v0 fallback + v1 relative), norms
+│   └── cityStats.js        # Aggregation math, livability formulas (v0 fallback, v1/v2 relative), norms
 ├── lib/                    # Pure utilities
 │   ├── aiTools.js          # Anthropic tool definitions
 │   ├── errors.js           # AppError + badRequest/notFound/… helpers
@@ -123,11 +123,11 @@ test/                       # Node built-in test runner; Firestore/Anthropic moc
 | ------------------------------- | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
 | `cities`                        | slug                                     | Name, state, lat/lng, tagline, description, highlights                                                         |
 | `city_stats`                    | slug                                     | Review count, rating sums, livability score                                                                    |
-| `city_metrics`                  | slug                                     | Population, median rent, safety score, AQI value                                                               |
+| `city_metrics`                  | slug                                     | Population, median rent, median household income, safety score, AQI value                                    |
 | `city_metrics/{slug}/snapshots` | auto-id                                  | Immutable audit log written by each pipeline run: pipeline name, syncedAt, prevValues, newValues, changed flag |
 | `city_attractions`              | slug                                     | Things-to-do data per city: attractions, restaurants, outdoors, nightlife; written by `attractions` task       |
 | `city_summaries`                | slug                                     | Cached AI-generated city snapshots (3–4 sentences); regenerated after 50+ new reviews                         |
-| `livability_config`             | `norms`                                  | Dataset-wide min/max distribution stats per signal (reviewOverall, safetyScore, medianRent, aqiValue); written by the livability pipeline, read by every review transaction |
+| `livability_config`             | `norms`                                  | Dataset-wide min/max per signal (reviewOverall, safetyScore, medianRent, rentToIncome, aqiValue) plus `reviewPrior` (site-wide mean rating); written by `livability --all` and the server's daily refresh, read by every review transaction |
 | `reviews`                       | HMAC-SHA-256(key=salt, msg=userId:cityId) | Ratings, comment, timestamps                                                                                   |
 | `review_reactions`              | `{userId}:{reviewId}`                    | Reaction type (helpful/agree/disagree), reviewer and review IDs, timestamps                                    |
 | `users`                         | Google `sub`                             | Profile data from Google; subcollection `favorites` stores saved city slugs                                    |
@@ -180,7 +180,7 @@ Client                        Server                       Google
 
 ```js
 const OWNERS = {
-  metricsSync: new Set(["population", "medianRent"]),
+  metricsSync: new Set(["population", "medianRent", "medianIncome"]),
   safetySync: new Set(["safetyScore", "crimeIndexPer100k"]),
   walkabilitySync: new Set(["walkabilityScore"]), // ← add this
 };
@@ -247,6 +247,7 @@ openssl rand -hex 32   # use once for SESSION_JWT_SECRET, once for REVIEW_ID_SAL
 | `GOOGLE_CLIENT_ID`              | Yes              | OAuth 2.0 client ID from Google Cloud Console                               |
 | `ANTHROPIC_API_KEY`             | Yes (AI)         | Anthropic API key. Required for the `/api/ai` endpoints                     |
 | `FBI_API_KEY`                   | Yes (safety)     | FBI Crime Data Explorer API key. Required for the `safety-api` task         |
+| `CENSUS_API_KEY`                | Yes (metrics)    | Census API key (free at api.census.gov). Required for the `metrics` task    |
 | `OPENAQ_API_KEY`                | Yes (air quality)| OpenAQ API key. Required for the `air-quality` task                         |
 | `FOURSQUARE_API_KEY`            | No               | Foursquare API key (currently unused; Overpass API is used instead)         |
 | `PORT`                          | No (def 3000)    | Port the server listens on                                                  |
@@ -316,7 +317,7 @@ Uses Node.js's built-in test runner — no external framework needed. All Firest
 | `test/lib.numbers.test.js`                 | 26    | Numeric utility functions including `rangeScore` / `rangeScoreInverted`                 |
 | `test/lib.reviews.test.js`                 | 20    | Review validation + deterministic ID generation                                         |
 | `test/middleware.requireAuth.test.js`       | 17    | JWT validation, dev bypass, CSRF-lite                                                   |
-| `test/utils.cityStats.test.js`             | 37    | Aggregation math + livability v0/v1 formulas + norms computation                        |
+| `test/utils.cityStats.test.js`             | 37    | Aggregation math + livability v0/v1/v2 formulas + norms computation                     |
 | `test/tasks.safety.test.js`                | 15    | Safety score formula + CSV parsing                                                      |
 | `test/services.aiQueryService.test.js`     | 25    | `rankCities`, `filterCities`, `getCity` — metric routing, state filtering, name match  |
 | `test/services.meService.test.js`          | 10    | Account deletion (partial failure recovery), user profile, review list                  |
@@ -472,6 +473,26 @@ Returns empty arrays if the `attractions` sync has not yet run for the city. Cac
 Cache-Control: `public, max-age=300, stale-while-revalidate=600`.
 
 ---
+
+### Livability — `/api/livability`
+
+**`GET /api/livability/norms`** (public, cached 5 minutes) returns the ranges every livability score is measured against:
+
+```json
+{
+  "norms": {
+    "reviewOverall": { "min": 4.55, "max": 6.82, "count": 107 },
+    "safetyScore":   { "min": 0, "max": 9.2, "count": 107 },
+    "medianRent":    { "min": 1323, "max": 3146, "count": 107 },
+    "rentToIncome":  { "min": 0.196, "max": 0.343, "count": 107 },
+    "aqiValue":      { "min": 6, "max": 71, "count": 103 },
+    "reviewPrior":   { "mean": 5.66, "weight": 5 },
+    "updatedAt": "2026-12-08T18:02:11.000Z"
+  }
+}
+```
+
+`norms` is `null` before the first `livability --all`.
 
 ### Reviews — `/api/cities/:slug/reviews`
 
@@ -649,7 +670,7 @@ The file must be a JSON array of city objects with the same fields as `city-upse
 
 ---
 
-### `metrics` — Sync population + median rent from Census ACS API
+### `metrics` — Sync population, median rent and median income from Census ACS API
 
 ```bash
 # All cities
@@ -658,6 +679,8 @@ node src/scripts/ci.js metrics
 # Specific cities
 node src/scripts/ci.js metrics --cities "portland-or,seattle-wa"
 ```
+
+Requires `CENSUS_API_KEY`. Reads ACS 5-year tables B01003 (population), B25064 (median gross rent) and B19013 (median household income) in one request per state, retrying refusals with backoff. When a city and a census-designated place share a name ("Burbank city" vs "Burbank CDP"), the city wins. Missing ACS values never overwrite existing data. Run `livability --all` afterwards.
 
 ---
 
@@ -718,7 +741,7 @@ node src/scripts/ci.js livability --all
 node src/scripts/ci.js livability --city "portland-or"
 ```
 
-`--all` also recomputes the dataset-wide min/max norms stored in `livability_config/norms`. Run this after any change to the dataset composition (new cities, new metric sources) or after updating safety scores or AQI values.
+`--all` also recomputes the dataset-wide norms stored in `livability_config/norms`. Run this after any data sync (metrics, safety, air quality) or when cities are added. Between syncs the server keeps the norms current itself: after a review is saved or deleted, if the norms are over a day old it reruns the same refresh in the background (`services/livabilityRefresh.js`).
 
 ---
 
@@ -790,17 +813,21 @@ The FBI API returns rates already normalized per 100k residents, so no local pop
 
 ### Livability Score (0–100)
 
-A weighted blend of four signals scored **relative to all cities in the dataset** (v1 formula). Each signal is ranked within its observed min/max range — the best city on that metric scores 100, the worst scores 0. Missing signals are dropped and the remaining weights renormalized — a city with no safety data still gets a score from reviews, rent, and air quality:
+A weighted blend of four signals scored **relative to all cities in the dataset** (v2 formula). Each signal is ranked within its observed min/max range — the best city on that metric scores 100, the worst scores 0. Missing signals are dropped and the remaining weights renormalized — a city with no safety data still gets a score from reviews, rent, and air quality:
 
 | Signal             | Weight  | How it's derived                                                          |
 | ------------------ | ------- | ------------------------------------------------------------------------- |
-| Review overall     | **45%** | `(overallAvg − minAvg) / (maxAvg − minAvg) × 100`                        |
+| Review overall     | **45%** | Shrunk average (below), then `(avg − min) / (max − min) × 100`            |
 | Safety score       | **30%** | `(safety − minSafety) / (maxSafety − minSafety) × 100`                   |
-| Rent affordability | **15%** | `(maxRent − medianRent) / (maxRent − minRent) × 100` (inverted)          |
-| Air quality (AQI)  | **10%** | `(maxAqi − aqiValue) / (maxAqi − minAqi) × 100` (inverted — lower = better) |
+| Affordability      | **15%** | Average of a raw-rent score and a rent-to-income score (below)            |
+| Air quality (AQI)  | **10%** | `(maxAqi − aqiValue) / (maxAqi − minAqi) × 100` (inverted — lower = better; AQI ≤ 0 counts as missing) |
 
-The `min`/`max` values are computed from the live dataset on every `livability --all` run and stored in `livability_config/norms`. Review transactions read the stored norms so individual score updates remain O(1) without a full dataset scan.
+**Review shrinkage.** Each city's overall rating is blended with the site-wide mean as if it had 5 extra reviews at that mean: `(n × avg + 5 × siteMean) / (n + 5)`. Cities with few reviews move toward the middle; well-reviewed ones keep their own average. The site mean is stored as `reviewPrior` in the norms.
 
-A v0 fallback formula (50% review overall / 35% safety / 15% rent, absolute thresholds instead of relative norms) is used when `livability_config/norms` has not yet been computed. Run `livability --all` after first deploy to activate v1.
+**Affordability.** Half "what rent costs": `(maxRent − medianRent) / (maxRent − minRent) × 100`. Half "what locals can afford": rent as a share of income, `medianRent × 12 / medianIncome`, inverted against its own min/max. If income is unknown, raw rent alone is used.
+
+The norms are computed from the live dataset and stored in `livability_config/norms`; `GET /api/livability/norms` returns them (the client's calculator uses it). Review transactions read the stored norms so individual score updates remain O(1) without a full dataset scan. Norms without `reviewPrior`/`rentToIncome` produce v1 scores (no shrinkage, raw rent only).
+
+A v0 fallback formula (50% review overall / 35% safety / 15% rent, absolute thresholds instead of relative norms) is used when `livability_config/norms` has not yet been computed. Run `livability --all` after first deploy.
 
 **Livability recalculates automatically** whenever a review is created, updated, or deleted — the stats update and livability recomputation happen atomically in the same Firestore transaction. Run `livability --all` after the first deploy, or any time the dataset composition changes significantly (new cities added, new metric sources synced), to refresh the norms.

@@ -65,7 +65,7 @@ async function taskLivability({
       const { count, sums } = computeAveragesFromStats(statsDoc);
       const averages = computeAverages(count, sums);
       const metrics  = normalizeFlatCityMetrics(id, metricsDoc);
-      return { averages, metrics };
+      return { count, averages, metrics };
     });
 
     norms = computeLivabilityNorms(cityDataList);
@@ -76,7 +76,7 @@ async function taskLivability({
       await db
         .collection("livability_config")
         .doc("norms")
-        .set({ version: "v1", ...norms, ...updatedTimestamp() });
+        .set({ version: "v2", ...norms, ...updatedTimestamp() });
       console.log("[livability] norms stored in livability_config/norms");
     }
   }

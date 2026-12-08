@@ -81,7 +81,10 @@ describe("livability refresh", () => {
     assert.equal(await maybeRefreshLivability({ now: NOW }), true);
     const [[col, id, norms]] = writes;
     assert.deepEqual([col, id], ["livability_config", "norms"]);
-    assert.deepEqual(norms.reviewOverall, { min: 5, max: 7, count: 2 });
+    // Averages 5 and 7 (2 reviews each) shrink toward the site mean 6 with weight 5: 40/7 and 44/7.
+    assert.equal(norms.reviewOverall.min.toFixed(3), (40 / 7).toFixed(3));
+    assert.equal(norms.reviewOverall.max.toFixed(3), (44 / 7).toFixed(3));
+    assert.deepEqual(norms.reviewPrior, { mean: 6, weight: 5 });
     assert.deepEqual(norms.medianRent, { min: 1500, max: 2500, count: 2 });
     assert.deepEqual(rescored.sort(), ["a-ca", "b-ca"]);
     assert.equal(invalidated, 1);

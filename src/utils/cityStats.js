@@ -119,11 +119,15 @@ function computeLivabilityV0({ averages, metrics }) {
  * Norms are pre-computed by the livability pipeline and stored in `livability_config/norms`.
  * Falls back to `computeLivabilityV0` behaviour when norms are absent for a signal.
  *
- * @returns {{ version: "v1", score: number|null }}
+ * v2 (when the norms carry `reviewPrior` / `rentToIncome`): the review average is first
+ * shrunk toward the site-wide mean (see shrunkOverall), and affordability blends the
+ * raw-rent score with a rent-as-share-of-income score, half each.
+ *
+ * @returns {{ version: "v1"|"v2", score: number|null }}
  */
-function computeLivabilityV1({ averages, metrics, norms }) {
-  const overallRating = toFiniteNumber(averages?.overall, NaN);
+function computeLivabilityV1({ averages, metrics, norms, count = null }) {
   const reviewNorm = norms?.reviewOverall;
+  const overallRating = shrunkOverall(averages?.overall, count, norms?.reviewPrior);
   const reviewScore =
     Number.isFinite(overallRating) && reviewNorm
       ? rangeScore(overallRating, reviewNorm.min, reviewNorm.max)
@@ -136,12 +140,19 @@ function computeLivabilityV1({ averages, metrics, norms }) {
       ? rangeScore(rawSafety, safetyNorm.min, safetyNorm.max)
       : null;
 
+  // Affordability blends what rent costs (raw rent) with what locals can afford
+  // (rent as a share of median income), half each; either alone if the other is unknown.
   const rawRent = toFiniteNumber(metrics?.medianRent, NaN);
   const rentNorm = norms?.medianRent;
-  const rentScore =
-    Number.isFinite(rawRent) && rentNorm
-      ? rangeScoreInverted(rawRent, rentNorm.min, rentNorm.max)
-      : null;
+  const share = rentShareOfIncome(metrics);
+  const shareNorm = norms?.rentToIncome;
+  const affordabilityParts = [
+    Number.isFinite(rawRent) && rentNorm ? rangeScoreInverted(rawRent, rentNorm.min, rentNorm.max) : null,
+    share != null && shareNorm ? rangeScoreInverted(share, shareNorm.min, shareNorm.max) : null,
+  ].filter((part) => part != null);
+  const rentScore = affordabilityParts.length
+    ? affordabilityParts.reduce((sum, part) => sum + part, 0) / affordabilityParts.length
+    : null;
 
   const rawAqi = toFiniteNumber(metrics?.aqiValue, NaN);
   const aqiNorm = norms?.aqiValue;
@@ -157,14 +168,42 @@ function computeLivabilityV1({ averages, metrics, norms }) {
     { score: aqiScore,    weight: 0.10 },
   ].filter((signal) => signal.score != null);
 
-  if (signals.length === 0) return { version: "v1", score: null };
+  const version = norms?.reviewPrior || norms?.rentToIncome ? "v2" : "v1";
+  if (signals.length === 0) return { version, score: null };
 
   const totalWeight = signals.reduce((sum, signal) => sum + signal.weight, 0);
   const score = Math.round(
     signals.reduce((sum, signal) => sum + signal.score * (signal.weight / totalWeight), 0),
   );
 
-  return { version: "v1", score };
+  return { version, score };
+}
+
+/** How many site-average reviews each city's average is blended with (see shrunkOverall). */
+const REVIEW_PRIOR_WEIGHT = 5;
+
+/**
+ * A city's overall rating pulled toward the site-wide average, as if it had
+ * `prior.weight` extra reviews at that average (a Bayesian average). Thin review
+ * counts move toward the middle; well-reviewed cities keep their own average.
+ * Without a prior or a count, returns the plain average.
+ */
+function shrunkOverall(average, count, prior) {
+  const avg = toFiniteNumber(average, NaN);
+  if (!Number.isFinite(avg)) return NaN;
+  const n = toFiniteNumber(count, NaN);
+  const mean = toFiniteNumber(prior?.mean, NaN);
+  const weight = toFiniteNumber(prior?.weight, NaN);
+  if (!Number.isFinite(n) || !Number.isFinite(mean) || !Number.isFinite(weight) || weight <= 0) return avg;
+  return (n * avg + weight * mean) / (n + weight);
+}
+
+/** Yearly rent as a share of median household income (e.g. 0.31), or null if either is unknown. */
+function rentShareOfIncome(metrics) {
+  const rent = toFiniteNumber(metrics?.medianRent, NaN);
+  const income = toFiniteNumber(metrics?.medianIncome, NaN);
+  if (!Number.isFinite(rent) || !Number.isFinite(income) || rent <= 0 || income <= 0) return null;
+  return (rent * 12) / income;
 }
 
 /**
@@ -182,11 +221,28 @@ function computeLivabilityNorms(cityDataList) {
   const rentVals   = [];
   const aqiVals    = [];
 
-  for (const { averages, metrics } of cityDataList) {
+  // Site-wide average rating, weighted by review count: the prior thin cities shrink toward.
+  let ratingSum = 0;
+  let ratingCount = 0;
+  for (const { averages, count } of cityDataList) {
+    const ov = averages?.overall;
+    const n = toFiniteNumber(count, 0);
+    if (ov != null && Number.isFinite(toFiniteNumber(ov, NaN)) && n > 0) {
+      ratingSum += toFiniteNumber(ov, NaN) * n;
+      ratingCount += n;
+    }
+  }
+  const reviewPrior = ratingCount > 0 ? { mean: ratingSum / ratingCount, weight: REVIEW_PRIOR_WEIGHT } : null;
+  const shareVals = [];
+
+  for (const { averages, metrics, count } of cityDataList) {
     // Explicit null-check before toFiniteNumber: Number(null) === 0 (finite), so
     // null fields must be excluded before the isFinite guard can do its job.
     const ov = averages?.overall;
-    if (ov != null && Number.isFinite(toFiniteNumber(ov, NaN))) reviewVals.push(toFiniteNumber(ov, NaN));
+    if (ov != null && Number.isFinite(toFiniteNumber(ov, NaN))) reviewVals.push(shrunkOverall(ov, count, reviewPrior));
+
+    const share = rentShareOfIncome(metrics);
+    if (share != null) shareVals.push(share);
 
     const sv = metrics?.safetyScore;
     if (sv != null && Number.isFinite(toFiniteNumber(sv, NaN))) safetyVals.push(toFiniteNumber(sv, NaN));
@@ -208,6 +264,8 @@ function computeLivabilityNorms(cityDataList) {
     safetyScore:   minMaxOrNull(safetyVals),
     medianRent:    minMaxOrNull(rentVals),
     aqiValue:      minMaxOrNull(aqiVals),
+    rentToIncome:  minMaxOrNull(shareVals),
+    reviewPrior,
   };
 }
 
@@ -215,9 +273,9 @@ function computeLivabilityNorms(cityDataList) {
  * Picks the livability formula: v1 (dataset-relative) when norms exist,
  * otherwise the v0 fixed-threshold fallback.
  */
-function computeLivability({ averages, metrics, norms }) {
+function computeLivability({ averages, metrics, norms, count = null }) {
   return norms
-    ? computeLivabilityV1({ averages, metrics, norms })
+    ? computeLivabilityV1({ averages, metrics, norms, count })
     : computeLivabilityV0({ averages, metrics });
 }
 
@@ -240,6 +298,7 @@ function normalizeFlatCityMetrics(cityId, metricsDoc) {
     cityId,
     medianRent:  finiteOrNull(safeDoc.medianRent),
     population:  finiteOrNull(safeDoc.population),
+    medianIncome: finiteOrNull(safeDoc.medianIncome),
     safetyScore: normalizeSafetyTo10(safeDoc.safetyScore),
     aqiValue:    aqi != null && aqi > 0 ? aqi : null,
   };
@@ -262,7 +321,7 @@ async function recomputeCityLivability(cityId) {
     const averages = computeAverages(count, sums);
     const metrics  = normalizeFlatCityMetrics(cityId, metricsSnap.exists ? metricsSnap.data() || {} : {});
     const norms    = normsSnap.exists ? normsSnap.data() : null;
-    const livability = computeLivability({ averages, metrics, norms });
+    const livability = computeLivability({ averages, metrics, norms, count });
 
     tx.set(statsRef, { cityId, livability, ...updatedTimestamp() }, { merge: true });
     return livability;
@@ -287,7 +346,7 @@ async function recomputeCityLivabilityWithNorms(cityId, norms) {
     const { count, sums } = computeAveragesFromStats(statsSnap.exists ? statsSnap.data() || {} : {});
     const averages = computeAverages(count, sums);
     const metrics  = normalizeFlatCityMetrics(cityId, metricsSnap.exists ? metricsSnap.data() || {} : {});
-    const livability = computeLivability({ averages, metrics, norms });
+    const livability = computeLivability({ averages, metrics, norms, count });
 
     tx.set(statsRef, { cityId, livability, ...updatedTimestamp() }, { merge: true });
     return livability;
