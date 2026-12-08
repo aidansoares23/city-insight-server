@@ -21,9 +21,45 @@ async function createMessage(params) {
   }
 }
 
-/** Returns the first text block's text from a Messages API response ("" if none). */
-function firstText(response) {
-  return response?.content?.find((block) => block.type === "text")?.text ?? "";
+/**
+ * Like createMessage, but streams: calls `onText(delta)` for each piece of answer
+ * text as it arrives, then resolves with the complete message. `signal` cancels
+ * the request (used when the browser goes away mid-answer).
+ */
+async function streamMessage(params, { onText, signal } = {}) {
+  try {
+    const stream = anthropicClient.messages.stream({ model: AI_MODEL, ...params }, signal ? { signal } : undefined);
+    for await (const event of stream) {
+      if (event.type === "content_block_delta" && event.delta?.type === "text_delta" && event.delta.text) {
+        onText?.(event.delta.text);
+      }
+    }
+    return await stream.finalMessage();
+  } catch (err) {
+    if (signal?.aborted) throw err;
+    console.error(`[anthropic] stream failed (status ${err?.status ?? "n/a"}):`, err?.message);
+    throw new AppError("The AI assistant is temporarily unavailable. Please try again shortly.", {
+      status: 503,
+      code: "AI_UNAVAILABLE",
+    });
+  }
 }
 
-module.exports = { createMessage, firstText, AI_MODEL };
+/**
+ * Returns the answer text of a Messages API response ("" if none).
+ * Responses can begin with `thinking` blocks, so text blocks are found by type and joined.
+ */
+function firstText(response) {
+  return (response?.content ?? [])
+    .filter((block) => block.type === "text")
+    .map((block) => block.text)
+    .join("")
+    .trim();
+}
+
+/** True when the model's safety classifiers declined the request (HTTP 200, stop_reason "refusal"). */
+function isRefusal(response) {
+  return response?.stop_reason === "refusal";
+}
+
+module.exports = { createMessage, streamMessage, firstText, isRefusal, AI_MODEL };

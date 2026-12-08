@@ -7,6 +7,7 @@ const assert = require("node:assert/strict");
 const {
   detectRankingMetric,
   detectRankingOrder,
+  mentionsKnownCity,
   detectStateFilter,
 } = require("../src/services/ai/intent");
 const { sanitizeCityLine, cityLinesFromRows, buildSystemPrompt } = require("../src/services/ai/prompt");
@@ -137,6 +138,27 @@ test("buildSystemPrompt: one cacheable block listing every city", () => {
   const [block, ...rest] = buildSystemPrompt(["Fresno, CA", "San Jose, CA"]);
   assert.equal(rest.length, 0);
   assert.deepEqual(block.cache_control, { type: "ephemeral" });
-  assert.match(block.text, /\(2 total\)/);
+  assert.match(block.text, /\(2\)/);
   assert.match(block.text, /Fresno, CA\nSan Jose, CA/);
+});
+
+test("detectRankingOrder: rent and crime words read the right way", () => {
+  assert.equal(detectRankingOrder("lowest rent", "affordability"), "desc");
+  assert.equal(detectRankingOrder("cheapest city", "affordability"), "desc");
+  assert.equal(detectRankingOrder("least expensive city", "affordability"), "desc");
+  assert.equal(detectRankingOrder("most expensive city", "affordability"), "asc");
+  assert.equal(detectRankingOrder("highest rent", "affordability"), "asc");
+  assert.equal(detectRankingOrder("least affordable", "affordability"), "asc");
+  assert.equal(detectRankingOrder("lowest crime", "safetyScore"), "desc");
+  assert.equal(detectRankingOrder("most crime", "safetyScore"), "asc");
+  assert.equal(detectRankingOrder("most dangerous city", "safetyScore"), "asc");
+  assert.equal(detectRankingOrder("safest city", "safetyScore"), "desc");
+});
+
+test("mentionsKnownCity: whole names only", () => {
+  const rows = [{ name: "San Jose" }, { name: "Irvine" }];
+  assert.equal(mentionsKnownCity("Is San Jose safe?", rows), true);
+  assert.equal(mentionsKnownCity("irvine vs others", rows), true);
+  assert.equal(mentionsKnownCity("safest city", rows), false);
+  assert.equal(mentionsKnownCity("San Joseph", rows), false);
 });

@@ -4,7 +4,6 @@ const { badRequest, forbidden, notFound, serviceUnavailable } = require("../lib/
 const { answerQuery } = require("../services/ai/agent");
 const {
   SESSION_ID_RE,
-  loadSessionMessages,
   getSession,
   saveSessionMessages,
   writeAuditLog,
@@ -38,38 +37,114 @@ function parseSessionId(raw) {
   return sessionId;
 }
 
+/** Loads the caller's own conversation, or starts a new one (unknown or someone else's id). */
+async function resolveSession(requestedSessionId, userId) {
+  if (requestedSessionId) {
+    const session = await getSession(requestedSessionId).catch((err) => {
+      console.error("[ai_sessions] load failed:", err.message);
+      return null;
+    });
+    if (session && (session.userId ?? null) === userId) {
+      return { sessionId: requestedSessionId, history: session.messages ?? [] };
+    }
+  }
+  return { sessionId: randomUUID(), history: [] };
+}
+
+/** Saves the turn and the audit record, fire-and-forget. */
+function recordTurn({ sessionId, history, userQuery, rawQuery, userId, result }) {
+  const { response, toolCallTrace, cities, compare } = result;
+  saveSessionMessages(
+    sessionId,
+    [
+      ...history,
+      { role: "user", content: userQuery },
+      { role: "assistant", content: response, cities, ...(compare ? { compare } : {}) },
+    ],
+    userId,
+  ).catch((err) => console.error("[ai_sessions] write failed:", err.message));
+
+  writeAuditLog({ query: rawQuery, response, toolCallTrace, sessionId })
+    .catch((err) => console.error("[ai_logs] write failed:", err.message));
+}
+
+/** The answer payload shared by the JSON reply and the stream's final "done" event. */
+function answerPayload(res, sessionId, { response, toolCallTrace, cities, compare }) {
+  return {
+    response,
+    cities,
+    compare,
+    sessionId,
+    ...(res.locals.aiRemaining != null ? { remainingToday: res.locals.aiRemaining } : {}),
+    ...(NODE_ENV === "production" ? {} : { toolCallTrace }),
+  };
+}
+
 /**
  * POST /api/ai/query — body `{ query, sessionId? }`.
  *
  * Answers with tool-using Claude. Pass the returned `sessionId` back to continue
- * the same thread. Session history and an audit log are written fire-and-forget.
- * `toolCallTrace` is included outside production only, since it exposes
- * internal tool names and data shapes.
+ * the same thread (only your own threads continue). Session history and an audit
+ * log are written fire-and-forget. `toolCallTrace` is included outside production
+ * only, since it exposes internal tool names and data shapes.
+ *
+ * With `Accept: application/x-ndjson` the reply streams one JSON object per line:
+ *   {type:"status", text}  progress, e.g. "Looking up Fresno"
+ *   {type:"text", text}    a piece of the answer as it's written
+ *   {type:"reset"}         clear the text so far (it wasn't the answer)
+ *   {type:"done", ...}     the final answer, same fields as the JSON reply
+ *   {type:"error", code, message}
  */
 async function runAiQuery(req, res) {
   if (!AI_ENABLED) throw serviceUnavailable("AI features are currently disabled.", "AI_DISABLED");
 
   const { rawQuery, userQuery } = parseQuery(req.body);
   const requestedSessionId = parseSessionId(req.body?.sessionId);
-  const sessionId = requestedSessionId || randomUUID();
-  const history = requestedSessionId ? await loadSessionMessages(sessionId) : [];
+  const userId = req.user?.sub ?? null;
+  const { sessionId, history } = await resolveSession(requestedSessionId, userId);
 
-  const { response, toolCallTrace } = await answerQuery({ userQuery, history });
+  const wantsStream = String(req.headers.accept || "").includes("application/x-ndjson");
+  if (!wantsStream) {
+    const result = await answerQuery({ userQuery, history });
+    recordTurn({ sessionId, history, userQuery, rawQuery, userId, result });
+    return res.json(answerPayload(res, sessionId, result));
+  }
 
-  saveSessionMessages(
-    sessionId,
-    [...history, { role: "user", content: userQuery }, { role: "assistant", content: response }],
-    req.user?.sub,
-  ).catch((err) => console.error("[ai_sessions] write failed:", err.message));
-
-  writeAuditLog({ query: rawQuery, response, toolCallTrace, sessionId })
-    .catch((err) => console.error("[ai_logs] write failed:", err.message));
-
-  res.json({
-    response,
-    ...(NODE_ENV === "production" ? {} : { toolCallTrace }),
-    sessionId,
+  res.status(200);
+  res.set({
+    "Content-Type": "application/x-ndjson; charset=utf-8",
+    "Cache-Control": "no-cache, no-transform",
+    "X-Accel-Buffering": "no",
   });
+  res.flushHeaders();
+
+  // Stop paying for an answer nobody will read.
+  const abort = new AbortController();
+  res.on("close", () => {
+    if (!res.writableEnded) abort.abort();
+  });
+  const send = (event) => {
+    if (!res.writableEnded && !abort.signal.aborted) res.write(`${JSON.stringify(event)}\n`);
+  };
+
+  try {
+    const result = await answerQuery({ userQuery, history, onEvent: send, signal: abort.signal });
+    if (abort.signal.aborted) return;
+    recordTurn({ sessionId, history, userQuery, rawQuery, userId, result });
+    send({ type: "done", ...answerPayload(res, sessionId, result) });
+  } catch (err) {
+    if (!abort.signal.aborted) {
+      if (!err?.status || err.status >= 500) console.error("[ai] stream failed:", err?.message);
+      send({
+        type: "error",
+        code: err?.code || "AI_ERROR",
+        // AppErrors carry a message meant for people; anything else stays generic.
+        message: err?.status ? err.message : "Something went wrong on our end. Please try again.",
+      });
+    }
+  } finally {
+    if (!res.writableEnded) res.end();
+  }
 }
 
 /**
@@ -83,7 +158,7 @@ async function getAiSession(req, res) {
   const session = await getSession(sessionId);
   if (!session) throw notFound("Session not found", "SESSION_NOT_FOUND");
 
-  if (session.userId && session.userId !== (req.user?.sub ?? null)) {
+  if ((session.userId ?? null) !== (req.user?.sub ?? null)) {
     throw forbidden("Session belongs to another user");
   }
 

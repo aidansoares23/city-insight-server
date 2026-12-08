@@ -27,11 +27,39 @@ function detectRankingMetric(query) {
 }
 
 /**
- * Returns "asc" when the query asks for the worst/least end of a ranking,
- * "desc" otherwise (best/most/highest/top).
+ * Returns "asc" when the query asks for the bad end of a ranking, "desc" for the good end.
+ *
+ * Most metrics read best/most/highest as the good end. Two need their own reading,
+ * because their words point the other way: for rent, "lowest rent" and "cheapest" are
+ * the good end and "most expensive" the bad; for safety, "lowest crime" is the good end
+ * and "most crime" / "dangerous" the bad.
  */
-function detectRankingOrder(query) {
-  return /\b(worst|least|lowest|bottom)\b/.test(String(query).toLowerCase()) ? "asc" : "desc";
+function detectRankingOrder(query, metric = null) {
+  const q = String(query).toLowerCase();
+
+  if (metric === "affordability") {
+    return /\b(most|more|highest|high)\s+(expensive|costly|pricey|rent)\b|\b(priciest|costliest)\b|\b(least|less|worst|lowest)\s+affordab/.test(q)
+      ? "asc"
+      : "desc";
+  }
+  if (metric === "safetyScore") {
+    if (/\b(lowest|least|less|low|fewest)\s+crime\b/.test(q)) return "desc";
+    return /\b(unsafe|dangerous|most crime|highest crime|more crime|least safe|worst)\b/.test(q) ? "asc" : "desc";
+  }
+  return /\b(worst|least|lowest|bottom)\b/.test(q) ? "asc" : "desc";
+}
+
+/**
+ * True when the query names one of our cities ("Is Fresno the safest?").
+ * Such questions are about that city, not a ranked list, so they skip the
+ * ranking shortcut and go to the model with tools.
+ */
+function mentionsKnownCity(query, rows = []) {
+  const q = ` ${String(query).toLowerCase().replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ")} `;
+  return rows.some((row) => {
+    const name = String(row?.name || "").toLowerCase().replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
+    return name.length > 2 && q.includes(` ${name} `);
+  });
 }
 
 // Full state name → two-letter USPS abbreviation.
@@ -80,4 +108,4 @@ function detectStateFilter(query) {
   return null;
 }
 
-module.exports = { detectRankingMetric, detectRankingOrder, detectStateFilter, STATE_NAMES };
+module.exports = { detectRankingMetric, detectRankingOrder, detectStateFilter, mentionsKnownCity, STATE_NAMES };

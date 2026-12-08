@@ -114,6 +114,12 @@ describe("aiQueryService.rankCities — affordability (medianRent)", () => {
     assert.equal(cities[2].slug, "portland-or");  // 1800
     assert.equal(cities[3].slug, "seattle-wa");   // 2200
   });
+  it("order asc = least affordable (most expensive first)", async () => {
+    const { rankCities } = loadService();
+    const { cities } = await rankCities("affordability", 2, null, "asc");
+    assert.equal(cities[0].slug, "seattle-wa");   // 2200
+    assert.equal(cities[1].slug, "portland-or");  // 1800
+  });
 });
 
 describe("aiQueryService.rankCities — reviewCount", () => {
