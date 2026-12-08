@@ -235,9 +235,11 @@ async function rankCities(metric, limit = 5, state = null, order = "desc") {
     cities = cities.filter((c) => c.state?.toUpperCase() === stateFilter);
   }
 
-  // Null values sort to the bottom; affordability sorts ascending (cheapest first).
+  // Null values sort to the bottom. For affordability the sort value is rent, so the
+  // good end ("desc", most affordable) is the lowest rent: flip the direction.
+  const lowFirst = metric === "affordability" ? !ascending : ascending;
   const cmp =
-    metric === "affordability" || ascending
+    lowFirst
       ? (a, b) => {
           if (a.sortValue == null && b.sortValue == null) return 0;
           if (a.sortValue == null) return 1;
