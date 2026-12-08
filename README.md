@@ -279,7 +279,7 @@ openssl rand -hex 32   # use once for SESSION_JWT_SECRET, once for REVIEW_ID_SAL
 | `CLIENT_ORIGINS`                | No               | Comma-separated allowed CORS origins (def `http://localhost:5173`)          |
 | `DEV_AUTH_BYPASS`               | No               | `true` to skip Google auth locally. Localhost-only; hard-blocked in prod    |
 | `AI_ENABLED`                    | No (def true)    | `false` to disable the `/api/ai` endpoints without removing the API key     |
-| `FIRESTORE_EMULATOR_HOST`       | No               | Firestore emulator address (e.g. `localhost:8080`) for local development    |
+| `FIRESTORE_EMULATOR_HOST`       | No               | Firestore emulator address; set for you by `npm run dev` (leave unset in `.env`) |
 | `TRUST_PROXY_HOPS`              | No (def 1)       | Proxies in front of the app in prod; decides `req.ip` for rate limiting. See `config/env.js` before raising it |
 
 ---
@@ -287,14 +287,22 @@ openssl rand -hex 32   # use once for SESSION_JWT_SECRET, once for REVIEW_ID_SAL
 ## Running the Server
 
 ```bash
-# Development — auto-restarts on changes
+# Development: local Firestore emulator + auto-restart (needs Java and the Firebase CLI)
 npm run dev
+
+# Refresh the local copy of production data
+npm run dev:seed
+
+# Development against the PRODUCTION database (writes are live; avoid)
+npm run dev:prod
 
 # Production
 npm start
 ```
 
 The server starts at `http://localhost:3000` (or `$PORT`).
+
+**Local data.** `npm run dev` runs the server inside the Firestore emulator. The first run copies production into it (`src/scripts/seedEmulator.js`: cities, metrics, stats, summaries, norms, reviews, reactions, users and their favorites; not AI logs, chats, quotas or usage). The copy lives in `.emulator-data/` (git-ignored) and changes made locally are saved back there on exit, never to production. Google sign-in works as normal and creates your user in the emulator. Ask still calls the real Anthropic API. Outside the emulator, a non-production server logs a warning that it is using the production database.
 
 **Health check:**
 

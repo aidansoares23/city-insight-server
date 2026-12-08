@@ -5,7 +5,9 @@
   "main": "src/index.js",
   "scripts": {
     "start": "node src/index.js",
-    "dev": "nodemon src/index.js",
+    "dev": "(test -d .emulator-data || npm run dev:seed) && firebase emulators:exec --only firestore --project city-insight-59eb8 --import .emulator-data --export-on-exit .emulator-data \"nodemon src/index.js\"",
+    "dev:seed": "rm -rf .emulator-data && firebase emulators:exec --only firestore --project city-insight-59eb8 --export-on-exit .emulator-data \"node src/scripts/seedEmulator.js\"",
+    "dev:prod": "nodemon src/index.js",
     "test": "node --test",
     "admin": "node src/scripts/ci.js"
   },

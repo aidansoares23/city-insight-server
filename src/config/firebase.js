@@ -31,6 +31,11 @@ function initFirebaseAdmin() {
     console.log(
       `[firebase] Firestore → emulator at ${process.env.FIRESTORE_EMULATOR_HOST}`
     );
+  } else if (!["production", "test"].includes(process.env.NODE_ENV)) {
+    console.warn(
+      "[firebase] Firestore → PRODUCTION database. Anything you post or edit here is live. " +
+        "Use `npm run dev` for the local emulator."
+    );
   }
 }
 
