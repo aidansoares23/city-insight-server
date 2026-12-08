@@ -7,7 +7,7 @@ const { fetchAcsPlacesByState, indexPlacesBySlug, ACS_YEAR } = require("../../se
  * Groups cities by state and issues one ACS request per unique state.
  * Matches ACS place names to city slugs via `censusNameToStateSlug`; unmatched cities are skipped.
  * Upserts within each state are written in parallel. Run `livability --all` afterwards to
- * propagate score changes (the weekly-refresh pipeline does this automatically).
+ * propagate score changes (the server's daily refresh only runs after review writes).
  * @param {{ cities?: string[]|null, dryRun?: boolean, verbose?: boolean }} [options]
  * @returns {Promise<{ touchedCityIds: string[] }>}
  */

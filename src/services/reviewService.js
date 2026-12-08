@@ -1,6 +1,7 @@
 const { db, admin } = require("../config/firebase");
 const { updatedTimestamp } = require("../utils/timestamps");
 const { invalidateCityListCache, invalidateCityDetailsCache } = require("./cityService");
+const { maybeRefreshLivability } = require("./livabilityRefresh");
 const {
   normalizeRatings,
   addRatings,
@@ -141,6 +142,8 @@ async function upsertMyReviewForCity({
 
   invalidateCityListCache();
   invalidateCityDetailsCache(cityId);
+  // Reviews shift the dataset-wide ranges; rescore everyone if they're over a day old.
+  maybeRefreshLivability();
 
   return {
     created: txResult.isNew,
@@ -195,6 +198,8 @@ async function deleteMyReviewForCity({ cityId, userId }) {
 
   invalidateCityListCache();
   invalidateCityDetailsCache(cityId);
+  // Reviews shift the dataset-wide ranges; rescore everyone if they're over a day old.
+  maybeRefreshLivability();
 
   return { deleted: true };
 }

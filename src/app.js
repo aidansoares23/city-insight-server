@@ -8,6 +8,7 @@ const cityRoutes = require("./routes/cityRoutes");
 const meRoutes = require("./routes/meRoutes");
 const authRoutes = require("./routes/authRoutes");
 const aiRoutes = require("./routes/aiRoutes");
+const { getNorms } = require("./controllers/livabilityController");
 
 const { notFoundHandler, errorHandler } = require("./middleware/errorHandlers");
 const { apiLimiter, authLimiter, aiLimiter } = require("./middleware/rateLimiter");
@@ -67,6 +68,7 @@ app.use("/api/auth", authRoutes);
 app.use("/api/cities", cityRoutes);
 app.use("/api/me", meRoutes);
 app.use("/api/ai", aiRoutes);
+app.get("/api/livability/norms", getNorms);
 
 app.use(notFoundHandler);
 app.use(errorHandler);
