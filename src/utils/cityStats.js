@@ -221,15 +221,27 @@ function computeLivability({ averages, metrics, norms }) {
     : computeLivabilityV0({ averages, metrics });
 }
 
-/** Normalizes a raw `city_metrics` document into `{ cityId, medianRent, population, safetyScore, aqiValue }` with null-safe coercion. */
+/** A finite number, or null. Unlike `Number(x)`, null and "" stay null instead of becoming 0. */
+function finiteOrNull(value) {
+  if (value == null || value === "") return null;
+  const num = Number(value);
+  return Number.isFinite(num) ? num : null;
+}
+
+/**
+ * Normalizes a raw `city_metrics` document into `{ cityId, medianRent, population, safetyScore, aqiValue }`
+ * with null-safe coercion. An AQI of 0 or less is treated as missing: a city-wide average can't be
+ * zero, so it's a bad reading (and min–max scoring would make it the "best air" anchor).
+ */
 function normalizeFlatCityMetrics(cityId, metricsDoc) {
   const safeDoc = isPlainObject(metricsDoc) ? metricsDoc : {};
+  const aqi = finiteOrNull(safeDoc.aqiValue);
   return {
     cityId,
-    medianRent:  Number.isFinite(Number(safeDoc.medianRent))  ? Number(safeDoc.medianRent)  : null,
-    population:  Number.isFinite(Number(safeDoc.population))  ? Number(safeDoc.population)  : null,
+    medianRent:  finiteOrNull(safeDoc.medianRent),
+    population:  finiteOrNull(safeDoc.population),
     safetyScore: normalizeSafetyTo10(safeDoc.safetyScore),
-    aqiValue:    Number.isFinite(Number(safeDoc.aqiValue))    ? Number(safeDoc.aqiValue)    : null,
+    aqiValue:    aqi != null && aqi > 0 ? aqi : null,
   };
 }
 

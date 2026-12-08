@@ -146,6 +146,18 @@ test("normalizeFlatCityMetrics: non-numeric fields become null", () => {
   assert.equal(result.population, null);
 });
 
+test("normalizeFlatCityMetrics: stored nulls stay null instead of becoming 0", () => {
+  const result = normalizeFlatCityMetrics("city-x", { medianRent: null, population: "", aqiValue: null });
+  assert.equal(result.medianRent, null);
+  assert.equal(result.population, null);
+  assert.equal(result.aqiValue, null);
+});
+
+test("normalizeFlatCityMetrics: an AQI of 0 is a bad reading, treated as missing", () => {
+  assert.equal(normalizeFlatCityMetrics("city-x", { aqiValue: 0 }).aqiValue, null);
+  assert.equal(normalizeFlatCityMetrics("city-x", { aqiValue: 32 }).aqiValue, 32);
+});
+
 test("normalizeFlatCityMetrics: handles empty/null doc", () => {
   const result = normalizeFlatCityMetrics("city-x", {});
   assert.equal(result.medianRent, null);

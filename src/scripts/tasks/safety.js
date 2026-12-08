@@ -4,7 +4,7 @@ const path = require("path");
 const { db } = require("../../config/firebase");
 const { upsertCityMetrics } = require("../../utils/cityMetrics");
 const { recomputeCityLivability } = require("../../utils/cityStats");
-const { YEARS_TO_AVG, WEIGHT_VIOLENT, WEIGHT_PROPERTY, computeSafetyScore } = require("../lib/safetyCalibration");
+const { YEARS_TO_AVG, WEIGHT_VIOLENT, WEIGHT_PROPERTY, RATE_AT_ZERO, computeSafetyScore } = require("../lib/safetyCalibration");
 
 const SAFETY_PIPELINE_VERSION = "syncSafetyFromCsv:v2";
 

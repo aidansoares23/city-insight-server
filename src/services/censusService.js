@@ -1,4 +1,15 @@
-const { toNumOrNull } = require("../lib/numbers");
+const { toOptionalNumOrNull } = require("../lib/numbers");
+const { CENSUS_API_KEY } = require("../config/env");
+const { censusNameToStateSlug } = require("../lib/slugs");
+
+const RETRIES = 3;
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** ACS marks missing estimates with large negative codes (e.g. -666666666). */
+const acsNumber = (value) => {
+  const num = toOptionalNumOrNull(value);
+  return num != null && num >= 0 ? num : null;
+};
 
 const ACS_YEAR = "2023";
 const ACS_BASE = `https://api.census.gov/data/${ACS_YEAR}/acs/acs5`;
@@ -34,12 +45,25 @@ async function fetchAcsPlacesByState(stateAbbr) {
   const fips = STATE_FIPS[stateAbbr.toUpperCase()];
   if (!fips) throw new Error(`Unknown state abbreviation: ${stateAbbr}`);
 
-  const url = `${ACS_BASE}?get=${ACS_VARS.join(",")}&for=place:*&in=state:${fips}`;
+  if (!CENSUS_API_KEY) throw new Error("CENSUS_API_KEY is not set; the Census API requires a key.");
+  const url = `${ACS_BASE}?get=${ACS_VARS.join(",")}&for=place:*&in=state:${fips}&key=${encodeURIComponent(CENSUS_API_KEY)}`;
 
-  const res = await globalThis.fetch(url);
-  if (!res.ok) throw new Error(`ACS API failed (${stateAbbr}): HTTP ${res.status}`);
+  // A new key can be refused for a while, and the API rate-limits bursts:
+  // retry with growing pauses (2s, 4s, 8s) before giving up.
+  let rows;
+  for (let attempt = 0; ; attempt++) {
+    const res = await globalThis.fetch(url, { redirect: "manual" });
+    const isJson = res.ok && String(res.headers.get("content-type") || "").includes("json");
+    if (isJson) {
+      rows = await res.json();
+      break;
+    }
+    // Without a valid key the API redirects to an HTML "missing/invalid key" page.
+    const why = res.status >= 300 && res.status < 400 ? "key refused (redirected)" : `HTTP ${res.status}`;
+    if (attempt >= RETRIES) throw new Error(`ACS API failed (${stateAbbr}): ${why}`);
+    await sleep(2000 * 2 ** attempt);
+  }
 
-  const rows = await res.json();
   const header = rows[0];
   const idxPop  = header.indexOf("B01003_001E");
   const idxRent = header.indexOf("B25064_001E");
@@ -51,9 +75,27 @@ async function fetchAcsPlacesByState(stateAbbr) {
 
   return rows.slice(1).map((r) => ({
     name:       r[idxName],
-    population: toNumOrNull(r[idxPop]),
-    medianRent: toNumOrNull(r[idxRent]),
+    population: acsNumber(r[idxPop]),
+    medianRent: acsNumber(r[idxRent]),
   }));
 }
 
-module.exports = { fetchAcsPlacesByState, STATE_FIPS, ACS_YEAR };
+/** Census-designated places are unincorporated areas, not cities. */
+const isCdp = (name) => /\sCDP\s*,/i.test(String(name));
+
+/**
+ * Maps ACS rows to city slugs. Names can collide ("Burbank city" and the much
+ * smaller "Burbank CDP" both become burbank-ca): an incorporated place beats a CDP.
+ * @returns {Map<string, { name: string, population: number|null, medianRent: number|null }>}
+ */
+function indexPlacesBySlug(rows, stateAbbr) {
+  const bySlug = new Map();
+  for (const row of rows) {
+    const slug = censusNameToStateSlug(row.name, stateAbbr);
+    const existing = bySlug.get(slug);
+    if (!existing || (isCdp(existing.name) && !isCdp(row.name))) bySlug.set(slug, row);
+  }
+  return bySlug;
+}
+
+module.exports = { fetchAcsPlacesByState, indexPlacesBySlug, acsNumber, STATE_FIPS, ACS_YEAR };

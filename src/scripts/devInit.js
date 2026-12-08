@@ -4,6 +4,9 @@
 //   --wipeAllReviews         Danger: deletes ALL reviews
 //   --wipeSeededReviews      Deletes only reviews by seed users (safer)
 //   --skipMetrics            Don't write manual metrics
+//   --allow-live             Required unless FIRESTORE_EMULATOR_HOST is set: this script
+//                            resets city_stats and can wipe reviews, so it refuses to
+//                            touch a real database by accident
 //
 // What it does:
 // 1) Upserts cities/{slug} and RESETS city_stats/{slug} to minimal shape
@@ -12,6 +15,18 @@
 // 4) Recomputes city_stats from reviews for all seeded cities (also recomputes livability)
 
 const { initAdmin } = require("./lib/initAdmin");
+
+// Dev-only seeding. It once overwrote real FBI safety scores in production, so it
+// refuses to run against a real (non-emulator) database without --allow-live.
+if (!process.env.FIRESTORE_EMULATOR_HOST && !process.argv.includes("--allow-live")) {
+  console.error(
+    "devInit.js resets city_stats, seeds fake reviews and can wipe reviews.\n" +
+      "Run it against the Firestore emulator (set FIRESTORE_EMULATOR_HOST), or pass --allow-live\n" +
+      "if you really mean the database in FIREBASE_SERVICE_ACCOUNT_PATH.",
+  );
+  process.exit(1);
+}
+
 initAdmin();
 
 const { admin, db } = require("../config/firebase");
@@ -161,12 +176,16 @@ function buildEmptyStats(cityId) {
   };
 }
 
+/** Manual metrics patch. Empty values are left out so a merge never erases real synced data. */
 function buildMetricsPatch(cityId, m) {
-  return {
-    cityId,
+  const values = {
     medianRent: toNumOrNull(m?.medianRent),
     population: toNumOrNull(m?.population),
     safetyScore: clamp0to100(toNumOrNull(m?.safetyScore)),
+  };
+  return {
+    cityId,
+    ...Object.fromEntries(Object.entries(values).filter(([, v]) => v != null)),
     meta: {
       source: "manual:v1",
       syncedAt: admin.firestore.FieldValue.serverTimestamp(),
