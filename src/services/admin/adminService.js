@@ -12,14 +12,14 @@ const { tsToIso } = require("../../lib/firestore");
 const { deleteReviewById, restoreReview, deleteReactionsForReview } = require("../reviewService");
 const { previewAllLivability, refreshAllLivability } = require("../livabilityRefresh");
 const { invalidateCityListCache, invalidateCityDetailsCache } = require("../cityService");
-const { upsertCityMetrics } = require("../../utils/cityMetrics");
+const { upsertCityMetrics } = require("../cityMetrics");
 const {
   recomputeCityLivability,
   computeAveragesFromStats,
   computeAverages,
   normalizeFlatCityMetrics,
   computeLivability,
-} = require("../../utils/cityStats");
+} = require("../cityStats");
 const { setSuspendedLocal, SUSPENDED_COLLECTION } = require("./suspension");
 const { dayKey } = require("../ai/usage");
 const { parseLimit } = require("../../lib/numbers");

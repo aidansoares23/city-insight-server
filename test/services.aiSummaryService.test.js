@@ -41,7 +41,7 @@ function load({ docs = {}, aiEnabled = true, modelImpl } = {}) {
       return { text: " A fine city. " };
     },
   });
-  setMock("src/services/aiQueryService.js", {
+  setMock("src/services/ai/queryService.js", {
     async getCity(name) {
       // Fuzzy, like the real thing: "sa" would match San Jose.
       return {

@@ -79,10 +79,4 @@ function forgetUser(uid) {
   remember(uid, null);
 }
 
-/** Test helper. */
-function clearSessionCache() {
-  cache.clear();
-  writes.clear();
-}
-
-module.exports = { sessionsValidAfter, isSessionCurrent, revokeSessions, forgetUser, clearSessionCache, TTL_MS };
+module.exports = { sessionsValidAfter, isSessionCurrent, revokeSessions, forgetUser, TTL_MS };

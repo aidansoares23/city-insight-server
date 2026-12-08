@@ -1,4 +1,4 @@
-const { upsertCityMetrics } = require("../../utils/cityMetrics");
+const { upsertCityMetrics } = require("../../services/cityMetrics");
 const { db } = require("../../config/firebase");
 const { fetchAcsPlacesByState, indexPlacesBySlug, ACS_YEAR } = require("../../services/censusService");
 

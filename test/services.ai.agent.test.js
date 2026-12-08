@@ -33,10 +33,10 @@ setMock("src/config/anthropic.js", {
     },
   },
 });
-setMock("src/lib/aiTools.js", { AI_TOOLS: [] });
+setMock("src/services/ai/tools.js", { AI_TOOLS: [] });
 
 const toolCalls = [];
-setMock("src/services/aiQueryService.js", {
+setMock("src/services/ai/queryService.js", {
   async getCity(name) { toolCalls.push(["getCity", name]); return { found: true, cities: [{ slug: "fresno-ca" }] }; },
   async aggregateReviews() { return { found: false }; },
   async compareCities() { return { cities: [] }; },

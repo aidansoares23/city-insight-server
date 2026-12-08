@@ -1,6 +1,6 @@
 /**
  * Anthropic tool definitions for CityInsight AI queries.
- * Each tool maps directly to a function in aiQueryService.js.
+ * Each tool maps directly to a function in queryService.js.
  */
 const AI_TOOLS = [
   {

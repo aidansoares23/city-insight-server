@@ -1,6 +1,6 @@
 const { db } = require("../../config/firebase");
 const { refreshAllLivability } = require("../../services/livabilityRefresh");
-const { updatedTimestamp } = require("../../utils/timestamps");
+const { updatedTimestamp } = require("../../lib/timestamps");
 const {
   computeAveragesFromStats,
   computeAverages,
@@ -8,7 +8,7 @@ const {
   computeLivabilityNorms,
   recomputeCityLivability,
   recomputeCityLivabilityWithNorms,
-} = require("../../utils/cityStats");
+} = require("../../services/cityStats");
 
 /**
  * Recomputes the livability score for one or all cities.

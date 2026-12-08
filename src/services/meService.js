@@ -1,5 +1,5 @@
 const { db } = require("../config/firebase");
-const { serverTimestamps, updatedTimestamp } = require("../utils/timestamps");
+const { serverTimestamps, updatedTimestamp } = require("../lib/timestamps");
 const { tsToIso } = require("../lib/firestore");
 const { deleteMyReviewForCity } = require("./reviewService");
 const { AppError } = require("../lib/errors");

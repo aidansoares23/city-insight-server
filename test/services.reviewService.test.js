@@ -19,10 +19,10 @@ function loadReviewService(dbMock) {
   process.env.REVIEW_ID_SALT = "test-salt";
 
   setMock("src/config/firebase.js", { db: dbMock, admin: makeAdminMock() });
-  setMock("src/utils/timestamps.js", {
+  setMock("src/lib/timestamps.js", {
     updatedTimestamp: () => ({ updatedAt: "server-ts" }),
   });
-  setMock("src/utils/cityStats.js", {
+  setMock("src/services/cityStats.js", {
     normalizeRatings: (r) => r || {},
     addRatings: (a, b) => ({ ...a, ...b }),
     subRatings: (a) => a,

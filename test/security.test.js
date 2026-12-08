@@ -270,7 +270,7 @@ describe("takeAiQuota", () => {
       db: {},
       admin: { firestore: { FieldValue: { increment: (n) => ({ inc: n }) } } },
     });
-    ({ takeAiQuota, AI_DAILY_USER_LIMIT: LIMIT } = fresh("src/middleware/rateLimiter.js"));
+    ({ takeAiQuota, AI_DAILY_USER_LIMIT: LIMIT } = fresh("src/services/ai/quota.js"));
   });
 
   it("starts a new day at 1 used", async () => {
@@ -367,7 +367,7 @@ describe("authController.logoutAll", () => {
 
 function loadMeService(db) {
   setMock("src/config/firebase.js", { db, admin: {} });
-  setMock("src/utils/timestamps.js", { serverTimestamps: () => ({}), updatedTimestamp: () => ({}) });
+  setMock("src/lib/timestamps.js", { serverTimestamps: () => ({}), updatedTimestamp: () => ({}) });
   setMock("src/services/reviewService.js", { deleteMyReviewForCity: async () => {} });
   setMock("src/services/sessionRevocation.js", { forgetUser: () => {} });
   return fresh("src/services/meService.js");
@@ -439,7 +439,7 @@ function loadSummaryService({ comments = [], onPrompt = () => {}, deleted = [] }
     isRefusal: () => false,
     async createMessage(params) { onPrompt(params.messages[0].content); return {}; },
   });
-  setMock("src/services/aiQueryService.js", {
+  setMock("src/services/ai/queryService.js", {
     async getCity() {
       return { found: true, cities: [{ slug: "fresno-ca", name: "Fresno", state: "CA", stats: { reviewCount: 2 }, metrics: {} }] };
     },

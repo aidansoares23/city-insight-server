@@ -141,7 +141,7 @@ describe("suspension cache", () => {
 
 function loadMeService(db) {
   setMock("src/config/firebase.js", { db, admin: {} });
-  setMock("src/utils/timestamps.js", { serverTimestamps: () => ({}), updatedTimestamp: () => ({}) });
+  setMock("src/lib/timestamps.js", { serverTimestamps: () => ({}), updatedTimestamp: () => ({}) });
   setMock("src/services/reviewService.js", { deleteMyReviewForCity: async () => {} });
   setMock("src/services/sessionRevocation.js", { forgetUser: () => {} });
   fresh("src/services/admin/suspension.js");

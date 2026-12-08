@@ -6,8 +6,8 @@ const { setMock } = require("./helpers");
 // Mock firebase before requiring safety task
 
 setMock("src/config/firebase.js", { db: {}, admin: {} });
-setMock("src/utils/cityMetrics.js", { upsertCityMetrics: async () => {} });
-setMock("src/utils/cityStats.js", { recomputeCityLivability: async () => {} });
+setMock("src/services/cityMetrics.js", { upsertCityMetrics: async () => {} });
+setMock("src/services/cityStats.js", { recomputeCityLivability: async () => {} });
 
 const {
   computeSafetyScore,

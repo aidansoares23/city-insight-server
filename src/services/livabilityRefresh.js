@@ -1,5 +1,5 @@
 const { db } = require("../config/firebase");
-const { updatedTimestamp } = require("../utils/timestamps");
+const { updatedTimestamp } = require("../lib/timestamps");
 const {
   computeAveragesFromStats,
   computeAverages,
@@ -7,7 +7,7 @@ const {
   computeLivabilityNorms,
   recomputeCityLivabilityWithNorms,
   computeLivability,
-} = require("../utils/cityStats");
+} = require("./cityStats");
 const { invalidateCityListCache, invalidateCityDetailsCache } = require("./cityService");
 
 /** Livability is scored against dataset-wide ranges; refresh them at most this often. */
@@ -129,7 +129,6 @@ async function getLivabilityNorms() {
 }
 
 module.exports = {
-  REFRESH_EVERY_MS,
   refreshAllLivability,
   previewAllLivability,
   maybeRefreshLivability,

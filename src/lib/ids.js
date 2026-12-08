@@ -10,4 +10,4 @@ function isDocId(id) {
   return typeof id === "string" && DOC_ID_RE.test(id);
 }
 
-module.exports = { DOC_ID_RE, isDocId };
+module.exports = { isDocId };

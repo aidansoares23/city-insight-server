@@ -12,4 +12,4 @@ function adminOnly(req, res, next) {
 /** Route guard: requireAuth (session + CSRF), then the allowlist check. */
 const requireAdmin = [requireAuth, adminOnly];
 
-module.exports = { requireAdmin, adminOnly };
+module.exports = { requireAdmin };

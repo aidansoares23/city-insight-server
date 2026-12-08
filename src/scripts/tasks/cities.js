@@ -1,5 +1,6 @@
 const { db, admin } = require("../../config/firebase");
 const { toOptionalNumOrNull } = require("../../lib/numbers");
+const { normalizeSlug, isValidSlug } = require("../../lib/slugs");
 
 /** Splits a comma-separated highlights string into a trimmed array; returns `[]` if falsy. */
 function parseHighlights(raw) {
@@ -8,13 +9,6 @@ function parseHighlights(raw) {
     .split(",")
     .map((s) => s.trim())
     .filter(Boolean);
-}
-
-/** Trims and lowercases a raw slug string. */
-function normalizeSlug(raw) {
-  return String(raw || "")
-    .trim()
-    .toLowerCase();
 }
 
 /** Trims a raw string and returns it, or `null` if blank. */
@@ -68,6 +62,9 @@ async function taskCityUpsert({
     name: cityName,
     state: cityState,
   });
+  // The API only serves well-formed slugs (lib/slugs SLUG_RE), so a city saved with
+  // any other id could never be opened.
+  if (cityId && !isValidSlug(cityId)) errors.push(`slug "${cityId}" must be lowercase letters, digits and dashes (3-50 chars)`);
   if (errors.length) {
     throw new Error(`city-upsert validation failed: ${errors.join("; ")}`);
   }

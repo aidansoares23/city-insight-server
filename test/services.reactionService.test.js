@@ -73,7 +73,7 @@ function loadService() {
     db: dbMock,
     admin: { firestore: { FieldValue: { serverTimestamp: () => "server-ts" } } },
   });
-  setMock("src/utils/timestamps.js", {
+  setMock("src/lib/timestamps.js", {
     serverTimestamps: () => ({ createdAt: "server-ts", updatedAt: "server-ts" }),
     updatedTimestamp: () => ({ updatedAt: "server-ts" }),
   });

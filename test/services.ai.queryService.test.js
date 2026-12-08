@@ -1,5 +1,5 @@
-// test/services.aiQueryService.test.js
-// Unit tests for aiQueryService: rankCities (all 7 metrics), filterCities, getCity name matching.
+// test/services.ai.queryService.test.js
+// Unit tests for services/ai/queryService: rankCities (all 7 metrics), filterCities, getCity name matching.
 // All Firestore and cityService calls are mocked; no real network or DB needed.
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
@@ -48,7 +48,7 @@ function loadService() {
   };
 
   setMock("src/config/firebase.js", { db: dbMock, admin: {} });
-  setMock("src/utils/cityStats.js", {
+  setMock("src/services/cityStats.js", {
     computeAveragesFromStats: (doc) => ({
       count: doc?.count ?? 0,
       averages: {
@@ -63,9 +63,9 @@ function loadService() {
     fetchAllCityRows: async () => ROWS.map((r) => ({ ...r })),
   });
 
-  const resolved = require.resolve("../src/services/aiQueryService");
+  const resolved = require.resolve("../src/services/ai/queryService");
   delete require.cache[resolved];
-  return require("../src/services/aiQueryService");
+  return require("../src/services/ai/queryService");
 }
 
 // ─── rankCities ───────────────────────────────────────────────────────────────

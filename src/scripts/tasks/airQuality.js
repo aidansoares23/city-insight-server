@@ -1,6 +1,6 @@
 const { db } = require("../../config/firebase");
 const { fetchCityAirQuality } = require("../../services/airQualityService");
-const { upsertCityMetrics } = require("../../utils/cityMetrics");
+const { upsertCityMetrics } = require("../../services/cityMetrics");
 
 const SLEEP_MS = 4000; // Respect OpenAQ rate limits
 

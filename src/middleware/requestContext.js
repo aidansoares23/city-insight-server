@@ -46,4 +46,4 @@ function accessLog({ enabled = true, write = (line) => console.log(line) } = {})
   };
 }
 
-module.exports = { requestId, accessLog, INBOUND_ID };
+module.exports = { requestId, accessLog };

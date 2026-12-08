@@ -1,5 +1,5 @@
 const { db, admin } = require("../config/firebase");
-const { updatedTimestamp } = require("../utils/timestamps");
+const { updatedTimestamp } = require("../lib/timestamps");
 const { invalidateCityListCache, invalidateCityDetailsCache } = require("./cityService");
 const { maybeRefreshLivability } = require("./livabilityRefresh");
 const {
@@ -10,7 +10,7 @@ const {
   computeAverages,
   normalizeFlatCityMetrics,
   computeLivability,
-} = require("../utils/cityStats");
+} = require("./cityStats");
 
 const { makeReviewId } = require("../lib/reviews");
 const { AppError } = require("../lib/errors");

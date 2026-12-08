@@ -108,4 +108,4 @@ function detectStateFilter(query) {
   return null;
 }
 
-module.exports = { detectRankingMetric, detectRankingOrder, detectStateFilter, mentionsKnownCity, STATE_NAMES };
+module.exports = { detectRankingMetric, detectRankingOrder, detectStateFilter, mentionsKnownCity };

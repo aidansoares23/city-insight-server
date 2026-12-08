@@ -11,7 +11,7 @@ function loadMeService({ dbMock, deleteMyReviewForCity }) {
     db: dbMock,
     admin: { firestore: { FieldValue: { serverTimestamp: () => "server-ts" } } },
   });
-  setMock("src/utils/timestamps.js", {
+  setMock("src/lib/timestamps.js", {
     updatedTimestamp: () => ({ updatedAt: "server-ts" }),
     serverTimestamps: () => ({ createdAt: "server-ts", updatedAt: "server-ts" }),
   });

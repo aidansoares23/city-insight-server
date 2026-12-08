@@ -26,10 +26,10 @@ setMock("src/config/firebase.js", {
   },
   admin: {},
 });
-setMock("src/utils/timestamps.js", { updatedTimestamp: () => ({ updatedAt: "server-ts" }) });
+setMock("src/lib/timestamps.js", { updatedTimestamp: () => ({ updatedAt: "server-ts" }) });
 const rescored = [];
-setMock("src/utils/cityStats.js", {
-  ...require("../src/utils/cityStats.js"),
+setMock("src/services/cityStats.js", {
+  ...require("../src/services/cityStats"),
   async recomputeCityLivabilityWithNorms(id) { rescored.push(id); return { version: "v1", score: 50 }; },
 });
 let invalidated = 0;
