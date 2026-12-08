@@ -6,6 +6,9 @@ node_modules
 # Credentials (service account keys etc.)
 secrets/
 *.json
+# ...except Firestore index config, which belongs in version control
+!firestore.indexes.json
+!firebase.json
 .DS_STORE
 .DS_Store
 

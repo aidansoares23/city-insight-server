@@ -12,6 +12,7 @@ const adminRoutes = require("./routes/adminRoutes");
 const { getNorms } = require("./controllers/livabilityController");
 
 const { notFoundHandler, errorHandler } = require("./middleware/errorHandlers");
+const { requestId, accessLog } = require("./middleware/requestContext");
 const { apiLimiter, authLimiter, aiLimiter } = require("./middleware/rateLimiter");
 const { warmCityListCache } = require("./services/cityService");
 
@@ -23,6 +24,10 @@ if (NODE_ENV === "production") {
   // Determines what req.ip is, and therefore what the rate limiters key on.
   app.set("trust proxy", TRUST_PROXY_HOPS);
 }
+
+// Every request gets an id (X-Request-Id) and, outside tests, one log line.
+app.use(requestId);
+app.use(accessLog({ enabled: NODE_ENV !== "test" }));
 
 // This is a JSON API, so helmet's defaults (incl. a locked-down CSP) are enough.
 app.use(helmet());

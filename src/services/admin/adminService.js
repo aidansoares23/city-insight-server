@@ -5,6 +5,8 @@
 const { db, admin } = require("../../config/firebase");
 const { ADMIN_EMAILS } = require("../../config/env");
 const { isAdminUser } = require("../../lib/adminAccess");
+const { revokeSessions } = require("../sessionRevocation");
+const { invalidateCitySummary } = require("../aiSummaryService");
 const { badRequest, notFound, forbidden } = require("../../lib/errors");
 const { tsToIso } = require("../../lib/firestore");
 const { deleteReviewById, restoreReview } = require("../reviewService");
@@ -252,6 +254,8 @@ async function hideReview(reviewId, actor) {
     await hiddenRef.delete().catch(() => {});
     throw err;
   }
+  // The city's summary may quote this review: write a new one on the next visit.
+  await invalidateCitySummary(data.cityId);
   await audit(actor, "review.hide", reviewId, { cityId: data.cityId, userId: data.userId });
   return { hidden: true };
 }
@@ -279,6 +283,7 @@ async function deleteReview(reviewId, actor) {
   if (hiddenSnap.exists) await hiddenSnap.ref.delete();
   const reactions = await db.collection("review_reactions").where("reviewId", "==", reviewId).get();
   await Promise.allSettled(reactions.docs.map((d) => d.ref.delete()));
+  await invalidateCitySummary(data.cityId);
   await audit(actor, "review.delete", reviewId, { cityId: data.cityId, userId: data.userId });
   return { deleted: true };
 }
@@ -438,6 +443,8 @@ async function setSuspended(uid, suspended, actor) {
     { merge: true },
   );
   setSuspendedLocal(uid, suspended);
+  // Suspending also ends their current sessions (they can sign in again, read only).
+  if (suspended) await revokeSessions(uid);
   await audit(actor, suspended ? "user.suspend" : "user.unsuspend", uid);
   return { suspended };
 }

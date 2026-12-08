@@ -72,6 +72,30 @@ const summaryLimiter = perIpLimiter(60);
 const AI_DAILY_USER_LIMIT = 50;
 
 /**
+ * Uses one of the user's daily AI questions. Returns how many are left after this
+ * one, or -1 when the limit was already reached (nothing is used then).
+ *
+ * Read and increment happen in one transaction, so two questions sent at the same
+ * moment can't both pass at 49: Firestore retries the loser with the new count.
+ */
+async function takeAiQuota(userId, { now = Date.now(), resetAt, database = db } = {}) {
+  const ref = database.collection("aiQuota").doc(userId);
+  return database.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    const data = snap.exists ? snap.data() : null;
+    if (!data || now >= Number(data.resetAt)) {
+      // First question today, or yesterday's window has passed.
+      tx.set(ref, { count: 1, resetAt });
+      return AI_DAILY_USER_LIMIT - 1;
+    }
+    const count = Number(data.count) || 0;
+    if (count >= AI_DAILY_USER_LIMIT) return -1;
+    tx.update(ref, { count: admin.firestore.FieldValue.increment(1) });
+    return AI_DAILY_USER_LIMIT - count - 1;
+  });
+}
+
+/**
  * Express middleware: enforces a per-user daily AI query quota.
  * Must be placed after requireAuth so req.user is populated.
  */
@@ -87,17 +111,8 @@ async function userAiQuotaMiddleware(req, res, next) {
   const resetAt = nextMidnightUtc.getTime();
 
   try {
-    const ref = db.collection("aiQuota").doc(userId);
-    const snap = await ref.get();
-
-    if (!snap.exists || now >= snap.data().resetAt) {
-      // First query today or window expired — reset counter
-      await ref.set({ count: 1, resetAt });
-      res.locals.aiRemaining = AI_DAILY_USER_LIMIT - 1;
-      return next();
-    }
-
-    if (snap.data().count >= AI_DAILY_USER_LIMIT) {
+    const remaining = await takeAiQuota(userId, { now, resetAt });
+    if (remaining < 0) {
       return res.status(429).json({
         error: {
           code: "DAILY_AI_LIMIT",
@@ -105,9 +120,7 @@ async function userAiQuotaMiddleware(req, res, next) {
         },
       });
     }
-
-    await ref.update({ count: admin.firestore.FieldValue.increment(1) });
-    res.locals.aiRemaining = Math.max(0, AI_DAILY_USER_LIMIT - snap.data().count - 1);
+    res.locals.aiRemaining = Math.max(0, remaining);
     return next();
   } catch (err) {
     // Fail open so a Firestore outage doesn't block all AI queries
@@ -116,4 +129,4 @@ async function userAiQuotaMiddleware(req, res, next) {
   }
 }
 
-module.exports = { apiLimiter, authLimiter, aiLimiter, summaryLimiter, userAiQuotaMiddleware, clientIp };
+module.exports = { apiLimiter, authLimiter, aiLimiter, summaryLimiter, userAiQuotaMiddleware, takeAiQuota, AI_DAILY_USER_LIMIT, clientIp };

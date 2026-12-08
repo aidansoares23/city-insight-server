@@ -7,7 +7,7 @@ const MAX_PER_MINUTE = 20;
 let windowStart = 0;
 let writtenInWindow = 0;
 
-function recordServerError({ method, path, status, code, message }) {
+function recordServerError({ method, path, status, code, message, requestId, userId }) {
   if (process.env.NODE_ENV === "test") return;
   const now = Date.now();
   if (now - windowStart > 60_000) {
@@ -26,6 +26,8 @@ function recordServerError({ method, path, status, code, message }) {
         status: Number(status) || 500,
         code: String(code || "").slice(0, 60),
         message: String(message || "").slice(0, 500),
+        requestId: requestId ? String(requestId).slice(0, 64) : null,
+        userId: userId ? String(userId).slice(0, 128) : null,
         createdAt: admin.firestore.FieldValue.serverTimestamp(),
       })
       .catch((err) => console.error("[error_logs] write failed:", err.message));
