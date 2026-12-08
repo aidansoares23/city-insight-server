@@ -374,6 +374,16 @@ test("computeLivability v3: a flat or narrow review range no longer decides the 
   assert.ok(up - flatOne <= 5, `one review moved the review score by ${up - flatOne}`);
 });
 
+test("computeLivability v3: a city with no reviews gets no review score (not the site average)", () => {
+  const norms = { reviewPrior: { mean: 6, weight: 5 }, safetyScore: { min: 0, max: 10 } };
+  const metrics = { safetyScore: 8 };
+  // averages as computeAverages returns them for count 0: every key null.
+  const none = computeLivability({ averages: { overall: null }, metrics, norms, count: 0 });
+  assert.deepEqual(none, { version: "v3", score: 80 }); // safety alone, not blended with a phantom 6
+  const zeroCount = computeLivability({ averages: { overall: 7 }, metrics, norms, count: 0 });
+  assert.equal(zeroCount.score, 80);
+});
+
 test("computeLivability v1 (legacy norms, no prior): reviews still ranked across cities", () => {
   const norms = { reviewOverall: { min: 4, max: 8 } };
   const r = computeLivability({ averages: { overall: 6 }, metrics: {}, norms, count: 10 });
