@@ -39,11 +39,17 @@ function cmpNullLastAsc(a, b) {
 // details:     per-city detail payloads; invalidated on every review write.
 // attractions: per-city things-to-do; only changes during the weekly sync
 //              (which runs as a separate CLI process, so it expires by TTL).
+//
+// TTLs are long on purpose: production runs on Firestore's free tier (50k reads a
+// day), and a 15-minute list TTL alone could spend ~30k of that. Everything the
+// server itself changes (reviews, admin tools, livability refresh) invalidates these
+// caches at once; only the weekly CLI pipeline waits for the TTL.
 // ---------------------------------------------------------------------------
 const ALL_ROWS_KEY = "all";
-const cityRowsCache = createTtlCache({ ttlMs: 15 * 60 * 1000 });
-const cityDetailsCache = createTtlCache({ ttlMs: 5 * 60 * 1000, maxEntries: 500 });
-const cityAttractionsCache = createTtlCache({ ttlMs: 10 * 60 * 1000, maxEntries: 500 });
+const HOUR_MS = 60 * 60 * 1000;
+const cityRowsCache = createTtlCache({ ttlMs: 6 * HOUR_MS });
+const cityDetailsCache = createTtlCache({ ttlMs: HOUR_MS, maxEntries: 500 });
+const cityAttractionsCache = createTtlCache({ ttlMs: 24 * HOUR_MS, maxEntries: 500 });
 
 /** Clears the city list cache. Call after any write that changes city data. */
 function invalidateCityListCache() {
