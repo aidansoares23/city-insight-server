@@ -8,6 +8,9 @@ const {
   getSession,
   saveSessionMessages,
   writeAuditLog,
+  listUserSessions,
+  deleteSession,
+  titleFrom,
 } = require("../services/ai/sessionStore");
 
 const MAX_QUERY_LENGTH = 1000;
@@ -63,6 +66,7 @@ function recordTurn({ sessionId, history, userQuery, rawQuery, userId, result })
       { role: "assistant", content: response, cities, ...(compare ? { compare } : {}) },
     ],
     userId,
+    history.length === 0 ? { title: titleFrom(userQuery) } : {},
   ).catch((err) => console.error("[ai_sessions] write failed:", err.message));
 
   writeAuditLog({ query: rawQuery, response, toolCallTrace, sessionId, userId, usage, model: AI_MODEL })
@@ -166,4 +170,21 @@ async function getAiSession(req, res) {
   res.json({ sessionId, messages: session.messages ?? [] });
 }
 
-module.exports = { getAiStatus, runAiQuery, getAiSession };
+/** GET /api/ai/sessions — the signed-in user's past conversations, newest first. */
+async function listAiSessions(req, res) {
+  res.set({ "Cache-Control": "no-store" });
+  res.json({ sessions: await listUserSessions(req.user.sub) });
+}
+
+/** DELETE /api/ai/session/:sessionId — removes one of your own conversations. */
+async function deleteAiSession(req, res) {
+  const sessionId = parseSessionId(req.params.sessionId);
+  if (!sessionId) throw badRequest("Invalid sessionId", "INVALID_SESSION_ID");
+  const session = await getSession(sessionId);
+  if (!session) throw notFound("Session not found", "SESSION_NOT_FOUND");
+  if ((session.userId ?? null) !== req.user.sub) throw forbidden("Session belongs to another user");
+  await deleteSession(sessionId);
+  res.json({ ok: true, deleted: true });
+}
+
+module.exports = { getAiStatus, runAiQuery, getAiSession, listAiSessions, deleteAiSession };
