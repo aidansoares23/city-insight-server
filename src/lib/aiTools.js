@@ -76,7 +76,7 @@ const AI_TOOLS = [
           description:
             "livabilityScore = overall livability (0–100). " +
             "safetyScore = external safety score derived from crime data (0–10). " +
-            "affordability = lowest median rent first. " +
+            "affordability = by median rent (see order). " +
             "reviewCount = most community reviews. " +
             "walkabilityAvg = highest resident-rated walkability (1–10). " +
             "cleanlinessAvg = highest resident-rated cleanliness (1–10). " +
@@ -87,8 +87,8 @@ const AI_TOOLS = [
           enum: ["desc", "asc"],
           description:
             "Sort order. 'desc' = highest first (best, most, safest — default). " +
-            "'asc' = lowest first (worst, least livable, least safe, cheapest). " +
-            "Note: affordability is always cheapest-first regardless of this setting.",
+            "'asc' = lowest first (worst, least livable, least safe). " +
+            "For affordability, 'desc' = most affordable (cheapest rent first) and 'asc' = least affordable (most expensive first).",
         },
         limit: {
           type: "number",

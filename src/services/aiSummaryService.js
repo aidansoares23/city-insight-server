@@ -1,7 +1,7 @@
 const { admin, db } = require("../config/firebase");
 const { AI_ENABLED } = require("../config/env");
 const { notFound, serviceUnavailable } = require("../lib/errors");
-const { createMessage, firstText, AI_MODEL } = require("./ai/model");
+const { createMessage, firstText, isRefusal, AI_MODEL } = require("./ai/model");
 const { getCity, aggregateReviews } = require("./aiQueryService");
 
 /** A summary is regenerated once this many new reviews have arrived since it was written. */
@@ -102,12 +102,17 @@ async function generateCitySummary(cityId) {
     "one or two resident sentiments if available. Be factual, specific, and concise. Do not use headers " +
     `or bullet points — write plain prose only.\n\n${buildDataLines(city)}${excerptBlock}`;
 
+  // Short prose from given data: low effort, with room for thinking within max_tokens.
   const response = await createMessage({
-    max_tokens: 300,
+    max_tokens: 1500,
+    output_config: { effort: "low" },
     messages: [{ role: "user", content: prompt }],
   });
 
-  return { summary: firstText(response).trim(), reviewCount };
+  const summary = isRefusal(response) ? "" : firstText(response);
+  // Never cache an empty or declined summary; the city page just hides the overview.
+  if (!summary) throw serviceUnavailable("Couldn't write a summary for this city right now.", "AI_EMPTY");
+  return { summary, reviewCount };
 }
 
 /** Generates and saves a summary, sharing the work between concurrent callers. */

@@ -37,7 +37,8 @@ function load({ docs = {}, aiEnabled = true, modelImpl } = {}) {
   setMock("src/config/env.js", { AI_ENABLED: aiEnabled });
   setMock("src/services/ai/model.js", {
     AI_MODEL: "test-model",
-    firstText: (r) => r.text,
+    firstText: (r) => String(r.text ?? "").trim(),
+    isRefusal: (r) => r?.stop_reason === "refusal",
     async createMessage() {
       calls.model += 1;
       if (modelImpl) return modelImpl();

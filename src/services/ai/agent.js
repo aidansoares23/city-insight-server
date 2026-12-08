@@ -2,15 +2,33 @@ const { AI_TOOLS } = require("../../lib/aiTools");
 const { AppError } = require("../../lib/errors");
 const { getCity, aggregateReviews, compareCities, rankCities, filterCities } = require("../aiQueryService");
 const { fetchAllCityRows } = require("../cityService");
-const { detectRankingMetric, detectRankingOrder, detectStateFilter } = require("./intent");
+const { detectRankingMetric, detectRankingOrder, detectStateFilter, mentionsKnownCity } = require("./intent");
 const { cityLinesFromRows, buildSystemPrompt } = require("./prompt");
-const { createMessage, firstText } = require("./model");
+const { createMessage, streamMessage, firstText, isRefusal } = require("./model");
 
 const MAX_AGENTIC_TURNS = 8;
-const MAX_TOKENS = 1024;
+// Room for adaptive thinking plus a short answer (thinking counts toward max_tokens).
+const MAX_TOKENS = 4096;
+// Picking tools needs some thought; formatting a ranking we already computed needs little.
+const AGENT_EFFORT = "medium";
+const FORMAT_EFFORT = "low";
 
 const GAVE_UP_MESSAGE =
-  "I wasn't able to complete this query within the allowed number of steps. Please try rephrasing or narrowing your question.";
+  "I couldn't finish answering that one. Try asking it a simpler way, or about one or two cities.";
+const REFUSAL_MESSAGE =
+  "I can't help with that one. Try asking about a city: its rent, safety, air, or what residents say.";
+
+/** Thrown inside a run when the model declines; answerQuery turns it into REFUSAL_MESSAGE. */
+class RefusalStop extends Error {}
+
+/** Throws RefusalStop when the model declined, otherwise returns the response. */
+function checkRefusal(response) {
+  if (isRefusal(response)) {
+    console.warn("[ai] model declined:", response.stop_details?.category ?? "no category");
+    throw new RefusalStop();
+  }
+  return response;
+}
 
 /** Dispatches a single tool call from the model to the matching service function. */
 async function executeTool(toolName, toolInput) {
@@ -25,14 +43,62 @@ async function executeTool(toolName, toolInput) {
   }
 }
 
-/** Per-request context shared by both execution paths. */
-function createRun(systemPrompt) {
+const METRIC_WORDS = {
+  livabilityScore: "livability",
+  safetyScore: "safety",
+  affordability: "rent",
+  reviewCount: "number of reviews",
+  walkabilityAvg: "walkability",
+  cleanlinessAvg: "cleanliness",
+  overallAvg: "resident ratings",
+};
+
+/** A short, plain progress line for a tool call, shown while the answer is being worked out. */
+function statusFor(name, input = {}) {
+  const city = (v) => String(v ?? "").split(",")[0].trim();
+  switch (name) {
+    case "getCity":          return `Looking up ${city(input.name) || "the city"}`;
+    case "aggregateReviews": return `Reading what residents say about ${city(input.cityName) || "the city"}`;
+    case "compareCities": {
+      const names = (Array.isArray(input.cities) ? input.cities : []).map(city).filter(Boolean);
+      return names.length >= 2 ? `Comparing ${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : "Comparing cities";
+    }
+    case "rankCities":       return `Ranking cities by ${METRIC_WORDS[input.metric] ?? "that measure"}`;
+    case "filterCities":     return "Finding cities that fit";
+    default:                 return "Checking the data";
+  }
+}
+
+/**
+ * Per-request context shared by both execution paths. With `onEvent`, the run
+ * streams: progress ({type:"status"}), answer text ({type:"text"}), and
+ * {type:"reset"} if text that turned out not to be the answer must be cleared.
+ */
+function createRun(systemPrompt, { onEvent = null, signal = null } = {}) {
   return {
     systemPrompt,
+    onEvent,
+    signal,
     toolCallTrace: [],
     // Dedup within one request: identical name+input is only executed once.
     toolResultCache: new Map(),
   };
+}
+
+/** One model call: streamed when the run has a listener, otherwise a plain request. */
+async function callModel(params, run) {
+  if (!run.onEvent) return checkRefusal(await createMessage(params));
+  let sentText = false;
+  const response = await streamMessage(params, {
+    signal: run.signal,
+    onText: (text) => {
+      sentText = true;
+      run.onEvent({ type: "text", text });
+    },
+  });
+  // Text written before a tool call (or before a refusal) isn't the answer: clear it.
+  if (sentText && (response.stop_reason === "tool_use" || isRefusal(response))) run.onEvent({ type: "reset" });
+  return checkRefusal(response);
 }
 
 /**
@@ -46,13 +112,18 @@ function createRun(systemPrompt) {
  * loop if it falls through. Returns the answer text, or null when the query is
  * not a ranking question or rankCities failed.
  */
-async function tryPreRanking(userQuery, baseMessages, run) {
+async function tryPreRanking(userQuery, baseMessages, run, { history = [], cityRows = [] } = {}) {
+  // Follow-ups ("which of those is cheapest?") depend on the conversation, and a question
+  // naming a city ("is Fresno the safest?") is about that city: both need the full loop.
+  if (history.length > 0 || mentionsKnownCity(userQuery, cityRows)) return null;
+
   const metric = detectRankingMetric(userQuery);
   if (!metric) return null;
 
   const state = detectStateFilter(userQuery);
-  const order = detectRankingOrder(userQuery);
+  const order = detectRankingOrder(userQuery, metric);
   const rankInput = { metric, limit: 10, order, ...(state ? { state } : {}) };
+  run.onEvent?.({ type: "status", text: statusFor("rankCities", rankInput) });
 
   let rankResult;
   try {
@@ -75,13 +146,17 @@ async function tryPreRanking(userQuery, baseMessages, run) {
     { role: "user", content: [{ type: "tool_result", tool_use_id: syntheticId, content: JSON.stringify(rankResult) }] },
   ];
 
-  const response = await createMessage({
-    max_tokens: MAX_TOKENS,
-    system: run.systemPrompt,
-    tools: AI_TOOLS,
-    tool_choice: { type: "none" },
-    messages,
-  });
+  const response = await callModel(
+    {
+      max_tokens: MAX_TOKENS,
+      output_config: { effort: FORMAT_EFFORT },
+      system: run.systemPrompt,
+      tools: AI_TOOLS,
+      tool_choice: { type: "none" },
+      messages,
+    },
+    run,
+  );
   return firstText(response);
 }
 
@@ -109,21 +184,28 @@ async function runAgenticLoop(baseMessages, run) {
   const messages = [...baseMessages];
 
   for (let turn = 0; turn < MAX_AGENTIC_TURNS; turn++) {
-    const response = await createMessage({
-      max_tokens: MAX_TOKENS,
-      system: run.systemPrompt,
-      tools: AI_TOOLS,
-      messages,
-    });
+    if (run.signal?.aborted) return "";
+    const response = await callModel(
+      {
+        max_tokens: MAX_TOKENS,
+        output_config: { effort: AGENT_EFFORT },
+        system: run.systemPrompt,
+        tools: AI_TOOLS,
+        messages,
+      },
+      run,
+    );
 
     if (response.stop_reason !== "tool_use") {
       // end_turn, max_tokens, or anything unexpected: return whatever text exists.
       return firstText(response);
     }
 
+    // Append the whole content, thinking blocks included and unmodified.
     messages.push({ role: "assistant", content: response.content });
 
     const toolCalls = response.content.filter((block) => block.type === "tool_use");
+    for (const call of toolCalls) run.onEvent?.({ type: "status", text: statusFor(call.name, call.input) });
     const outcomes = await Promise.all(toolCalls.map((call) => runToolCall(call, run)));
 
     for (const { toolCall, result, toolError } of outcomes) {
@@ -137,10 +219,11 @@ async function runAgenticLoop(baseMessages, run) {
 
     messages.push({
       role: "user",
-      content: outcomes.map(({ toolCall, result }) => ({
+      content: outcomes.map(({ toolCall, result, toolError }) => ({
         type: "tool_result",
         tool_use_id: toolCall.id,
         content: JSON.stringify(result),
+        ...(toolError ? { is_error: true } : {}),
       })),
     });
   }
@@ -149,23 +232,72 @@ async function runAgenticLoop(baseMessages, run) {
 }
 
 /**
- * Answers one user query given the prior conversation.
- *
- * `history` holds only real user text and final assistant text — the clean
- * conversation that gets persisted. Tool scaffolding never enters it.
- *
- * @returns {Promise<{ response: string, toolCallTrace: object[] }>}
+ * The cities an answer drew on, in the order the tools returned them, for the
+ * photo links under the answer. Plus a Compare link when exactly the cities of
+ * one compareCities call came up. Safe to send to the browser: names and slugs only.
  */
-async function answerQuery({ userQuery, history = [] }) {
-  const cityLines = cityLinesFromRows(await fetchAllCityRows());
-  const run = createRun(buildSystemPrompt(cityLines));
-  const baseMessages = [...history, { role: "user", content: userQuery }];
+function referencedCities(trace) {
+  const seen = new Map();
+  let compare = null;
+  const add = (c) => {
+    if (c?.slug && !seen.has(c.slug)) seen.set(c.slug, { slug: c.slug, name: c.name ?? null, state: c.state ?? null });
+  };
 
-  const response =
-    (await tryPreRanking(userQuery, baseMessages, run)) ??
-    (await runAgenticLoop(baseMessages, run));
+  for (const step of trace) {
+    const r = step.result;
+    if (!r || r.error) continue;
+    if (step.tool === "getCity" && r.found) (r.cities ?? []).slice(0, 1).forEach(add);
+    else if (step.tool === "aggregateReviews" && r.found) add(r.city);
+    else if (step.tool === "compareCities") {
+      const found = (r.cities ?? []).filter((c) => c?.slug);
+      found.forEach(add);
+      if (!compare && found.length >= 2) compare = found.slice(0, 2).map((c) => c.slug);
+    } else if ((step.tool === "rankCities" || step.tool === "filterCities") && Array.isArray(r.cities)) {
+      r.cities.slice(0, 5).forEach(add);
+    }
+  }
 
-  return { response: response || GAVE_UP_MESSAGE, toolCallTrace: run.toolCallTrace };
+  return { cities: [...seen.values()].slice(0, 8), compare };
 }
 
-module.exports = { answerQuery, executeTool, MAX_AGENTIC_TURNS };
+/** Only role and text go to the model: stored messages also carry display fields. */
+function toModelHistory(history) {
+  return history
+    .filter((m) => (m.role === "user" || m.role === "assistant") && typeof m.content === "string" && m.content)
+    .map((m) => ({ role: m.role, content: m.content }));
+}
+
+/**
+ * Answers one user query given the prior conversation.
+ *
+ * `history` holds only real user text and final assistant text: the clean
+ * conversation that gets persisted. Tool scaffolding never enters it.
+ *
+ * Pass `onEvent` to stream progress and answer text as it's written (see createRun).
+ *
+ * @returns {Promise<{ response: string, toolCallTrace: object[], cities: object[], compare: string[]|null }>}
+ */
+async function answerQuery({ userQuery, history = [], onEvent = null, signal = null }) {
+  const cityRows = await fetchAllCityRows();
+  const run = createRun(buildSystemPrompt(cityLinesFromRows(cityRows)), { onEvent, signal });
+  const modelHistory = toModelHistory(history);
+  const baseMessages = [...modelHistory, { role: "user", content: userQuery }];
+
+  let response;
+  try {
+    response =
+      (await tryPreRanking(userQuery, baseMessages, run, { history: modelHistory, cityRows })) ??
+      (await runAgenticLoop(baseMessages, run));
+  } catch (err) {
+    if (!(err instanceof RefusalStop)) throw err;
+    return { response: REFUSAL_MESSAGE, toolCallTrace: run.toolCallTrace, cities: [], compare: null };
+  }
+
+  return {
+    response: response || GAVE_UP_MESSAGE,
+    toolCallTrace: run.toolCallTrace,
+    ...referencedCities(run.toolCallTrace),
+  };
+}
+
+module.exports = { answerQuery, executeTool, referencedCities, toModelHistory, statusFor, MAX_AGENTIC_TURNS };

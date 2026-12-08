@@ -93,6 +93,7 @@ async function userAiQuotaMiddleware(req, res, next) {
     if (!snap.exists || now >= snap.data().resetAt) {
       // First query today or window expired — reset counter
       await ref.set({ count: 1, resetAt });
+      res.locals.aiRemaining = AI_DAILY_USER_LIMIT - 1;
       return next();
     }
 
@@ -100,12 +101,13 @@ async function userAiQuotaMiddleware(req, res, next) {
       return res.status(429).json({
         error: {
           code: "DAILY_AI_LIMIT",
-          message: `Daily AI query limit of ${AI_DAILY_USER_LIMIT} reached. Resets at midnight UTC.`,
+          message: `You’ve asked ${AI_DAILY_USER_LIMIT} questions today, the daily limit. You can ask more after midnight UTC.`,
         },
       });
     }
 
     await ref.update({ count: admin.firestore.FieldValue.increment(1) });
+    res.locals.aiRemaining = Math.max(0, AI_DAILY_USER_LIMIT - snap.data().count - 1);
     return next();
   } catch (err) {
     // Fail open so a Firestore outage doesn't block all AI queries
