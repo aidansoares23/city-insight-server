@@ -67,6 +67,7 @@ async function taskMetrics({ cities, dryRun = false, verbose = false } = {}) {
       const patch = {
         population: row.population,
         medianRent: row.medianRent,
+        medianIncome: row.medianIncome,
         meta: {
           source: `acs:${ACS_YEAR}`,
           syncedAtIso: new Date().toISOString(),

@@ -2,6 +2,7 @@ const { db, admin } = require("../config/firebase");
 const { updatedTimestamp } = require("./timestamps");
 const {
   toNumOrNull,
+  toOptionalNumOrNull,
   medianRentToAffordability10,
   normalizeSafetyTo10,
 } = require("../lib/numbers");
@@ -10,18 +11,20 @@ const { buildNamespacedMetaUpdate } = require("../lib/meta");
 
 // Each pipeline owns a specific set of fields — prevents cross-pipeline overwrites.
 const OWNERS = {
-  metricsSync:     new Set(["population", "medianRent"]),
+  metricsSync:     new Set(["population", "medianRent", "medianIncome"]),
   safetySync:      new Set(["safetyScore", "crimeIndexPer100k"]),
   airQualitySync:  new Set(["aqiValue", "pm25Avg"]),
 };
 
+// toOptionalNumOrNull keeps a missing value null, so the null-guard below can protect existing data.
 const METRIC_FIELDS = [
-  { key: "medianRent",         normalize: toNumOrNull },
-  { key: "population",         normalize: toNumOrNull },
+  { key: "medianRent",         normalize: toOptionalNumOrNull },
+  { key: "population",         normalize: toOptionalNumOrNull },
+  { key: "medianIncome",       normalize: toOptionalNumOrNull },
   { key: "safetyScore",        normalize: normalizeSafetyTo10 },
-  { key: "crimeIndexPer100k",  normalize: toNumOrNull },
-  { key: "aqiValue",           normalize: toNumOrNull },
-  { key: "pm25Avg",            normalize: toNumOrNull },
+  { key: "crimeIndexPer100k",  normalize: toOptionalNumOrNull },
+  { key: "aqiValue",           normalize: toOptionalNumOrNull },
+  { key: "pm25Avg",            normalize: toOptionalNumOrNull },
 ];
 
 /** Filters `patch` to only include fields in `allowedSet`, plus `meta` if present (always passed through). */
@@ -112,6 +115,7 @@ async function getCityMetrics(cityId) {
       medianRent: null,
       costScore: null,
       population: null,
+      medianIncome: null,
       safetyScore: null,
       crimeIndexPer100k: null,
       meta: null,
@@ -125,6 +129,7 @@ async function getCityMetrics(cityId) {
     medianRent,
     costScore:         medianRentToAffordability10(medianRent),
     population:        toNumOrNull(metricsData.population),
+    medianIncome:      toOptionalNumOrNull(metricsData.medianIncome),
     safetyScore:       normalizeSafetyTo10(metricsData.safetyScore),
     crimeIndexPer100k: toNumOrNull(metricsData.crimeIndexPer100k),
     aqiValue:          toNumOrNull(metricsData.aqiValue),

@@ -21,6 +21,7 @@ function loadCityMetrics(dbMock) {
   });
   setMock("src/lib/numbers.js", {
     toNumOrNull: (v) => (v == null || !Number.isFinite(Number(v)) ? null : Number(v)),
+    toOptionalNumOrNull: (v) => (v == null || v === "" || !Number.isFinite(Number(v)) ? null : Number(v)),
     medianRentToAffordability10: (rent) => (rent == null ? null : 10 - rent / 500),
     normalizeSafetyTo10: (v) => (v == null ? null : Number(v)),
   });

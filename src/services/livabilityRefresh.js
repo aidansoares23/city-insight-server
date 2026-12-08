@@ -26,7 +26,7 @@ async function computeCurrentNorms() {
     const statsDoc = statsSnaps[i].exists ? statsSnaps[i].data() || {} : {};
     const metricsDoc = metricsSnaps[i].exists ? metricsSnaps[i].data() || {} : {};
     const { count, sums } = computeAveragesFromStats(statsDoc);
-    return { averages: computeAverages(count, sums), metrics: normalizeFlatCityMetrics(id, metricsDoc) };
+    return { count, averages: computeAverages(count, sums), metrics: normalizeFlatCityMetrics(id, metricsDoc) };
   });
   return { cityIds, norms: computeLivabilityNorms(cityData) };
 }
@@ -39,7 +39,7 @@ async function computeCurrentNorms() {
  */
 async function refreshAllLivability({ onCity } = {}) {
   const { cityIds, norms } = await computeCurrentNorms();
-  await normsRef().set({ version: "v1", ...norms, ...updatedTimestamp() });
+  await normsRef().set({ version: "v2", ...norms, ...updatedTimestamp() });
 
   for (let i = 0; i < cityIds.length; i += BATCH_SIZE) {
     const batch = cityIds.slice(i, i + BATCH_SIZE);
@@ -91,12 +91,17 @@ function maybeRefreshLivability({ now = Date.now() } = {}) {
 async function getLivabilityNorms() {
   const snap = await normsRef().get();
   if (!snap.exists) return null;
-  const { reviewOverall = null, safetyScore = null, medianRent = null, aqiValue = null, updatedAt } = snap.data() || {};
+  const {
+    reviewOverall = null, safetyScore = null, medianRent = null, aqiValue = null,
+    rentToIncome = null, reviewPrior = null, updatedAt,
+  } = snap.data() || {};
   return {
     reviewOverall,
     safetyScore,
     medianRent,
     aqiValue,
+    rentToIncome,
+    reviewPrior,
     updatedAt: typeof updatedAt?.toDate === "function" ? updatedAt.toDate().toISOString() : null,
   };
 }

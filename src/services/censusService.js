@@ -14,8 +14,9 @@ const acsNumber = (value) => {
 const ACS_YEAR = "2023";
 const ACS_BASE = `https://api.census.gov/data/${ACS_YEAR}/acs/acs5`;
 
-// B01003_001E = total population, B25064_001E = median gross rent
-const ACS_VARS = ["B01003_001E", "B25064_001E", "NAME"];
+// B01003_001E = total population, B25064_001E = median gross rent,
+// B19013_001E = median household income
+const ACS_VARS = ["B01003_001E", "B25064_001E", "B19013_001E", "NAME"];
 
 /** Maps 2-letter state abbreviation to Census FIPS code. */
 const STATE_FIPS = {
@@ -35,7 +36,7 @@ const STATE_FIPS = {
  * Fetches ACS 5-year population and median rent for all incorporated places in a state.
  * Requires Node.js 18+ for the global `fetch` API.
  * @param {string} stateAbbr - 2-letter abbreviation, e.g. "OR"
- * @returns {Promise<Array<{ name: string, population: number|null, medianRent: number|null }>>}
+ * @returns {Promise<Array<{ name: string, population: number|null, medianRent: number|null, medianIncome: number|null }>>}
  */
 async function fetchAcsPlacesByState(stateAbbr) {
   if (typeof globalThis.fetch !== "function") {
@@ -67,9 +68,10 @@ async function fetchAcsPlacesByState(stateAbbr) {
   const header = rows[0];
   const idxPop  = header.indexOf("B01003_001E");
   const idxRent = header.indexOf("B25064_001E");
+  const idxIncome = header.indexOf("B19013_001E");
   const idxName = header.indexOf("NAME");
 
-  if (idxPop < 0 || idxRent < 0 || idxName < 0) {
+  if (idxPop < 0 || idxRent < 0 || idxIncome < 0 || idxName < 0) {
     throw new Error(`Unexpected ACS response shape for state ${stateAbbr}`);
   }
 
@@ -77,6 +79,7 @@ async function fetchAcsPlacesByState(stateAbbr) {
     name:       r[idxName],
     population: acsNumber(r[idxPop]),
     medianRent: acsNumber(r[idxRent]),
+    medianIncome: acsNumber(r[idxIncome]),
   }));
 }
 
@@ -86,7 +89,7 @@ const isCdp = (name) => /\sCDP\s*,/i.test(String(name));
 /**
  * Maps ACS rows to city slugs. Names can collide ("Burbank city" and the much
  * smaller "Burbank CDP" both become burbank-ca): an incorporated place beats a CDP.
- * @returns {Map<string, { name: string, population: number|null, medianRent: number|null }>}
+ * @returns {Map<string, { name: string, population: number|null, medianRent: number|null, medianIncome: number|null }>}
  */
 function indexPlacesBySlug(rows, stateAbbr) {
   const bySlug = new Map();

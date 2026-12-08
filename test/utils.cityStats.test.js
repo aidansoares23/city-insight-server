@@ -30,6 +30,7 @@ const {
   computeLivabilityV0,
   computeLivabilityV1,
   computeLivabilityNorms,
+  computeLivability,
 } = require("../src/utils/cityStats");
 
 const ALL_KEYS = ["safety", "affordability", "walkability", "cleanliness", "overall"];
@@ -346,4 +347,39 @@ test("computeLivabilityNorms: skips cities with missing/null metrics", () => {
   assert.equal(norms.reviewOverall.count, 2);
   assert.equal(norms.safetyScore, null);       // only 1 valid safety value → null
   assert.equal(norms.medianRent.count, 2);
+});
+
+// ─── v2: review shrinkage and rent-to-income ─────────────────────────────────
+
+test("computeLivability v2: thin review counts are pulled toward the site average", () => {
+  const norms = {
+    reviewOverall: { min: 4, max: 8 },
+    reviewPrior: { mean: 6, weight: 5 },
+  };
+  const few = computeLivability({ averages: { overall: 8 }, metrics: {}, norms, count: 1 }).score;
+  const many = computeLivability({ averages: { overall: 8 }, metrics: {}, norms, count: 500 }).score;
+  // 1 review of 8 → (8 + 30) / 6 ≈ 6.33 → 58; 500 reviews keep ≈ 7.98 → 100 (rounded).
+  assert.equal(few, 58);
+  assert.ok(many >= 99);
+});
+
+test("computeLivability v2: affordability blends raw rent with rent as a share of income", () => {
+  const norms = { rentToIncome: { min: 0.2, max: 0.4 }, medianRent: { min: 1000, max: 3000 } };
+  // $2,000 rent is mid-range (50). On $120k income it's a 0.20 share (100) → blend 75.
+  const rich = computeLivability({ averages: {}, metrics: { medianRent: 2000, medianIncome: 120000 }, norms });
+  // Same rent on $60k income is a 0.40 share (0) → blend 25.
+  const poor = computeLivability({ averages: {}, metrics: { medianRent: 2000, medianIncome: 60000 }, norms });
+  // No income: raw rent alone (50).
+  const unknown = computeLivability({ averages: {}, metrics: { medianRent: 2000 }, norms });
+  assert.deepEqual([rich.score, poor.score, unknown.score], [75, 25, 50]);
+  assert.equal(rich.version, "v2");
+});
+
+test("computeLivabilityNorms: adds the review prior and a rent-to-income range", () => {
+  const norms = computeLivabilityNorms([
+    { count: 10, averages: { overall: 5 }, metrics: { medianRent: 1500, medianIncome: 60000 } },
+    { count: 30, averages: { overall: 7 }, metrics: { medianRent: 2500, medianIncome: 150000 } },
+  ]);
+  assert.equal(norms.reviewPrior.mean, 6.5);
+  assert.deepEqual(norms.rentToIncome, { min: 0.2, max: 0.3, count: 2 });
 });
