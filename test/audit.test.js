@@ -239,3 +239,32 @@ describe("config/env on Render", () => {
     assert.equal(r.status, 0, r.stderr);
   });
 });
+
+// ─── Admin delete removes reactions (caught by lint: the helper wasn't imported) ──
+
+describe("adminService.deleteReview", () => {
+  it("deletes the review, its reactions, and the cached summary", async () => {
+    const calls = [];
+    const doc = (name, id, exists) => ({
+      async get() { return { exists, ref: { delete: async () => calls.push(`delete ${name}/${id}`) }, data: () => ({ cityId: "fresno-ca", userId: "u1" }) }; },
+    });
+    setMock("src/config/firebase.js", {
+      admin: { firestore: { FieldValue: { serverTimestamp: () => "ts" } } },
+      db: {
+        collection: (name) => ({
+          doc: (id) => doc(name, id, name === "reviews"),
+          add: async () => {},
+        }),
+      },
+    });
+    setMock("src/services/reviewService.js", {
+      deleteReviewById: async (id) => calls.push(`deleteReviewById ${id}`),
+      restoreReview: async () => {},
+      deleteReactionsForReview: async (id) => calls.push(`reactions ${id}`),
+    });
+    setMock("src/services/aiSummaryService.js", { invalidateCitySummary: async (c) => calls.push(`summary ${c}`) });
+    const svc = fresh("src/services/admin/adminService.js");
+    await svc.deleteReview("r1", { sub: "admin" });
+    assert.deepEqual(calls.filter((c) => !c.startsWith("audit")), ["deleteReviewById r1", "reactions r1", "summary fresno-ca"]);
+  });
+});
