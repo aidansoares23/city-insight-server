@@ -111,7 +111,7 @@ function computeLivabilityV0({ averages, metrics }) {
  * against fixed absolute thresholds, ensuring the score distribution spans the full 0–100 range.
  * Missing signals are dropped and remaining weights renormalized, identical to v0.
  *
- *   45%  review overall      (min–max ranked across all cities with reviews)
+ *   45%  review overall      (v3: on the 1–10 rating scale itself; v1: min–max ranked across cities)
  *   30%  safety score        (min–max ranked across all cities with safety data)
  *   15%  rent affordability  (min–max ranked, inverted — lower rent = higher score)
  *   10%  air quality (AQI)   (min–max ranked, inverted — lower AQI = better air = higher score)
@@ -119,19 +119,24 @@ function computeLivabilityV0({ averages, metrics }) {
  * Norms are pre-computed by the livability pipeline and stored in `livability_config/norms`.
  * Falls back to `computeLivabilityV0` behaviour when norms are absent for a signal.
  *
- * v2 (when the norms carry `reviewPrior` / `rentToIncome`): the review average is first
- * shrunk toward the site-wide mean (see shrunkOverall), and affordability blends the
- * raw-rent score with a rent-as-share-of-income score, half each.
+ * v3 (when the norms carry `reviewPrior` / `rentToIncome`): the review average is first
+ * shrunk toward the site-wide mean (see shrunkOverall), then scored on the fixed 1–10
+ * rating scale (1 → 0, 10 → 100) instead of against other cities. Ratings already share
+ * one scale, and ranking them across cities breaks down with few reviews: a flat range
+ * scores nothing, a narrow one turns a 0.3-point difference into 0 vs 100. Affordability
+ * blends the raw-rent score with a rent-as-share-of-income score, half each.
  *
- * @returns {{ version: "v1"|"v2", score: number|null }}
+ * @returns {{ version: "v1"|"v3", score: number|null }}
  */
 function computeLivabilityV1({ averages, metrics, norms, count = null }) {
+  const modern = Boolean(norms?.reviewPrior || norms?.rentToIncome);
   const reviewNorm = norms?.reviewOverall;
   const overallRating = shrunkOverall(averages?.overall, count, norms?.reviewPrior);
-  const reviewScore =
-    Number.isFinite(overallRating) && reviewNorm
-      ? rangeScore(overallRating, reviewNorm.min, reviewNorm.max)
-      : null;
+  let reviewScore = null;
+  if (Number.isFinite(overallRating)) {
+    if (modern) reviewScore = rangeScore(overallRating, RATING_MIN, RATING_MAX);
+    else if (reviewNorm) reviewScore = rangeScore(overallRating, reviewNorm.min, reviewNorm.max);
+  }
 
   const rawSafety = toFiniteNumber(metrics?.safetyScore, NaN);
   const safetyNorm = norms?.safetyScore;
@@ -168,7 +173,7 @@ function computeLivabilityV1({ averages, metrics, norms, count = null }) {
     { score: aqiScore,    weight: 0.10 },
   ].filter((signal) => signal.score != null);
 
-  const version = norms?.reviewPrior || norms?.rentToIncome ? "v2" : "v1";
+  const version = modern ? "v3" : "v1";
   if (signals.length === 0) return { version, score: null };
 
   const totalWeight = signals.reduce((sum, signal) => sum + signal.weight, 0);
@@ -178,6 +183,10 @@ function computeLivabilityV1({ averages, metrics, norms, count = null }) {
 
   return { version, score };
 }
+
+/** The review rating scale; v3 scores a city's (shrunk) average on it directly. */
+const RATING_MIN = 1;
+const RATING_MAX = 10;
 
 /** How many site-average reviews each city's average is blended with (see shrunkOverall). */
 const REVIEW_PRIOR_WEIGHT = 5;
