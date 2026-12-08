@@ -1,4 +1,5 @@
 const { db } = require("../../config/firebase");
+const { refreshAllLivability } = require("../../services/livabilityRefresh");
 const { updatedTimestamp } = require("../../utils/timestamps");
 const {
   computeAveragesFromStats,
@@ -34,6 +35,15 @@ async function taskLivability({
   if (!all && !city)
     throw new Error("livability requires --all or --city <slug>");
   if (all && city) throw new Error("use either --all OR --city, not both");
+
+  // A real --all run is the same refresh the server does daily after reviews.
+  if (all && !dryRun) {
+    const { norms, cityIds } = await refreshAllLivability({
+      onCity: (cityId, result) => console.log(`[livability] ${cityId}:`, result),
+    });
+    console.log("[livability] norms stored in livability_config/norms:", JSON.stringify(norms));
+    return { touchedCityIds: cityIds };
+  }
 
   const cityIds = all
     ? (await db.collection("cities").get()).docs.map((d) => d.id)
