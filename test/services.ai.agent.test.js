@@ -1,6 +1,5 @@
 const { describe, it, beforeEach } = require("node:test");
 const assert = require("node:assert/strict");
-const path = require("node:path");
 const { setMock } = require("./helpers");
 
 // Scripted Anthropic client: each call shifts the next canned response.

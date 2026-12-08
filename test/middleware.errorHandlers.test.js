@@ -1,6 +1,5 @@
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
-const path = require("node:path");
 
 function loadErrorHandler(NODE_ENV) {
   setMock("src/config/env.js", { NODE_ENV });

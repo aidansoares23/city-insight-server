@@ -28,7 +28,7 @@ function statusOf(err) {
  * details (Firestore errors, missing env vars, SDK messages) never reach clients.
  * 4xx errors are expected traffic and are not logged as errors.
  */
-// eslint-disable-next-line no-unused-vars
+// Express recognises an error handler by its four parameters, so `next` must stay.
 function errorHandler(err, req, res, next) {
   const status = statusOf(err);
   const isServerError = status >= 500;

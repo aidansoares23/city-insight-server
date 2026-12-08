@@ -1,7 +1,6 @@
 const { setMock } = require("./helpers");
 const { describe, it, beforeEach } = require("node:test");
 const assert = require("node:assert/strict");
-const path = require("node:path");
 const { EventEmitter } = require("node:events");
 
 let answerImpl;

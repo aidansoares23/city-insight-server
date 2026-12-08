@@ -1,7 +1,6 @@
 const { setMock } = require("./helpers");
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
-const path = require("node:path");
 
 setMock("src/config/firebase.js", { db: {}, admin: { firestore: { FieldValue: {}, Timestamp: {} } } });
 setMock("src/config/env.js", { ADMIN_EMAILS: new Set(["boss@example.com"]), NODE_ENV: "test" });

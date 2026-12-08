@@ -9,7 +9,7 @@ const SLEEP_MS = 4000; // Respect OpenAQ rate limits
  * No API key required. Run `livability --all` afterwards to propagate score changes.
  * @param {{ cities?: string[]|null, dryRun?: boolean, verbose?: boolean }} options
  */
-async function taskAirQuality({ cities, dryRun = false, verbose = false } = {}) {
+async function taskAirQuality({ cities, dryRun = false } = {}) {
   console.log("=== air-quality (OpenAQ v3) ===");
 
   const snap = await db.collection("cities").get();

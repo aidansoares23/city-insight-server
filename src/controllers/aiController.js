@@ -30,6 +30,7 @@ function parseQuery(body) {
   }
   // Strip ASCII control characters: a prompt-injection surface with no
   // legitimate use in a natural-language city question.
+  // eslint-disable-next-line no-control-regex -- matching control characters is the point
   return { rawQuery, userQuery: rawQuery.replace(/[\x00-\x1F\x7F]/g, "") };
 }
 

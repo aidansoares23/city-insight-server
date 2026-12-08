@@ -1,6 +1,5 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const path = require("node:path");
 const { once } = require("node:events");
 const { setMock } = require("./helpers");
 
@@ -10,7 +9,6 @@ process.env.SESSION_JWT_SECRET = "test-session-secret";
 process.env.REVIEW_ID_SALT = "test-review-salt";
 process.env.GOOGLE_CLIENT_ID = "test-google-client-id";
 
-const projectRoot = path.resolve(__dirname, "..");
 
 function fixedTs() {
   return {

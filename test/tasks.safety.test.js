@@ -1,7 +1,6 @@
 // test/tasks.safety.test.js
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const path = require("node:path");
 const { setMock } = require("./helpers");
 
 // Mock firebase before requiring safety task

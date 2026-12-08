@@ -1,6 +1,5 @@
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
-const path = require("node:path");
 const { setMock } = require("./helpers");
 
 function loadCityMetrics(dbMock) {
@@ -161,7 +160,7 @@ describe("upsertCityMetrics", () => {
                 return { exists: true, data() { return { medianRent: 1800 }; } };
               },
               async set() {},
-              collection(subName) {
+              collection() {
                 return {
                   async add(data) { snapshots.push(data); },
                 };

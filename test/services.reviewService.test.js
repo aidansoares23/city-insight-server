@@ -1,6 +1,5 @@
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
-const path = require("node:path");
 const { setMock } = require("./helpers");
 
 function makeAdminMock() {
@@ -26,7 +25,7 @@ function loadReviewService(dbMock) {
   setMock("src/utils/cityStats.js", {
     normalizeRatings: (r) => r || {},
     addRatings: (a, b) => ({ ...a, ...b }),
-    subRatings: (a, b) => a,
+    subRatings: (a) => a,
     assertSumsNonNegative: () => {},
     computeAverages: () => ({}),
     normalizeFlatCityMetrics: () => ({}),

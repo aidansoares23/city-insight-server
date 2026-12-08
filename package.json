@@ -10,7 +10,8 @@
     "dev:prod": "nodemon src/index.js",
     "test": "node --test",
     "admin": "node src/scripts/ci.js",
-    "dev:restore": "rm -rf .emulator-data.new && firebase emulators:exec --only firestore --project city-insight-59eb8 --export-on-exit .emulator-data.new \"node src/scripts/restoreEmulatorFromBackups.js\" && rm -rf .emulator-data && mv .emulator-data.new .emulator-data"
+    "dev:restore": "rm -rf .emulator-data.new && firebase emulators:exec --only firestore --project city-insight-59eb8 --export-on-exit .emulator-data.new \"node src/scripts/restoreEmulatorFromBackups.js\" && rm -rf .emulator-data && mv .emulator-data.new .emulator-data",
+    "lint": "eslint ."
   },
   "author": "",
   "license": "ISC",
@@ -28,6 +29,9 @@
     "jsonwebtoken": "^9.0.3"
   },
   "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "eslint": "^9.39.5",
+    "globals": "^17.15.0",
     "nodemon": "^3.1.11"
   },
   "engines": {

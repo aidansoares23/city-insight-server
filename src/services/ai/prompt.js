@@ -11,7 +11,7 @@
  */
 function sanitizeCityLine(raw) {
   return String(raw)
-    .replace(/[^\w\s,.()\-]/g, "")
+    .replace(/[^\w\s,.()-]/g, "")
     .slice(0, 100);
 }
 

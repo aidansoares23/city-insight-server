@@ -3,7 +3,6 @@
 // account deletion of AI logs.
 const { describe, it, beforeEach } = require("node:test");
 const assert = require("node:assert/strict");
-const path = require("node:path");
 const jwt = require("jsonwebtoken");
 const { setMock, fresh } = require("./helpers");
 

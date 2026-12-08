@@ -3,7 +3,6 @@
 // All Firestore and cityService calls are mocked; no real network or DB needed.
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
-const path = require("node:path");
 const { setMock } = require("./helpers");
 
 // ─── Module injection helpers ─────────────────────────────────────────────────

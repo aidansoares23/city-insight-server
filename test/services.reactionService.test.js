@@ -2,7 +2,6 @@
 // Unit tests for reactionService: upsert, delete, counts (chunking), my-reactions.
 const { describe, it, beforeEach } = require("node:test");
 const assert = require("node:assert/strict");
-const path = require("node:path");
 const { setMock } = require("./helpers");
 
 // ─── Module injection helpers ─────────────────────────────────────────────────
