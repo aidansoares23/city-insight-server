@@ -2,17 +2,37 @@
  * Suspended accounts can still sign in and read, but can't write reviews,
  * react, or use Ask. The set of suspended ids is cached for a minute so the
  * check costs no Firestore read per request; admin actions update it at once.
+ *
+ * A suspension is recorded twice: on `users/{uid}` (shown in the admin page) and in
+ * `suspended_users/{uid}`, which account deletion leaves alone. Without the second,
+ * deleting the account and signing in again would clear the suspension.
  */
 const REFRESH_MS = 60_000;
+const SUSPENDED_COLLECTION = "suspended_users";
 let suspended = new Set();
 let loadedAt = 0;
 let loading = null;
+/** Admin changes made while a load is in flight; re-applied so the load can't undo them. */
+let changesDuringLoad = null;
 
 async function load() {
   const { db } = require("../../config/firebase");
-  const snap = await db.collection("users").where("suspended", "==", true).select().get();
-  suspended = new Set(snap.docs.map((d) => d.id));
-  loadedAt = Date.now();
+  changesDuringLoad = new Map();
+  try {
+    const [users, records] = await Promise.all([
+      db.collection("users").where("suspended", "==", true).select().get(),
+      db.collection(SUSPENDED_COLLECTION).select().get(),
+    ]);
+    const next = new Set([...users.docs, ...records.docs].map((d) => d.id));
+    for (const [uid, value] of changesDuringLoad) {
+      if (value) next.add(uid);
+      else next.delete(uid);
+    }
+    suspended = next;
+    loadedAt = Date.now();
+  } finally {
+    changesDuringLoad = null;
+  }
 }
 
 /** Whether a user id is suspended. Fails open (false) if Firestore is unreachable. */
@@ -33,6 +53,7 @@ async function isSuspended(uid) {
 function setSuspendedLocal(uid, value) {
   if (value) suspended.add(uid);
   else suspended.delete(uid);
+  changesDuringLoad?.set(uid, value);
 }
 
 /** Express middleware (after requireAuth): 403 ACCOUNT_SUSPENDED for suspended users. */
@@ -52,4 +73,4 @@ function _setForTest(ids) {
   loadedAt = Date.now();
 }
 
-module.exports = { isSuspended, setSuspendedLocal, rejectSuspended, _setForTest };
+module.exports = { isSuspended, setSuspendedLocal, rejectSuspended, _setForTest, SUSPENDED_COLLECTION };

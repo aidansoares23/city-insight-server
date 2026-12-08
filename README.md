@@ -147,11 +147,14 @@ test/                       # Node built-in test runner; Firestore/Anthropic moc
 | `ai_usage_daily`                | `YYYY-MM-DD` (UTC)                       | Claude calls, tokens and estimated cost per day, split by feature (`ask`, `summary`)                          |
 | `reviews`                       | HMAC-SHA-256(key=salt, msg=userId:cityId) | Ratings, comment, timestamps                                                                                   |
 | `review_reactions`              | `{userId}:{reviewId}`                    | Reaction type (helpful/agree/disagree), reviewer and review IDs, timestamps                                    |
+| `suspended_users`               | Google `sub`                             | `{ suspendedAt, suspendedBy }` for each suspended account. Kept when the account is deleted, so deleting and signing up again doesn't lift a suspension |
 | `users`                         | Google `sub`                             | Profile data from Google; subcollection `favorites` stores saved city slugs; `sessionsValidAfter` (ms) ends sessions issued before it; `suspended` set by admins |
 | `ai_sessions`                   | UUID                                     | A user's Ask conversation: `messages` (max 40, trimmed oldest first), `title` (first question), `userId`, `createdAt`, `lastActiveAt`, `turnCount` |
 | `ai_logs`                       | auto-id                                  | Ask audit log: raw query, final response, tool call trace, `userId`, `model`, token `usage` + estimated cost, timestamp |
 
 **Composite indexes** live in `firestore.indexes.json` (exported from the live project): reviews by city newest-first, and a user's reviews by last update. Everything else uses Firestore's automatic single-field indexes. To apply them to a new project: `firebase deploy --only firestore:indexes --project <id>`.
+
+**Security rules** (`firestore.rules`) deny all direct access. Only the server's Admin SDK, which bypasses rules, reaches the database; browsers and the public REST API with the project id get nothing. Deploy with `firebase deploy --only firestore:rules --project <id>`.
 
 ### Request lifecycle
 
@@ -275,7 +278,7 @@ openssl rand -hex 32   # use once for SESSION_JWT_SECRET, once for REVIEW_ID_SAL
 | `ADMIN_EMAILS`                  | No               | Comma-separated Google emails allowed into `/api/admin`. Empty: no admins   |
 | `FOURSQUARE_API_KEY`            | No               | Foursquare API key (currently unused; Overpass API is used instead)         |
 | `PORT`                          | No (def 3000)    | Port the server listens on                                                  |
-| `NODE_ENV`                      | No (def dev)     | `development` or `production`                                               |
+| `NODE_ENV`                      | No (def dev)     | `development` or `production`. Must be `production` on Render: the server refuses to start there otherwise |
 | `CLIENT_ORIGINS`                | No               | Comma-separated allowed CORS origins (def `http://localhost:5173`)          |
 | `DEV_AUTH_BYPASS`               | No               | `true` to skip Google auth locally. Localhost-only; hard-blocked in prod    |
 | `AI_ENABLED`                    | No (def true)    | `false` to disable the `/api/ai` endpoints without removing the API key     |

@@ -4,6 +4,12 @@ function parseBool(val) {
 }
 
 const NODE_ENV = process.env.NODE_ENV || "development";
+
+// Render sets RENDER=true on every service. Running there without NODE_ENV=production
+// would drop the Secure cookie flag, trust-proxy and the secret checks below.
+if (process.env.RENDER && NODE_ENV !== "production") {
+  throw new Error("NODE_ENV must be 'production' on Render (it is '" + NODE_ENV + "').");
+}
 const DEV_AUTH_BYPASS = parseBool(process.env.DEV_AUTH_BYPASS);
 
 const GOOGLE_CLIENT_ID = String(process.env.GOOGLE_CLIENT_ID || "").trim();

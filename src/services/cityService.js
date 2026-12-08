@@ -2,7 +2,7 @@ const { db, admin } = require("../config/firebase");
 const { computeAveragesFromStats } = require("../utils/cityStats");
 const { getCityMetrics } = require("../utils/cityMetrics");
 const { tsToIso, buildNextCursorFromDoc } = require("../lib/firestore");
-const { toNumOrNull, medianRentToAffordability10, normalizeSafetyTo10 } = require("../lib/numbers");
+const { parseLimit, toNumOrNull, medianRentToAffordability10, normalizeSafetyTo10 } = require("../lib/numbers");
 const { notFound } = require("../lib/errors");
 const { normalizeSlug: normalizeId } = require("../lib/slugs");
 const { createTtlCache } = require("../lib/ttlCache");
@@ -126,8 +126,7 @@ function fetchAllCityRows() {
  * @returns {Promise<{ cities: object[], meta: object }>}
  */
 async function listCities({ limit, q, sort } = {}) {
-  const parsedLimit = Number.parseInt(String(limit ?? "50"), 10);
-  const safeLimit = Number.isFinite(parsedLimit) ? Math.max(1, parsedLimit) : 50;
+  const safeLimit = parseLimit(limit, { def: 50, max: 500 });
   const search = String(q || "")
     .trim()
     .toLowerCase();

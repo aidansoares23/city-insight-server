@@ -20,8 +20,10 @@ const {
   normalizeFlatCityMetrics,
   computeLivability,
 } = require("../../utils/cityStats");
-const { setSuspendedLocal } = require("./suspension");
+const { setSuspendedLocal, SUSPENDED_COLLECTION } = require("./suspension");
 const { dayKey } = require("../ai/usage");
+const { parseLimit } = require("../../lib/numbers");
+const { isValidSlug } = require("../../lib/slugs");
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const SERIES_DAYS = 14;
@@ -217,7 +219,7 @@ async function getOverview({ now = Date.now() } = {}) {
 // ─── Reviews ────────────────────────────────────────────────────────────────
 
 async function listReviews({ q = "", cityId = "", limit = 50 } = {}) {
-  const pageSize = Math.min(Math.max(Number(limit) || 50, 1), 200);
+  const pageSize = parseLimit(limit, { def: 50, max: 200 });
   let query = db.collection("reviews");
   query = cityId
     ? query.where("cityId", "==", cityId).orderBy("createdAt", "desc").orderBy(admin.firestore.FieldPath.documentId(), "desc")
@@ -281,8 +283,7 @@ async function deleteReview(reviewId, actor) {
   const data = (liveSnap.exists ? liveSnap : hiddenSnap).data();
   if (liveSnap.exists) await deleteReviewById(reviewId);
   if (hiddenSnap.exists) await hiddenSnap.ref.delete();
-  const reactions = await db.collection("review_reactions").where("reviewId", "==", reviewId).get();
-  await Promise.allSettled(reactions.docs.map((d) => d.ref.delete()));
+  await deleteReactionsForReview(reviewId);
   await invalidateCitySummary(data.cityId);
   await audit(actor, "review.delete", reviewId, { cityId: data.cityId, userId: data.userId });
   return { deleted: true };
@@ -341,7 +342,7 @@ async function resyncCity({ source, cityId, dryRun = true } = {}, actor) {
   const spec = RESYNC[source];
   if (!spec) throw badRequest("source must be census or fbi", "BAD_SOURCE");
   const slug = String(cityId || "").trim();
-  if (!(await db.collection("cities").doc(slug).get()).exists) throw notFound("City not found");
+  if (!isValidSlug(slug) || !(await db.collection("cities").doc(slug).get()).exists) throw notFound("City not found");
 
   const metricsRef = db.collection("city_metrics").doc(slug);
   const current = (await metricsRef.get()).data() || {};
@@ -442,6 +443,10 @@ async function setSuspended(uid, suspended, actor) {
       : { suspended: false, suspendedAt: null, suspendedBy: null },
     { merge: true },
   );
+  // Kept apart from the user doc so deleting the account doesn't lift the suspension.
+  const record = db.collection(SUSPENDED_COLLECTION).doc(uid);
+  if (suspended) await record.set({ suspendedAt: serverTime(), suspendedBy: actor?.sub ?? null });
+  else await record.delete();
   setSuspendedLocal(uid, suspended);
   // Suspending also ends their current sessions (they can sign in again, read only).
   if (suspended) await revokeSessions(uid);

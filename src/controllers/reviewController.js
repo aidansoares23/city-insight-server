@@ -11,6 +11,7 @@ const {
 const { badRequest, notFound } = require("../lib/errors");
 const reviewService = require("../services/reviewService");
 const reactionService = require("../services/reactionService");
+const { parseLimit } = require("../lib/numbers");
 
 // `req.params.slug` is already normalized and validated by router.param in cityRoutes.
 
@@ -56,8 +57,7 @@ async function createOrUpdateReviewForCity(req, res) {
 
 /** GET /api/cities/:slug/reviews — paginated; `pageSize` (1–50) plus cursor params. */
 async function listReviewsForCity(req, res) {
-  const rawPageSize = parseInt(req.query.pageSize || "10", 10);
-  const pageSize = Math.max(1, Math.min(Number.isFinite(rawPageSize) ? rawPageSize : 10, 50));
+  const pageSize = parseLimit(req.query.pageSize, { def: 10, max: 50 });
 
   const docs = await reviewService.listReviewsForCity({
     cityId: req.params.slug,

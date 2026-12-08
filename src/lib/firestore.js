@@ -1,4 +1,5 @@
 const { admin } = require("../config/firebase");
+const { isDocId } = require("./ids");
 
 /** Converts a Firestore Timestamp (or `{ _seconds }` plain object) to an ISO string; returns `null` for falsy input. */
 function tsToIso(ts) {
@@ -34,7 +35,8 @@ function buildNextCursorFromDoc(doc) {
  * Returns `null` if no valid cursor is present.
  */
 function parseCursorFromQuery(query) {
-  const cursorId = query.cursorId ? String(query.cursorId).trim() : null;
+  const rawId = query.cursorId ? String(query.cursorId).trim() : null;
+  const cursorId = isDocId(rawId) ? rawId : null;
   const cursorCreatedAt = query.cursorCreatedAt
     ? String(query.cursorCreatedAt).trim()
     : null;
@@ -51,7 +53,7 @@ function parseCursorFromQuery(query) {
 
   // Back-compat: after=<docId>
   const after = query.after ? String(query.after).trim() : null;
-  if (after) return { afterIdOnly: after };
+  if (isDocId(after)) return { afterIdOnly: after };
 
   return null;
 }

@@ -21,11 +21,15 @@ const { optionalAuth } = require("../middleware/optionalAuth");
 const { validateSlugParam } = require("../middleware/validateSlug");
 const { summaryLimiter } = require("../middleware/rateLimiter");
 const { rejectSuspended } = require("../services/admin/suspension");
+const { isDocId } = require("../lib/ids");
+const { notFound } = require("../lib/errors");
 
 const router = express.Router();
 
 // Normalizes :slug and 404s malformed ones for every route below.
 router.param("slug", validateSlugParam);
+// A malformed review id can't exist: 404 instead of letting Firestore throw.
+router.param("reviewId", (req, res, next, id) => (isDocId(id) ? next() : next(notFound("Review not found"))));
 
 // ── Cities ──────────────────────────────────────────────────────────────────
 router.get("/", listCities);
