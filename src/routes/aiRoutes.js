@@ -2,7 +2,7 @@ const express = require("express");
 const { getAiStatus, runAiQuery, getAiSession, listAiSessions, deleteAiSession } = require("../controllers/aiController");
 const { requireAuth } = require("../middleware/requireAuth");
 const { userAiQuotaMiddleware } = require("../middleware/rateLimiter");
-const { rejectSuspended } = require("../services/admin/suspension");
+const { rejectSuspended } = require("../middleware/rejectSuspended");
 
 const router = express.Router();
 

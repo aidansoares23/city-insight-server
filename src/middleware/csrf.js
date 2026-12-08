@@ -1,3 +1,4 @@
+const { sendError } = require("../lib/errors");
 /**
  * CSRF-lite: state-changing requests must carry `X-Requested-With: XMLHttpRequest`.
  * Browsers can't add custom headers to a plain cross-site form post, and a
@@ -16,9 +17,7 @@ function passesCsrfLite(req) {
 
 /** Writes the standard 403 CSRF response. */
 function sendCsrfError(res) {
-  return res.status(403).json({
-    error: { code: "CSRF", message: "Missing CSRF header" },
-  });
+  return sendError(res, 403, "CSRF", "Missing CSRF header");
 }
 
 /** Express middleware form, for routes that don't go through requireAuth (login/logout). */

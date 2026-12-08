@@ -28,7 +28,18 @@ const notFound = (message = "Not found", code = "NOT_FOUND") =>
 const serviceUnavailable = (message, code = "UNAVAILABLE") =>
   new AppError(message, { status: 503, code });
 
+/**
+ * Writes an error response from middleware that answers directly instead of calling
+ * next(err): the same `{ error: { code, message, requestId } }` shape the central
+ * error handler produces, so every error a client sees carries the request id.
+ */
+function sendError(res, status, code, message) {
+  const requestId = res.req?.id;
+  return res.status(status).json({ error: { code, message, ...(requestId ? { requestId } : {}) } });
+}
+
 module.exports = {
+  sendError,
   AppError,
   badRequest,
   unauthorized,

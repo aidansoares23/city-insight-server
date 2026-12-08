@@ -2,17 +2,13 @@ const { rateLimit, ipKeyGenerator } = require("express-rate-limit");
 
 const { NODE_ENV } = require("../config/env");
 const { db, admin } = require("../config/firebase");
+const { sendError } = require("../lib/errors");
 
 const FIFTEEN_MIN = 15 * 60 * 1000;
 
 /** express-rate-limit handler that returns a 429 JSON error response. */
 function handler(req, res) {
-  res.status(429).json({
-    error: {
-      code: "RATE_LIMITED",
-      message: "Too many requests. Please slow down and try again later.",
-    },
-  });
+  sendError(res, 429, "RATE_LIMITED", "Too many requests. Please slow down and try again later.");
 }
 
 /**
@@ -113,12 +109,12 @@ async function userAiQuotaMiddleware(req, res, next) {
   try {
     const remaining = await takeAiQuota(userId, { now, resetAt });
     if (remaining < 0) {
-      return res.status(429).json({
-        error: {
-          code: "DAILY_AI_LIMIT",
-          message: `You’ve asked ${AI_DAILY_USER_LIMIT} questions today, the daily limit. You can ask more after midnight UTC.`,
-        },
-      });
+      return sendError(
+        res,
+        429,
+        "DAILY_AI_LIMIT",
+        `You’ve asked ${AI_DAILY_USER_LIMIT} questions today, the daily limit. You can ask more after midnight UTC.`,
+      );
     }
     res.locals.aiRemaining = Math.max(0, remaining);
     return next();

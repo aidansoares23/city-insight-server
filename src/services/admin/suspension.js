@@ -56,21 +56,10 @@ function setSuspendedLocal(uid, value) {
   changesDuringLoad?.set(uid, value);
 }
 
-/** Express middleware (after requireAuth): 403 ACCOUNT_SUSPENDED for suspended users. */
-async function rejectSuspended(req, res, next) {
-  if (process.env.NODE_ENV === "test") return next();
-  if (await isSuspended(req.user?.sub)) {
-    return res.status(403).json({
-      error: { code: "ACCOUNT_SUSPENDED", message: "This account can't post or use Ask right now." },
-    });
-  }
-  return next();
-}
-
 /** For tests: replace the cached set. */
 function _setForTest(ids) {
   suspended = new Set(ids);
   loadedAt = Date.now();
 }
 
-module.exports = { isSuspended, setSuspendedLocal, rejectSuspended, _setForTest, SUSPENDED_COLLECTION };
+module.exports = { isSuspended, setSuspendedLocal, _setForTest, SUSPENDED_COLLECTION };

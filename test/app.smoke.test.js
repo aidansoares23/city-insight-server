@@ -111,6 +111,9 @@ setMock("src/services/meService.js", {
   },
 });
 
+const suspension = require("../src/services/admin/suspension");
+suspension._setForTest(["dev-user-suspended"]);
+
 const app = require("../src/app");
 
 let server;
@@ -216,6 +219,17 @@ test("POST /api/cities/:slug/reviews accepts valid body", async () => {
   assert.equal(payload.created, true);
   assert.equal(payload.review.cityId, "san-francisco-ca");
   assert.equal(payload.review.userId, "dev-user-2");
+});
+
+test("POST /api/cities/:slug/reviews returns 403 for a suspended user", async () => {
+  const { response, payload } = await requestJson("/api/cities/san-francisco-ca/reviews", {
+    method: "POST",
+    headers: { "x-dev-user": "dev-user-suspended" },
+    body: { ratings: { safety: 7, affordability: 4, walkability: 5, cleanliness: 6, overall: 6 } },
+  });
+  assert.equal(response.status, 403);
+  assert.equal(payload.error.code, "ACCOUNT_SUSPENDED");
+  assert.ok(payload.error.requestId, "error carries the request id");
 });
 
 test("GET /api/cities/:slug returns 404 for unknown city", async () => {
