@@ -15,6 +15,8 @@ function loadRequireAuth({ NODE_ENV = "development", DEV_AUTH_BYPASS = false, SE
   const p = require.resolve("../src/middleware/requireAuth");
   delete require.cache[p];
   setMock("src/config/env", { NODE_ENV, DEV_AUTH_BYPASS, GOOGLE_CLIENT_ID: "", SESSION_JWT_SECRET });
+  // Revocation has its own tests (security.test.js); here every session is current.
+  setMock("src/services/sessionRevocation", { isSessionCurrent: async () => true });
   return require("../src/middleware/requireAuth").requireAuth;
 }
 

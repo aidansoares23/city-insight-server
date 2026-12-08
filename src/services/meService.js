@@ -3,6 +3,7 @@ const { serverTimestamps, updatedTimestamp } = require("../utils/timestamps");
 const { tsToIso } = require("../lib/firestore");
 const { deleteMyReviewForCity } = require("./reviewService");
 const { AppError } = require("../lib/errors");
+const { forgetUser } = require("./sessionRevocation");
 
 /**
  * Creates or updates the authenticated user's Firestore document from their JWT claims.
@@ -26,7 +27,10 @@ async function upsertMeFromAuthClaims(userClaims) {
   };
 
   if (!snap.exists) {
-    await userRef.set({ ...base, ...serverTimestamps() }, { merge: true });
+    // A new account (or one re-created after deletion) starts with a fresh session
+    // cutoff, so a cookie left over from a deleted account with the same Google id
+    // can't come back to life.
+    await userRef.set({ ...base, sessionsValidAfter: Date.now(), ...serverTimestamps() }, { merge: true });
     const savedSnap = await userRef.get();
     return { created: true, user: savedSnap.data() || null, sub };
   }
@@ -148,6 +152,8 @@ async function deleteAccount({ userId }) {
     },
     reactions: () => deleteQueryResults(db.collection("review_reactions").where("userId", "==", uid)),
     aiSessions: () => deleteQueryResults(db.collection("ai_sessions").where("userId", "==", uid)),
+    // The audit log of their questions goes too (logs from before Dec 2026 carry no userId).
+    aiLogs: () => deleteQueryResults(db.collection("ai_logs").where("userId", "==", uid)),
     aiQuota: () => db.collection("aiQuota").doc(uid).delete(),
     // Reviews an admin hid are kept aside in hidden_reviews; they go with the account.
     hiddenReviews: () => deleteQueryResults(db.collection("hidden_reviews").where("userId", "==", uid)),
@@ -156,6 +162,8 @@ async function deleteAccount({ userId }) {
   // Delete the user document regardless — a partially cleaned up account is
   // far better than a permanently blocked deletion.
   await userRef.delete();
+  // With the doc gone, the account's session cookies are rejected everywhere.
+  forgetUser(uid);
 
   return { deleted: true };
 }
@@ -193,6 +201,9 @@ async function addFavorite({ userId, citySlug }) {
   const slug = String(citySlug || "").trim();
   if (!uid) throw new AppError("Missing user identity", { status: 401, code: "UNAUTHENTICATED" });
   if (!slug) throw new AppError("Missing city slug", { status: 400, code: "INVALID_INPUT" });
+
+  const citySnap = await db.collection("cities").doc(slug).get();
+  if (!citySnap.exists) throw new AppError("City not found", { status: 404, code: "CITY_NOT_FOUND" });
 
   const ref = db.collection("users").doc(uid).collection("favorites").doc(slug);
   const snap = await ref.get();

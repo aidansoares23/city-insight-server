@@ -54,13 +54,15 @@ function userFromSessionToken(token) {
   if (!token) return null;
   const { SESSION_JWT_SECRET } = require("../config/env");
   try {
-    const payload = jwt.verify(token, SESSION_JWT_SECRET);
+    // Pinned to the one algorithm we sign with, so a token can't pick its own.
+    const payload = jwt.verify(token, SESSION_JWT_SECRET, { algorithms: ["HS256"] });
     return {
       sub: payload.sub,
       email: payload.email || null,
       name: payload.name || null,
       picture: payload.picture || null,
       emailVerified: payload.emailVerified ?? false,
+      iat: payload.iat,
     };
   } catch {
     return null;

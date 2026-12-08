@@ -6,6 +6,7 @@ const {
   userFromSessionToken,
 } = require("./authHelpers");
 const { passesCsrfLite, sendCsrfError } = require("./csrf");
+const { isSessionCurrent } = require("../services/sessionRevocation");
 
 /** Writes a 401 UNAUTHENTICATED response. */
 function sendUnauthenticated(res, message) {
@@ -16,9 +17,10 @@ function sendUnauthenticated(res, message) {
  * Express middleware that enforces authentication on a route.
  * In non-production with `DEV_AUTH_BYPASS=true`, allows localhost requests bearing an `x-dev-user` header.
  * Otherwise verifies the `ci_session` JWT cookie and enforces the CSRF-lite header on state-changing methods.
- * Populates `req.user` with `{ sub, email, name, picture, emailVerified }` on success.
+ * Then checks the session was not revoked (sign out everywhere, suspension, deleted account).
+ * Populates `req.user` with `{ sub, email, name, picture, emailVerified, iat }` on success.
  */
-function requireAuth(req, res, next) {
+async function requireAuth(req, res, next) {
   if (isBypassEnabled()) {
     if (!isLocalDevRequest(req)) {
       return sendUnauthenticated(res, "Dev auth bypass only from localhost.");
@@ -36,6 +38,9 @@ function requireAuth(req, res, next) {
 
   const user = userFromSessionToken(token);
   if (!user) return sendUnauthenticated(res, "Invalid/expired session");
+  if (!(await isSessionCurrent(user))) {
+    return sendUnauthenticated(res, "This session has ended. Please sign in again.");
+  }
 
   req.user = user;
   return next();

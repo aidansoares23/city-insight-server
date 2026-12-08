@@ -1,3 +1,4 @@
+const { recordServerError } = require("../services/admin/errorLog");
 const { randomUUID } = require("crypto");
 const { AI_ENABLED, NODE_ENV } = require("../config/env");
 const { badRequest, forbidden, notFound, serviceUnavailable } = require("../lib/errors");
@@ -139,12 +140,26 @@ async function runAiQuery(req, res) {
     send({ type: "done", ...answerPayload(res, sessionId, result) });
   } catch (err) {
     if (!abort.signal.aborted) {
-      if (!err?.status || err.status >= 500) console.error("[ai] stream failed:", err?.message);
+      const code = err?.code || "AI_ERROR";
+      if (!err?.status || err.status >= 500) {
+        // The stream already started, so the error handler never sees this: log and record it here.
+        console.error(`[ai] stream failed id=${req.id ?? "-"} user=${userId ?? "-"}:`, err?.message);
+        recordServerError({
+          method: req.method,
+          path: req.originalUrl,
+          status: err?.status || 500,
+          code,
+          message: err?.message,
+          requestId: req.id,
+          userId,
+        });
+      }
       send({
         type: "error",
-        code: err?.code || "AI_ERROR",
+        code,
         // AppErrors carry a message meant for people; anything else stays generic.
         message: err?.status ? err.message : "Something went wrong on our end. Please try again.",
+        ...(req.id ? { requestId: req.id } : {}),
       });
     }
   } finally {

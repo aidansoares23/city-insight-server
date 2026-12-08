@@ -32,12 +32,13 @@ REST API backend for City Insight, a platform where users discover cities, brows
 - **Review reactions** — authenticated users can react to reviews with `helpful`, `agree`, or `disagree`; users cannot react to their own reviews
 - **Favorites** — authenticated users can save cities to a personal favorites list
 - **AI assistant (Ask)** — agentic query endpoint powered by Claude Haiku 5.5; answers natural-language questions about cities using live Firestore data via tool use; streams the answer as it is written; multi-turn conversations are saved per user and can be listed, reopened and deleted
-- **City summaries** — AI-generated 3–4 sentence city snapshots, cached and regenerated after 50+ new reviews
+- **City summaries** — AI-generated 3–4 sentence city snapshots, cached; regenerated after 50+ new reviews, when reviews are removed, or when an admin hides or deletes one; resident comments go into the prompt fenced as quoted data
 - **Attractions** — per-city "things to do" data (restaurants, attractions, outdoors, nightlife) sourced from the OpenStreetMap Overpass API; synced via the `attractions` CLI task
-- **Auth** — Google OAuth 2.0 login issues a signed JWT stored as an `httpOnly` session cookie; no tokens in localStorage
+- **Auth** — Google sign-in issues a signed JWT (HS256, pinned on verify) in an `httpOnly`, `SameSite=Lax` session cookie; no tokens in localStorage. Sessions can be revoked server-side: "sign out everywhere", suspension and account deletion end existing cookies
 - **Data pipelines** — admin CLI syncs Census ACS metrics (population, rent, income), fetches crime data from the FBI Crime Data Explorer API into safety scores, syncs air quality data from OpenAQ, and recomputes livability across all cities; the server also refreshes livability ranges daily after review writes
 - **Admin** — `/api/admin` for allowlisted accounts (`ADMIN_EMAILS`): site overview with AI spend and data freshness, review moderation (hide/restore/delete), dry-run-first data tools, and user management (Ask quota reset, suspension)
-- **Rate limiting and CSRF** — per-IP rate limits on all routes and auth endpoints; CSRF-lite via `X-Requested-With` header on state-changing requests
+- **Rate limiting and CSRF** — per-IP rate limits on all routes and auth endpoints; a transactional per-user daily Ask quota; CSRF-lite via `X-Requested-With` header on state-changing requests
+- **Request ids** — every response carries `X-Request-Id`; error bodies include it as `requestId`, and it is on the request's log line and its `error_logs` record
 
 ---
 
@@ -93,15 +94,17 @@ src/
 │   ├── meService.js        # Profile, review history, favorites, account deletion
 │   ├── reactionService.js  # Review reactions
 │   ├── reviewService.js    # Review upsert/delete with atomic stats recomputation
+│   ├── sessionRevocation.js # Per-user session cutoff (sign out everywhere, suspension, deleted accounts)
 │   └── *Service.js         # External API clients used by the admin CLI (Census, FBI, OpenAQ, Overpass)
 ├── middleware/
 │   ├── authHelpers.js      # Session cookie → req.user, dev-bypass helpers
 │   ├── csrf.js             # CSRF-lite X-Requested-With check
 │   ├── errorHandlers.js    # 404 handler + central error formatter (hides 5xx detail in prod)
 │   ├── optionalAuth.js     # Sets req.user if signed in, never 401s
-│   ├── rateLimiter.js      # Per-IP limiters + per-user daily AI quota
+│   ├── rateLimiter.js      # Per-IP limiters + per-user daily AI quota (transactional)
+│   ├── requestContext.js   # X-Request-Id + one JSON log line per request
 │   ├── requireAdmin.js     # requireAuth + ADMIN_EMAILS allowlist
-│   ├── requireAuth.js      # Session + CSRF-lite enforcement, dev bypass
+│   ├── requireAuth.js      # Session + revocation + CSRF-lite enforcement, dev bypass
 │   └── validateSlug.js     # router.param handler: normalize :slug, 404 malformed ones
 ├── utils/
 │   ├── cityMetrics.js      # Objective metrics with pipeline ownership model
@@ -140,13 +143,15 @@ test/                       # Node built-in test runner; Firestore/Anthropic moc
 | `livability_config`             | `norms`                                  | Dataset-wide min/max per signal (reviewOverall, safetyScore, medianRent, rentToIncome, aqiValue) plus `reviewPrior` (site-wide mean rating); written by `livability --all` and the server's daily refresh, read by every review transaction |
 | `hidden_reviews`                | review id                                | Reviews an admin hid: off the site and out of the stats, restorable. Deleted with the author's account |
 | `admin_actions`                 | auto                                     | Audit log of every admin change (who, what, when)                                                              |
-| `error_logs`                    | auto                                     | Recent 5xx errors for the admin overview (path, code, message; at most 20 writes a minute)                     |
+| `error_logs`                    | auto                                     | Recent 5xx errors for the admin overview (path, code, message, `requestId`, `userId`; at most 20 writes a minute)                     |
 | `ai_usage_daily`                | `YYYY-MM-DD` (UTC)                       | Claude calls, tokens and estimated cost per day, split by feature (`ask`, `summary`)                          |
 | `reviews`                       | HMAC-SHA-256(key=salt, msg=userId:cityId) | Ratings, comment, timestamps                                                                                   |
 | `review_reactions`              | `{userId}:{reviewId}`                    | Reaction type (helpful/agree/disagree), reviewer and review IDs, timestamps                                    |
-| `users`                         | Google `sub`                             | Profile data from Google; subcollection `favorites` stores saved city slugs                                    |
+| `users`                         | Google `sub`                             | Profile data from Google; subcollection `favorites` stores saved city slugs; `sessionsValidAfter` (ms) ends sessions issued before it; `suspended` set by admins |
 | `ai_sessions`                   | UUID                                     | A user's Ask conversation: `messages` (max 40, trimmed oldest first), `title` (first question), `userId`, `createdAt`, `lastActiveAt`, `turnCount` |
 | `ai_logs`                       | auto-id                                  | Ask audit log: raw query, final response, tool call trace, `userId`, `model`, token `usage` + estimated cost, timestamp |
+
+**Composite indexes** live in `firestore.indexes.json` (exported from the live project): reviews by city newest-first, and a user's reviews by last update. Everything else uses Firestore's automatic single-field indexes. To apply them to a new project: `firebase deploy --only firestore:indexes --project <id>`.
 
 ### Request lifecycle
 
@@ -174,12 +179,15 @@ Client                        Server                       Google
   │── POST /api/auth/login ──▶ │                              │
   │   { idToken }              │── verifyIdToken() ─────────▶ │
   │                            │◀── verified claims ───────── │
-  │                            │  sign session JWT (7d)       │
+  │                            │  upsert users/{sub}          │
+  │                            │  sign session JWT (HS256, 7d)│
   │◀── Set-Cookie: ci_session ─│                              │
-  │    (httpOnly, secure)      │                              │
+  │  (httpOnly, secure, Lax)   │                              │
   │                            │                              │
   │── GET /api/me ────────────▶│                              │
-  │   Cookie: ci_session       │  jwt.verify()                │
+  │   Cookie: ci_session       │  jwt.verify(HS256 only)      │
+  │                            │  iat ≥ sessionsValidAfter?   │
+  │                            │  (cached 60 s per user)      │
   │                            │  req.user = { sub, ... }     │
   │◀── { user: {...} } ────────│                              │
 ```
@@ -324,7 +332,7 @@ npm test
 
 Uses Node.js's built-in test runner — no external framework needed. All Firestore calls are mocked, so no Firebase connection is required.
 
-**298 tests** across 23 files:
+**327 tests** across 24 files:
 
 | File                                      | Tests | What it covers |
 | ----------------------------------------- | ----- | -------------- |
@@ -337,6 +345,7 @@ Uses Node.js's built-in test runner — no external framework needed. All Firest
 | `test/middleware.errorHandlers.test.js`   | 7     | Error formatting; 5xx details hidden in production |
 | `test/middleware.rateLimiter.test.js`     | 4     | Client IP behind Vercel / Render proxies |
 | `test/middleware.requireAuth.test.js`     | 16    | JWT validation, dev bypass, CSRF-lite |
+| `test/security.test.js`                   | 29    | Request ids + access log, session revocation, HS256 pin, transactional AI quota, login (400/401/cookie), sign out everywhere, favorites 404, AI logs deleted with the account, summary prompt fencing and invalidation |
 | `test/services.ai.agent.test.js`          | 16    | Ranking fast path, tool loop, refusals, upstream errors → 503 |
 | `test/services.ai.intent.test.js`         | 25    | Ranking metric / order / state detection |
 | `test/services.ai.sessionStore.test.js`   | 2     | Past-chat titles and summaries |
@@ -374,12 +383,15 @@ Authenticated routes require a valid `ci_session` cookie (set automatically on l
 {
   "error": {
     "code": "NOT_FOUND",
-    "message": "City not found"
+    "message": "City not found",
+    "requestId": "3f1c9a2e-…"
   }
 }
 ```
 
-Common codes: `NOT_FOUND`, `UNAUTHENTICATED`, `INVALID_ID_TOKEN`, `VALIDATION_ERROR`, `CSRF`, `CORS`, `RATE_LIMITED`, `DAILY_AI_LIMIT`, `AI_UNAVAILABLE`, `AI_DISABLED`, `BAD_CURSOR`, `FORBIDDEN`, `ACCOUNT_SUSPENDED`, `REVIEW_EXISTS`, `SESSION_NOT_FOUND`, `INTERNAL`.
+`requestId` matches the `X-Request-Id` response header (sent on every response). Quote it when reporting a problem: it is on the request's log line and, for 5xx, its `error_logs` record. A well-formed inbound `X-Request-Id` is reused.
+
+Common codes: `NOT_FOUND`, `UNAUTHENTICATED`, `INVALID_ID_TOKEN`, `VALIDATION_ERROR`, `CSRF`, `CORS`, `RATE_LIMITED`, `DAILY_AI_LIMIT`, `AI_UNAVAILABLE`, `AI_DISABLED`, `BAD_CURSOR`, `FORBIDDEN`, `ACCOUNT_SUSPENDED`, `REVIEW_EXISTS`, `SESSION_NOT_FOUND`, `CITY_NOT_FOUND`, `INTERNAL`.
 
 Malformed city slugs (anything not matching `^[a-z0-9-]{3,50}$` after lowercasing) return `404 NOT_FOUND`. In production, unexpected 5xx errors return a generic `"Internal server error"` message; the details go to the server log only.
 
@@ -417,6 +429,7 @@ async function getThing(req, res) {
 | ------ | ------------------ | ---- | ------------------------------------------------ |
 | `POST` | `/api/auth/login`  | —    | Exchange a Google `idToken` for a session cookie |
 | `POST` | `/api/auth/logout` | —    | Clear the session cookie                         |
+| `POST` | `/api/auth/logout-all` | Required | End every session for this account (all devices) and clear the cookie |
 
 **Login:**
 
@@ -428,7 +441,9 @@ async function getThing(req, res) {
 { "ok": true, "user": { "sub": "...", "email": "...", "name": "...", "picture": "..." } }
 ```
 
-The session cookie (`ci_session`) is `httpOnly`, 7-day expiry, `sameSite: none` in production for cross-site requests between the Vercel frontend and Render backend.
+The session cookie (`ci_session`) is `httpOnly`, `secure` in production, `SameSite=Lax`, 7-day expiry. Lax works because the browser only calls the API through the site's own origin (Vercel rewrites `/api/*` to Render), so the cookie is always first-party.
+
+Login creates `users/{sub}` if needed. On every authenticated request the session's `iat` is checked against the user's `sessionsValidAfter` (cached 60 s per user): `logout-all` and suspension set it to now, a new account starts with it set, and a deleted account has no doc, so older cookies get `401 UNAUTHENTICATED`.
 
 ---
 
@@ -589,7 +604,7 @@ Signed-in users whose verified email is on `ADMIN_EMAILS` only (everyone else ge
 | `POST /data/resync` `{ source, cityId, dryRun }` | Re-fetches one city from `census` or `fbi`. Dry run (default) returns the field changes and the resulting livability; otherwise saves them and rescores the city |
 | `GET /users`                           | Every user with review count, Ask questions today and in 30 days, Ask cost, suspended and admin flags |
 | `POST /users/:uid/quota-reset`         | Clears the user's daily Ask count |
-| `POST /users/:uid/suspend` `{ suspended }` | Suspended users can sign in and read but get `403 ACCOUNT_SUSPENDED` on reviews, reactions and Ask. Admins and yourself can't be suspended |
+| `POST /users/:uid/suspend` `{ suspended }` | Suspending also ends the user's current sessions. Suspended users can sign in again and read but get `403 ACCOUNT_SUSPENDED` on reviews, reactions and Ask. Admins and yourself can't be suspended |
 
 ### Me — `/api/me`
 
@@ -597,10 +612,10 @@ Signed-in users whose verified email is on `ADMIN_EMAILS` only (everyone else ge
 | -------- | ------------------------- | -------- | ------------------------------------------ |
 | `GET`    | `/api/me`                 | Required | Current user profile                       |
 | `PATCH`  | `/api/me`                 | Required | Update profile (display name)              |
-| `DELETE` | `/api/me`                 | Required | Permanently delete account and all reviews |
+| `DELETE` | `/api/me`                 | Required | Permanently delete the account: reviews, favorites, reactions, Ask chats and logs, quota, hidden reviews, profile |
 | `GET`    | `/api/me/reviews`         | Required | All reviews by current user                |
 | `GET`    | `/api/me/favorites`       | Required | List saved favorite cities                 |
-| `PUT`    | `/api/me/favorites/:slug` | Required | Add a city to favorites (idempotent)       |
+| `PUT`    | `/api/me/favorites/:slug` | Required | Add a city to favorites (idempotent; `404 CITY_NOT_FOUND` for unknown cities) |
 | `DELETE` | `/api/me/favorites/:slug` | Required | Remove a city from favorites (idempotent)  |
 
 **`PATCH /api/me`** accepts `{ "displayName": "string" }` and returns `{ "ok": true, "user": { ... } }`.

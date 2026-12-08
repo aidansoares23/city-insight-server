@@ -3,21 +3,26 @@ const { OAuth2Client } = require("google-auth-library");
 const { GOOGLE_CLIENT_ID, SESSION_JWT_SECRET, NODE_ENV } = require("../config/env");
 const { SESSION_COOKIE } = require("../middleware/authHelpers");
 const { AppError, badRequest, unauthorized } = require("../lib/errors");
+const { upsertMeFromAuthClaims } = require("../services/meService");
+const { revokeSessions } = require("../services/sessionRevocation");
 
 const googleClient = new OAuth2Client(GOOGLE_CLIENT_ID);
 const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 7; // 7 days
 
 /**
- * Cookie options for the session cookie. In production the client (Vercel) and
- * API (Render) are different sites unless proxied, so the cookie must be
- * `secure` + `sameSite: "none"` to be sent cross-site.
+ * Cookie options for the session cookie.
+ *
+ * `sameSite: "lax"` everywhere: the browser only ever calls the API through the
+ * site's own origin (Vercel rewrites /api/* to Render), so the cookie is always
+ * first-party and never needs to travel cross-site. Lax also keeps it off
+ * cross-site POSTs, a second CSRF defense behind the X-Requested-With check.
  */
 function cookieOptions() {
   const isProd = NODE_ENV === "production";
   return {
     httpOnly: true,
     secure: isProd,
-    sameSite: isProd ? "none" : "lax",
+    sameSite: "lax",
     path: "/",
     maxAge: SESSION_TTL_MS,
   };
@@ -56,7 +61,11 @@ async function login(req, res) {
     emailVerified: google.email_verified ?? false,
   };
 
-  const sessionToken = jwt.sign(user, SESSION_JWT_SECRET, { expiresIn: "7d" });
+  // Make sure the user doc exists before issuing a session: the revocation check
+  // treats a session with no user doc as belonging to a deleted account.
+  await upsertMeFromAuthClaims(user);
+
+  const sessionToken = jwt.sign(user, SESSION_JWT_SECRET, { algorithm: "HS256", expiresIn: "7d" });
   res.cookie(SESSION_COOKIE, sessionToken, cookieOptions());
   res.json({ ok: true, user });
 }
@@ -67,4 +76,14 @@ function logout(_req, res) {
   res.json({ ok: true });
 }
 
-module.exports = { login, logout };
+/**
+ * POST /api/auth/logout-all — ends every session for this account, on every device
+ * (including this one), and clears the cookie here.
+ */
+async function logoutAll(req, res) {
+  await revokeSessions(req.user.sub);
+  res.clearCookie(SESSION_COOKIE, { ...cookieOptions(), maxAge: 0 });
+  res.json({ ok: true });
+}
+
+module.exports = { login, logout, logoutAll, cookieOptions };

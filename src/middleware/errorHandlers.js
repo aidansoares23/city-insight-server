@@ -8,6 +8,7 @@ function notFoundHandler(req, res) {
     error: {
       code: "NOT_FOUND",
       message: `Route not found: ${req.method} ${req.originalUrl}`,
+      ...(req.id ? { requestId: req.id } : {}),
     },
   });
 }
@@ -50,13 +51,28 @@ function errorHandler(err, req, res, next) {
       : rawMessage || (isServerError ? "Internal server error" : "Request failed");
 
   if (isServerError) {
-    console.error(`[error] ${req.method} ${req.originalUrl} → ${status} ${code}:`, rawMessage, isProd ? "" : err?.stack);
-    recordServerError({ method: req.method, path: req.originalUrl, status, code, message: rawMessage });
+    const where = `${req.method} ${String(req.originalUrl || "").split("?")[0]}`;
+    console.error(
+      `[error] ${where} → ${status} ${code} id=${req.id ?? "-"} user=${req.user?.sub ?? "-"}:`,
+      rawMessage,
+      isProd ? "" : err?.stack,
+    );
+    recordServerError({
+      method: req.method,
+      path: req.originalUrl,
+      status,
+      code,
+      message: rawMessage,
+      requestId: req.id,
+      userId: req.user?.sub,
+    });
   }
 
   if (res.headersSent) return;
 
   const payload = { error: { code, message } };
+  // Quoting this id lets support find the exact request in the logs.
+  if (req.id) payload.error.requestId = req.id;
   if (!isServerError && err?.details && typeof err.details === "object") {
     payload.error.details = err.details;
   }
