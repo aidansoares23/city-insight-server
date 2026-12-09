@@ -11,7 +11,7 @@ const { buildNamespacedMetaUpdate } = require("../lib/meta");
 
 // Each pipeline owns a specific set of fields — prevents cross-pipeline overwrites.
 const OWNERS = {
-  metricsSync:     new Set(["population", "medianRent", "medianIncome"]),
+  metricsSync:     new Set(["population", "medianRent", "medianIncome", "medianFamilyIncome"]),
   safetySync:      new Set(["safetyScore", "crimeIndexPer100k"]),
   airQualitySync:  new Set(["aqiValue", "pm25Avg"]),
 };
@@ -21,6 +21,7 @@ const METRIC_FIELDS = [
   { key: "medianRent",         normalize: toOptionalNumOrNull },
   { key: "population",         normalize: toOptionalNumOrNull },
   { key: "medianIncome",       normalize: toOptionalNumOrNull },
+  { key: "medianFamilyIncome", normalize: toOptionalNumOrNull },
   { key: "safetyScore",        normalize: normalizeSafetyTo10 },
   { key: "crimeIndexPer100k",  normalize: toOptionalNumOrNull },
   { key: "aqiValue",           normalize: toOptionalNumOrNull },
@@ -116,6 +117,7 @@ async function getCityMetrics(cityId) {
       costScore: null,
       population: null,
       medianIncome: null,
+      medianFamilyIncome: null,
       safetyScore: null,
       crimeIndexPer100k: null,
       meta: null,
@@ -130,6 +132,7 @@ async function getCityMetrics(cityId) {
     costScore:         medianRentToAffordability10(medianRent),
     population:        toNumOrNull(metricsData.population),
     medianIncome:      toOptionalNumOrNull(metricsData.medianIncome),
+    medianFamilyIncome: toOptionalNumOrNull(metricsData.medianFamilyIncome),
     safetyScore:       normalizeSafetyTo10(metricsData.safetyScore),
     crimeIndexPer100k: toNumOrNull(metricsData.crimeIndexPer100k),
     aqiValue:          toNumOrNull(metricsData.aqiValue),

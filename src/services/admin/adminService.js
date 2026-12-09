@@ -310,7 +310,7 @@ const RESYNC = {
   census: {
     load: () => require("../../scripts/tasks/metrics").taskMetrics,
     owner: "metricsSync",
-    fields: ["population", "medianRent", "medianIncome"],
+    fields: ["population", "medianRent", "medianIncome", "medianFamilyIncome"],
   },
   fbi: {
     load: () => require("../../scripts/tasks/safetyApi").taskSafetyApi,

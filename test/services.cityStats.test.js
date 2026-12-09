@@ -405,3 +405,49 @@ test("computeLivabilityNorms: adds the review prior and a rent-to-income range",
   assert.equal(norms.reviewPrior.mean, 6.5);
   assert.deepEqual(norms.rentToIncome, { min: 0.2, max: 0.3, count: 2 });
 });
+
+// ─── v4: missing air counts as the median; family income for affordability ───
+
+const V4_NORMS = {
+  reviewPrior: { mean: 6, weight: 5 },
+  safetyScore: { min: 0, max: 10 },
+  medianRent: { min: 1000, max: 3000 },
+  rentToIncome: { min: 0.1, max: 0.5 },
+  aqiValue: { min: 10, max: 70, median: 40 },
+};
+
+test("v4: a city with no AQI is scored at the median AQI, not left out", () => {
+  const metrics = { safetyScore: 10, medianRent: 1000, medianIncome: 120000 };
+  const missing = computeLivabilityFromNorms({ averages: {}, metrics, norms: V4_NORMS, count: 0 });
+  const atMedian = computeLivabilityFromNorms({ averages: {}, metrics: { ...metrics, aqiValue: 40 }, norms: V4_NORMS, count: 0 });
+  assert.equal(missing.version, "v4");
+  assert.equal(missing.score, atMedian.score);
+  // Before v4 the missing signal was dropped, which scored this perfect-elsewhere city 100.
+  assert.ok(missing.score < 100);
+});
+
+test("v3 norms (no AQI median) still drop a missing AQI", () => {
+  const { aqiValue, ...rest } = V4_NORMS;
+  const norms = { ...rest, aqiValue: { min: aqiValue.min, max: aqiValue.max } };
+  const r = computeLivabilityFromNorms({ averages: {}, metrics: { safetyScore: 10, medianRent: 1000, medianIncome: 120000 }, norms, count: 0 });
+  assert.equal(r.version, "v3");
+  assert.equal(r.score, 100);
+});
+
+test("rent-to-income uses family income when present", () => {
+  const base = { safetyScore: 5, medianRent: 2000, aqiValue: 40, medianIncome: 60000 };
+  const household = computeLivabilityFromNorms({ averages: {}, metrics: base, norms: V4_NORMS, count: 0 });
+  const family = computeLivabilityFromNorms({ averages: {}, metrics: { ...base, medianFamilyIncome: 120000 }, norms: V4_NORMS, count: 0 });
+  assert.ok(family.score > household.score, `${family.score} > ${household.score}`);
+});
+
+test("computeLivabilityNorms records the AQI median and ignores non-positive readings", () => {
+  const norms = computeLivabilityNorms([
+    { metrics: { aqiValue: 10 } },
+    { metrics: { aqiValue: 30 } },
+    { metrics: { aqiValue: 50 } },
+    { metrics: { aqiValue: 0 } },
+    { metrics: {} },
+  ]);
+  assert.deepEqual(norms.aqiValue, { min: 10, max: 50, count: 3, median: 30 });
+});

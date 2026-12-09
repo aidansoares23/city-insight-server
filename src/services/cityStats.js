@@ -126,7 +126,10 @@ function computeLivabilityV0({ averages, metrics }) {
  * scores nothing, a narrow one turns a 0.3-point difference into 0 vs 100. Affordability
  * blends the raw-rent score with a rent-as-share-of-income score, half each.
  *
- * @returns {{ version: "v1"|"v3", score: number|null }}
+ * v4 (norms carry `aqiValue.median`): a missing air reading counts as the median AQI.
+ * In every version rent-to-income uses median family income when the data has it.
+ *
+ * @returns {{ version: "v1"|"v3"|"v4", score: number|null }}
  */
 function computeLivabilityFromNorms({ averages, metrics, norms, count = null }) {
   const modern = Boolean(norms?.reviewPrior || norms?.rentToIncome);
@@ -159,8 +162,12 @@ function computeLivabilityFromNorms({ averages, metrics, norms, count = null }) 
     ? affordabilityParts.reduce((sum, part) => sum + part, 0) / affordabilityParts.length
     : null;
 
-  const rawAqi = toFiniteNumber(metrics?.aqiValue, NaN);
+  // v4: a city with no air reading is scored at the median instead of being left out.
+  // Leaving it out let the other signals stand in for it, so a city in a smoggy valley
+  // with no monitor data (Visalia) ranked as if its air were as good as the rest.
+  const measuredAqi = toFiniteNumber(metrics?.aqiValue, NaN);
   const aqiNorm = norms?.aqiValue;
+  const rawAqi = measuredAqi > 0 ? measuredAqi : toFiniteNumber(aqiNorm?.median, NaN);
   const aqiScore =
     Number.isFinite(rawAqi) && aqiNorm
       ? rangeScoreInverted(rawAqi, aqiNorm.min, aqiNorm.max)
@@ -173,7 +180,7 @@ function computeLivabilityFromNorms({ averages, metrics, norms, count = null }) 
     { score: aqiScore,    weight: 0.10 },
   ].filter((signal) => signal.score != null);
 
-  const version = modern ? "v3" : "v1";
+  const version = modern ? (Number.isFinite(norms?.aqiValue?.median) ? "v4" : "v3") : "v1";
   if (signals.length === 0) return { version, score: null };
 
   const totalWeight = signals.reduce((sum, signal) => sum + signal.weight, 0);
@@ -212,7 +219,11 @@ function shrunkOverall(average, count, prior) {
 /** Yearly rent as a share of median household income (e.g. 0.31), or null if either is unknown. */
 function rentShareOfIncome(metrics) {
   const rent = toFiniteNumber(metrics?.medianRent, NaN);
-  const income = toFiniteNumber(metrics?.medianIncome, NaN);
+  // Family income where known: household income counts students and roommates as
+  // separate low-income households, which makes college towns (SLO, Davis, Chico)
+  // look far less affordable to working residents than they are.
+  const family = toFiniteNumber(metrics?.medianFamilyIncome, NaN);
+  const income = family > 0 ? family : toFiniteNumber(metrics?.medianIncome, NaN);
   if (!Number.isFinite(rent) || !Number.isFinite(income) || rent <= 0 || income <= 0) return null;
   return (rent * 12) / income;
 }
@@ -262,19 +273,26 @@ function computeLivabilityNorms(cityDataList) {
     if (rv != null && Number.isFinite(toFiniteNumber(rv, NaN))) rentVals.push(toFiniteNumber(rv, NaN));
 
     const av = metrics?.aqiValue;
-    if (av != null && Number.isFinite(toFiniteNumber(av, NaN))) aqiVals.push(toFiniteNumber(av, NaN));
+    if (av != null && toFiniteNumber(av, NaN) > 0) aqiVals.push(toFiniteNumber(av, NaN));
   }
 
   function minMaxOrNull(vals) {
     if (vals.length < 2) return null;
     return { min: Math.min(...vals), max: Math.max(...vals), count: vals.length };
   }
+  function withMedian(range, vals) {
+    if (!range) return null;
+    const sorted = [...vals].sort((a, b) => a - b);
+    const mid = Math.floor(sorted.length / 2);
+    const median = sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+    return { ...range, median };
+  }
 
   return {
     reviewOverall: minMaxOrNull(reviewVals),
     safetyScore:   minMaxOrNull(safetyVals),
     medianRent:    minMaxOrNull(rentVals),
-    aqiValue:      minMaxOrNull(aqiVals),
+    aqiValue:      withMedian(minMaxOrNull(aqiVals), aqiVals),
     rentToIncome:  minMaxOrNull(shareVals),
     reviewPrior,
   };
@@ -303,6 +321,7 @@ function normalizeFlatCityMetrics(cityId, metricsDoc) {
     medianRent:  toOptionalNumOrNull(safeDoc.medianRent),
     population:  toOptionalNumOrNull(safeDoc.population),
     medianIncome: toOptionalNumOrNull(safeDoc.medianIncome),
+    medianFamilyIncome: toOptionalNumOrNull(safeDoc.medianFamilyIncome),
     safetyScore: normalizeSafetyTo10(safeDoc.safetyScore),
     aqiValue:    aqi != null && aqi > 0 ? aqi : null,
   };
