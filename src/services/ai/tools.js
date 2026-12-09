@@ -8,7 +8,8 @@ const AI_TOOLS = [
     description:
       "Look up a city by name and return its full profile: basic info (name, state, tagline, description, highlights), " +
       "community review stats (overall/safety/affordability/walkability/cleanliness averages, review count, livability score), " +
-      "and external metrics (median rent, population, safety score). " +
+      "external metrics (median rent, population, safety score, AQI, EPA walkability index, miles to the ocean), " +
+      "and climate (comfortable days a year, summer high, winter low, hot and rainy days, from NOAA 1991–2020 normals). " +
       "Pass city name as-is (e.g. \"Portland\" or \"Portland, OR\"). " +
       "Returns up to 3 matching cities if the name is ambiguous.",
     input_schema: {
@@ -66,13 +67,18 @@ const AI_TOOLS = [
       "'safest city', 'most affordable city', 'best livability', 'most walkable', 'cleanest', 'most reviewed city', " +
       "'least livable city', 'worst safety', 'least walkable', 'least clean', or any other best/worst ranking question. " +
       "Use order='desc' for best/most/highest (default), order='asc' for worst/least/lowest. " +
-      "Supported metrics: livabilityScore, safetyScore, affordability, reviewCount, walkabilityAvg, cleanlinessAvg, overallAvg.",
+      "Also for weather and place questions: 'mildest weather', 'hottest summers', 'coolest summers', 'most walkable by the numbers', 'closest to the beach'. " +
+      "Supported metrics: livabilityScore, safetyScore, affordability, reviewCount, walkabilityAvg, cleanlinessAvg, overallAvg, " +
+      "comfortableDays, walkIndex, summerHighF, oceanMiles.",
     input_schema: {
       type: "object",
       properties: {
         metric: {
           type: "string",
-          enum: ["livabilityScore", "safetyScore", "affordability", "reviewCount", "walkabilityAvg", "cleanlinessAvg", "overallAvg"],
+          enum: [
+            "livabilityScore", "safetyScore", "affordability", "reviewCount", "walkabilityAvg", "cleanlinessAvg", "overallAvg",
+            "comfortableDays", "walkIndex", "summerHighF", "oceanMiles",
+          ],
           description:
             "livabilityScore = overall livability (0–100). " +
             "safetyScore = external safety score derived from crime data (0–10). " +
@@ -80,7 +86,11 @@ const AI_TOOLS = [
             "reviewCount = most community reviews. " +
             "walkabilityAvg = highest resident-rated walkability (1–10). " +
             "cleanlinessAvg = highest resident-rated cleanliness (1–10). " +
-            "overallAvg = highest resident-rated overall score (1–10).",
+            "overallAvg = highest resident-rated overall score (1–10). " +
+            "comfortableDays = most days a year with a high of 60–89°F and no real rain (mildest weather). " +
+            "walkIndex = EPA National Walkability Index (1–20), measured rather than rated. " +
+            "summerHighF = July–August average high (desc = hottest, asc = coolest summers). " +
+            "oceanMiles = distance to the ocean (desc = closest to the coast, asc = farthest inland).",
         },
         order: {
           type: "string",
@@ -133,6 +143,22 @@ const AI_TOOLS = [
         minCleanlinessAvg: {
           type: "number",
           description: "Minimum resident-rated cleanliness average (1–10), e.g. 7.0 for 'clean cities'.",
+        },
+        minComfortableDays: {
+          type: "number",
+          description: "Minimum comfortable days a year (high of 60–89°F, no real rain); cities range about 145–340. E.g. 280 for 'mild weather'.",
+        },
+        maxSummerHighF: {
+          type: "number",
+          description: "Maximum July–August average high in °F, e.g. 85 for 'not too hot in summer'.",
+        },
+        minWalkIndex: {
+          type: "number",
+          description: "Minimum EPA walkability index (1–20); above 15 is very walkable, 10.5–15 walkable in places.",
+        },
+        maxOceanMiles: {
+          type: "number",
+          description: "Maximum miles from the city center to the ocean, e.g. 10 for 'near the beach'.",
         },
         maxAqiValue: {
           type: "number",

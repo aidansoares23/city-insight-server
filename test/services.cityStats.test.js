@@ -24,6 +24,7 @@ const {
   normalizeFlatCityMetrics,
   computeLivabilityV0,
   computeLivabilityFromNorms,
+  blendParts,
   computeLivabilityNorms,
   computeLivability,
 } = require("../src/services/cityStats");
@@ -374,7 +375,8 @@ test("computeLivability v3: a city with no reviews gets no review score (not the
   const metrics = { safetyScore: 8 };
   // averages as computeAverages returns them for count 0: every key null.
   const none = computeLivability({ averages: { overall: null }, metrics, norms, count: 0 });
-  assert.deepEqual(none, { version: "v3", score: 80 }); // safety alone, not blended with a phantom 6
+  assert.deepEqual({ version: none.version, score: none.score }, { version: "v3", score: 80 }); // safety alone, not blended with a phantom 6
+  assert.equal(none.parts.reviews, null);
   const zeroCount = computeLivability({ averages: { overall: 7 }, metrics, norms, count: 0 });
   assert.equal(zeroCount.score, 80);
 });
@@ -382,7 +384,7 @@ test("computeLivability v3: a city with no reviews gets no review score (not the
 test("computeLivability v1 (legacy norms, no prior): reviews still ranked across cities", () => {
   const norms = { reviewOverall: { min: 4, max: 8 } };
   const r = computeLivability({ averages: { overall: 6 }, metrics: {}, norms, count: 10 });
-  assert.deepEqual(r, { version: "v1", score: 50 });
+  assert.deepEqual({ version: r.version, score: r.score }, { version: "v1", score: 50 });
 });
 
 test("computeLivability v3: affordability blends raw rent with rent as a share of income", () => {
@@ -404,4 +406,114 @@ test("computeLivabilityNorms: adds the review prior and a rent-to-income range",
   ]);
   assert.equal(norms.reviewPrior.mean, 6.5);
   assert.deepEqual(norms.rentToIncome, { min: 0.2, max: 0.3, count: 2 });
+});
+
+// ─── v4: missing air counts as the median; family income for affordability ───
+
+const V4_NORMS = {
+  reviewPrior: { mean: 6, weight: 5 },
+  safetyScore: { min: 0, max: 10 },
+  medianRent: { min: 1000, max: 3000 },
+  rentToIncome: { min: 0.1, max: 0.5 },
+  aqiValue: { min: 10, max: 70, median: 40 },
+};
+
+test("v5: a city with no AQI is scored at the median AQI, not left out", () => {
+  const metrics = { safetyScore: 10, medianRent: 1000, medianIncome: 120000 };
+  const missing = computeLivabilityFromNorms({ averages: {}, metrics, norms: V4_NORMS, count: 0 });
+  const atMedian = computeLivabilityFromNorms({ averages: {}, metrics: { ...metrics, aqiValue: 40 }, norms: V4_NORMS, count: 0 });
+  assert.equal(missing.version, "v5");
+  assert.equal(missing.score, atMedian.score);
+  // Before v4/v5 the missing signal was dropped, which scored this perfect-elsewhere city 100.
+  assert.ok(missing.score < 100);
+});
+
+test("v3 norms (no AQI median) still drop a missing AQI", () => {
+  const { aqiValue, ...rest } = V4_NORMS;
+  const norms = { ...rest, aqiValue: { min: aqiValue.min, max: aqiValue.max } };
+  const r = computeLivabilityFromNorms({ averages: {}, metrics: { safetyScore: 10, medianRent: 1000, medianIncome: 120000 }, norms, count: 0 });
+  assert.equal(r.version, "v3");
+  assert.equal(r.score, 100);
+});
+
+test("rent-to-income uses family income when present", () => {
+  const base = { safetyScore: 5, medianRent: 2000, aqiValue: 40, medianIncome: 60000 };
+  const household = computeLivabilityFromNorms({ averages: {}, metrics: base, norms: V4_NORMS, count: 0 });
+  const family = computeLivabilityFromNorms({ averages: {}, metrics: { ...base, medianFamilyIncome: 120000 }, norms: V4_NORMS, count: 0 });
+  assert.ok(family.score > household.score, `${family.score} > ${household.score}`);
+});
+
+test("computeLivabilityNorms records the AQI median and ignores non-positive readings", () => {
+  const norms = computeLivabilityNorms([
+    { metrics: { aqiValue: 10 } },
+    { metrics: { aqiValue: 30 } },
+    { metrics: { aqiValue: 50 } },
+    { metrics: { aqiValue: 0 } },
+    { metrics: {} },
+  ]);
+  assert.deepEqual(norms.aqiValue, { min: 10, max: 50, count: 3, median: 30 });
+});
+
+test("v5 returns the parts, and balanced weights (review weight scaled) rebuild the score", () => {
+  const { BALANCED } = require("../src/lib/livabilityWeights");
+  const r = computeLivabilityFromNorms({
+    averages: { overall: 8.2 },
+    metrics: { safetyScore: 6.3, medianRent: 1850, medianFamilyIncome: 98000, aqiValue: 33 },
+    norms: V4_NORMS,
+    count: 12,
+  });
+  assert.equal(r.version, "v5");
+  assert.deepEqual(Object.keys(r.parts), ["reviews", "safety", "affordability", "air", "climate", "reviewConfidence"]);
+  assert.equal(r.parts.climate, null);
+  const rebuilt = blendParts(r.parts, { ...BALANCED, climate: 0 }, r.parts.reviewConfidence);
+  assert.ok(Math.abs(rebuilt - r.score) <= 0.5, `rebuilt ${rebuilt} vs score ${r.score}`);
+});
+
+test("v5: reviews earn their weight, so a perfect first review nudges a strong city up", () => {
+  const metrics = { safetyScore: 9.5, medianRent: 1500, medianFamilyIncome: 120000, aqiValue: 15 };
+  const none = computeLivabilityFromNorms({ averages: { overall: null }, metrics, norms: V4_NORMS, count: 0 });
+  const one10 = computeLivabilityFromNorms({ averages: { overall: 10 }, metrics, norms: V4_NORMS, count: 1 });
+  const one1 = computeLivabilityFromNorms({ averages: { overall: 1 }, metrics, norms: V4_NORMS, count: 1 });
+  assert.ok(one10.score >= none.score, `${one10.score} vs ${none.score}`);
+  assert.ok(none.score - one1.score <= 8, `one bad review can't sink a city: ${none.score} -> ${one1.score}`); // 7.5% weight
+  assert.equal(one10.parts.reviews, 100); // the plain average, not pulled to the site mean
+  assert.equal(one10.parts.reviewConfidence, round3(1 / 6));
+  const many = computeLivabilityFromNorms({ averages: { overall: 1 }, metrics, norms: V4_NORMS, count: 95 });
+  assert.ok(many.score < one1.score - 20, "many bad reviews do count");
+});
+
+const round3 = (n) => Math.round(n * 1000) / 1000;
+
+const V6_NORMS = { ...V4_NORMS, comfortableDays: { min: 120, max: 330, count: 107 } };
+
+test("v6 adds climate from comfortable days, and balanced weights rebuild the score", () => {
+  const { BALANCED } = require("../src/lib/livabilityWeights");
+  const metrics = { safetyScore: 6.3, medianRent: 1850, medianFamilyIncome: 98000, aqiValue: 33, comfortableDays: 288 };
+  const r = computeLivabilityFromNorms({ averages: { overall: 8.2 }, metrics, norms: V6_NORMS, count: 12 });
+  assert.equal(r.version, "v6");
+  assert.equal(r.parts.climate, 80); // (288 - 120) / 210
+  const rebuilt = blendParts(r.parts, BALANCED, r.parts.reviewConfidence);
+  assert.ok(Math.abs(rebuilt - r.score) <= 0.5, `rebuilt ${rebuilt} vs score ${r.score}`);
+});
+
+test("v6: a mild city outscores a hot one that is otherwise the same", () => {
+  const base = { safetyScore: 6, medianRent: 1800, medianFamilyIncome: 90000, aqiValue: 35 };
+  const mild = computeLivabilityFromNorms({ averages: { overall: null }, metrics: { ...base, comfortableDays: 320 }, norms: V6_NORMS, count: 0 });
+  const hot = computeLivabilityFromNorms({ averages: { overall: null }, metrics: { ...base, comfortableDays: 130 }, norms: V6_NORMS, count: 0 });
+  assert.ok(mild.score - hot.score >= 10, `${mild.score} vs ${hot.score}`);
+});
+
+test("v6: a city with no climate data is scored on the other parts", () => {
+  const metrics = { safetyScore: 6, medianRent: 1800, medianFamilyIncome: 90000, aqiValue: 35 };
+  const v6 = computeLivabilityFromNorms({ averages: { overall: null }, metrics, norms: V6_NORMS, count: 0 });
+  const v5 = computeLivabilityFromNorms({ averages: { overall: null }, metrics, norms: V4_NORMS, count: 0 });
+  assert.equal(v6.parts.climate, null);
+  assert.equal(v6.score, v5.score);
+});
+
+test("computeLivabilityNorms ranges comfortable days", () => {
+  const norms = computeLivabilityNorms([
+    { metrics: { comfortableDays: 150 } }, { metrics: { comfortableDays: 300 } }, { metrics: { comfortableDays: null } },
+  ]);
+  assert.deepEqual(norms.comfortableDays, { min: 150, max: 300, count: 2 });
 });

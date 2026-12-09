@@ -1,10 +1,11 @@
-const { db } = require("../config/firebase");
+const { db, admin } = require("../config/firebase");
 const { serverTimestamps, updatedTimestamp } = require("../lib/timestamps");
 const { tsToIso } = require("../lib/firestore");
 const { deleteMyReviewForCity } = require("./reviewService");
 const { AppError } = require("../lib/errors");
 const { forgetUser } = require("./sessionRevocation");
 const { SUSPENDED_COLLECTION } = require("./admin/suspension");
+const { parseLivabilityWeights } = require("../lib/livabilityWeights");
 
 /**
  * Creates or updates the authenticated user's Firestore document from their JWT claims.
@@ -259,4 +260,36 @@ async function updateProfile({ userId, displayName }) {
   return { user: { displayName: name, displayNameCustomized: true } };
 }
 
-module.exports = { upsertMeFromAuthClaims, listMyReviews, deleteAccount, listMyFavorites, addFavorite, removeFavorite, updateProfile };
+/**
+ * Saves (or with `weights: null`, clears) the user's livability priorities.
+ * Returns what's stored now: the weights, or null for the site's balanced score.
+ */
+async function setLivabilityWeights({ userId, weights }) {
+  const uid = String(userId || "").trim();
+  if (!uid) throw new AppError("Missing user identity", { status: 401, code: "UNAUTHENTICATED" });
+  const value = weights == null ? null : parseLivabilityWeights(weights);
+  const patch = {
+    livabilityWeights: value ?? admin.firestore.FieldValue.delete(),
+    ...updatedTimestamp(),
+  };
+  try {
+    await db.collection("users").doc(uid).update(patch);
+  } catch (err) {
+    if (err?.code === 5 || err?.code === "not-found") {
+      throw new AppError("This session has ended. Please sign in again.", { status: 401, code: "UNAUTHENTICATED" });
+    }
+    throw err;
+  }
+  return value;
+}
+
+module.exports = {
+  upsertMeFromAuthClaims,
+  listMyReviews,
+  deleteAccount,
+  listMyFavorites,
+  addFavorite,
+  removeFavorite,
+  updateProfile,
+  setLivabilityWeights,
+};

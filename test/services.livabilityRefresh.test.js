@@ -32,6 +32,8 @@ setMock("src/services/cityStats.js", {
   ...require("../src/services/cityStats"),
   async recomputeCityLivabilityWithNorms(id) { rescored.push(id); return { version: "v1", score: 50 }; },
 });
+let indexRebuilds = 0;
+setMock("src/services/cityIndex.js", { async rebuildCityIndex() { indexRebuilds++; return []; } });
 let invalidated = 0;
 setMock("src/services/cityService.js", {
   invalidateCityListCache() { invalidated++; },
@@ -47,6 +49,7 @@ beforeEach(() => {
   writes = [];
   rescored.length = 0;
   invalidated = 0;
+  indexRebuilds = 0;
   store = {
     cities: { "a-ca": {}, "b-ca": {} },
     city_stats: {
@@ -83,6 +86,7 @@ describe("livability refresh", () => {
     assert.deepEqual(norms.medianRent, { min: 1500, max: 2500, count: 2 });
     assert.deepEqual(rescored.sort(), ["a-ca", "b-ca"]);
     assert.equal(invalidated, 1);
+    assert.equal(indexRebuilds, 1, "the city index is rebuilt after a full rescore");
   });
 
   it("runs one refresh at a time", async () => {

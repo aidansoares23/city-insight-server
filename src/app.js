@@ -13,8 +13,11 @@ const { getNorms } = require("./controllers/livabilityController");
 
 const { notFoundHandler, errorHandler } = require("./middleware/errorHandlers");
 const { requestId, accessLog } = require("./middleware/requestContext");
-const { apiLimiter, authLimiter, aiLimiter } = require("./middleware/rateLimiter");
+const { apiLimiter, authLimiter, aiLimiter, feedbackLimiter } = require("./middleware/rateLimiter");
 const { warmCityListCache } = require("./services/cityService");
+const { requireCsrfHeader } = require("./middleware/csrf");
+const { optionalAuth } = require("./middleware/optionalAuth");
+const { submitFeedback } = require("./controllers/feedbackController");
 
 const app = express();
 const startedAt = Date.now();
@@ -67,6 +70,7 @@ app.get("/api/health", health);
 // ── Rate limits (most specific first) ────────────────────────────────────────
 app.use("/api/auth/login", authLimiter);
 app.use("/api/ai", aiLimiter);
+app.use("/api/feedback", feedbackLimiter);
 app.use("/api", apiLimiter);
 
 // ── Routes ───────────────────────────────────────────────────────────────────
@@ -76,6 +80,7 @@ app.use("/api/me", meRoutes);
 app.use("/api/ai", aiRoutes);
 app.use("/api/admin", adminRoutes);
 app.get("/api/livability/norms", getNorms);
+app.post("/api/feedback", requireCsrfHeader, optionalAuth, submitFeedback);
 
 app.use(notFoundHandler);
 app.use(errorHandler);

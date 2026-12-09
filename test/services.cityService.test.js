@@ -104,6 +104,12 @@ function loadCityService(cityDocs, statsSnaps, metricsSnaps) {
     parseCursorFromQuery: () => null,
   });
 
+  // The list reads the city index; here it is built straight from the fake collections.
+  const idxPath = require.resolve("../src/services/cityIndex");
+  delete require.cache[idxPath];
+  const cityIndex = require("../src/services/cityIndex");
+  setMock("src/services/cityIndex.js", { ...cityIndex, loadCityRows: () => cityIndex.buildAllRows() });
+
   const p = require.resolve("../src/services/cityService");
   delete require.cache[p];
   return require("../src/services/cityService");

@@ -7,6 +7,41 @@ function fbiFetchHeaders() {
   return FBI_API_KEY ? { "X-API-Key": FBI_API_KEY } : {};
 }
 
+const RETRY_DELAYS_MS = [2000, 5000, 10000];
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * GETs JSON from the FBI API, retrying network errors, 429/5xx and the gateway's
+ * non-JSON error pages (it sometimes answers "upstream connect error ...").
+ */
+async function fbiGetJson(url, label) {
+  if (typeof globalThis.fetch !== "function") {
+    throw new Error("Global fetch is unavailable. Use Node.js 18+.");
+  }
+  let lastErr;
+  for (let attempt = 0; attempt <= RETRY_DELAYS_MS.length; attempt++) {
+    if (attempt > 0) await sleep(RETRY_DELAYS_MS[attempt - 1]);
+    try {
+      const res = await globalThis.fetch(url, { headers: fbiFetchHeaders() });
+      if (res.status === 429 || res.status >= 500) {
+        lastErr = new Error(`FBI API failed (${label}): HTTP ${res.status}`);
+        continue;
+      }
+      if (!res.ok) throw Object.assign(new Error(`FBI API failed (${label}): HTTP ${res.status}`), { final: true });
+      const text = await res.text();
+      try {
+        return JSON.parse(text);
+      } catch {
+        lastErr = new Error(`FBI API returned non-JSON (${label}): ${text.slice(0, 80)}`);
+      }
+    } catch (err) {
+      if (err.final) throw err;
+      lastErr = err;
+    }
+  }
+  throw lastErr;
+}
+
 /**
  * Fetches and flattens all law enforcement agencies for a given state.
  * The FBI API returns { [county]: [agency, ...] }; this flattens it to a plain array.
@@ -15,15 +50,8 @@ function fbiFetchHeaders() {
  * @returns {Promise<Array<{ ori: string, agency_name: string, agency_type_name: string }>>}
  */
 async function fetchAgenciesByState(stateAbbr) {
-  if (typeof globalThis.fetch !== "function") {
-    throw new Error("Global fetch is unavailable. Use Node.js 18+.");
-  }
   const url = `${FBI_BASE}/agency/byStateAbbr/${encodeURIComponent(stateAbbr)}`;
-  const res = await globalThis.fetch(url, { headers: fbiFetchHeaders() });
-  if (!res.ok) {
-    throw new Error(`FBI agencies API failed (${stateAbbr}): HTTP ${res.status}`);
-  }
-  const data = await res.json();
+  const data = await fbiGetJson(url, `agencies ${stateAbbr}`);
 
   // Response shape: { "COUNTY_NAME": [agency, ...], ... } — flatten to a single array.
   return Object.values(data).flat();
@@ -47,18 +75,11 @@ async function fetchAgenciesByState(stateAbbr) {
  * @returns {Promise<Record<string, number>|null>} map of "MM-YYYY" -> rate per 100k
  */
 async function fetchOffenseRates(ori, offenseType, agencyName, fromYear = 2020, toYear = 2023) {
-  if (typeof globalThis.fetch !== "function") {
-    throw new Error("Global fetch is unavailable. Use Node.js 18+.");
-  }
   const from = `01-${fromYear}`;
   const to   = `12-${toYear}`;
   const url  = `${FBI_BASE}/summarized/agency/${encodeURIComponent(ori)}/${encodeURIComponent(offenseType)}?from=${from}&to=${to}`;
 
-  const res = await globalThis.fetch(url, { headers: fbiFetchHeaders() });
-  if (!res.ok) {
-    throw new Error(`FBI offenses API failed (${ori} / ${offenseType}): HTTP ${res.status}`);
-  }
-  const body = await res.json();
+  const body = await fbiGetJson(url, `${ori} / ${offenseType}`);
 
   const rates = body?.offenses?.rates;
   if (!rates || typeof rates !== "object") return null;

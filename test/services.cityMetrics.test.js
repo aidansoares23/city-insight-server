@@ -2,6 +2,14 @@ const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const { setMock } = require("./helpers");
 
+/** A history subcollection mock: add() records, and pruning finds nothing to delete. */
+function historyCol(added = []) {
+  return {
+    async add(data) { added.push(data); },
+    orderBy() { return { offset() { return { async get() { return { empty: true, docs: [] }; } }; } }; },
+  };
+}
+
 function loadCityMetrics(dbMock) {
   const adminMock = {
     firestore: {
@@ -52,6 +60,8 @@ describe("getCityMetrics", () => {
     assert.equal(result.population, null);
     assert.equal(result.crimeIndexPer100k, null);
     assert.equal(result.costScore, null);
+    assert.equal(result.comfortableDays, null);
+    assert.equal(result.walkIndex, null);
     assert.equal(result.meta, null);
   });
 
@@ -70,6 +80,11 @@ describe("getCityMetrics", () => {
                       population: 650000,
                       safetyScore: 7,
                       crimeIndexPer100k: 1200,
+                      comfortableDays: 289,
+                      summerHighF: 79,
+                      walkIndex: "12.1",
+                      oceanMiles: 9.4,
+                      countyName: " San Luis Obispo County ",
                     };
                   },
                 };
@@ -88,6 +103,13 @@ describe("getCityMetrics", () => {
     assert.equal(result.safetyScore, 7);
     assert.equal(result.crimeIndexPer100k, 1200);
     assert.ok(result.costScore !== undefined);
+    // Public data reaches the city page (it was stored but dropped here before).
+    assert.equal(result.comfortableDays, 289);
+    assert.equal(result.summerHighF, 79);
+    assert.equal(result.walkIndex, 12.1);
+    assert.equal(result.oceanMiles, 9.4);
+    assert.equal(result.countyName, "San Luis Obispo County");
+    assert.equal(result.hotDays, null);
   });
 });
 
@@ -131,7 +153,7 @@ describe("upsertCityMetrics", () => {
                 };
               },
               async set(data) { written.push({ ...data }); },
-              collection() { return { async add() {} }; },
+              collection() { return historyCol(); },
             };
           },
         };
@@ -160,11 +182,7 @@ describe("upsertCityMetrics", () => {
                 return { exists: true, data() { return { medianRent: 1800 }; } };
               },
               async set() {},
-              collection() {
-                return {
-                  async add(data) { snapshots.push(data); },
-                };
-              },
+              collection() { return historyCol(snapshots); },
             };
           },
         };
@@ -181,5 +199,47 @@ describe("upsertCityMetrics", () => {
     assert.equal(snapshots[0].changed, true);
     assert.equal(snapshots[0].newValues.medianRent, 2000);
     assert.equal(snapshots[0].prevValues.medianRent, 1800);
+  });
+
+  it("records nothing when a sync changes nothing", async () => {
+    const snapshots = [];
+    const dbMock = {
+      collection() {
+        return {
+          doc() {
+            return {
+              async get() { return { exists: true, data() { return { medianRent: 2000 }; } }; },
+              async set() {},
+              collection() { return historyCol(snapshots); },
+            };
+          },
+        };
+      },
+    };
+    const { upsertCityMetrics } = loadCityMetrics(dbMock);
+    await upsertCityMetrics("portland-or", { medianRent: 2000 }, { owner: "metricsSync" });
+    assert.equal(snapshots.length, 0);
+  });
+});
+
+describe("upsertCityMetrics publicDataSync", () => {
+  it("writes only the public-data fields, keeping county as text", async () => {
+    let written = null;
+    const ref = {
+      async get() { return { exists: true, data: () => ({ medianRent: 2000 }) }; },
+      async set(data) { written = written ?? data; },
+      async update() {},
+      collection: () => historyCol(),
+    };
+    const { upsertCityMetrics } = loadCityMetrics({ collection: () => ({ doc: () => ref }) });
+    await upsertCityMetrics(
+      "x",
+      { walkIndex: "12.5", countyName: " Kern County ", medianRent: 999, comfortableDays: 200 },
+      { owner: "publicDataSync" },
+    );
+    assert.equal(written.walkIndex, 12.5);
+    assert.equal(written.countyName, "Kern County");
+    assert.equal(written.comfortableDays, 200);
+    assert.equal("medianRent" in written, false);
   });
 });

@@ -265,7 +265,7 @@ describe("takeAiQuota", () => {
   let takeAiQuota;
   let LIMIT;
   beforeEach(() => {
-    setMock("src/config/env", { NODE_ENV: "test" });
+    setMock("src/config/env", { NODE_ENV: "test", AI_DAILY_USER_LIMIT: 10 });
     setMock("src/config/firebase.js", {
       db: {},
       admin: { firestore: { FieldValue: { increment: (n) => ({ inc: n }) } } },
@@ -467,7 +467,19 @@ describe("city summaries", () => {
     const svc = loadSummaryService();
     assert.equal(svc.shouldRegenerate({ reviewCountAtGeneration: 10 }, 9), true);
     assert.equal(svc.shouldRegenerate({ reviewCountAtGeneration: 10 }, 12), false);
-    assert.equal(svc.shouldRegenerate({ reviewCountAtGeneration: 10 }, 60), true);
+    assert.equal(svc.shouldRegenerate({ reviewCountAtGeneration: 10 }, 20), true); // 10 new
+    assert.equal(svc.shouldRegenerate({ reviewCountAtGeneration: 0 }, 1), true); // first review
+    assert.equal(svc.shouldRegenerate({ reviewCountAtGeneration: 2 }, 3), false);
+    assert.equal(svc.shouldRegenerate({ reviewCountAtGeneration: 2 }, 4), true); // doubled
+    // Quoted numbers: small moves keep it, real ones (or no stored inputs) rewrite it.
+    const inputs = { livability: 72, safety: 6.8, rent: 1906, population: 48000 };
+    const cached = { reviewCountAtGeneration: 3, inputs };
+    assert.equal(svc.shouldRegenerate(cached, 3, { ...inputs, livability: 74, safety: 6.5, rent: 1950 }), false);
+    assert.equal(svc.shouldRegenerate(cached, 3, { ...inputs, safety: 6.3 }), true);
+    assert.equal(svc.shouldRegenerate(cached, 3, { ...inputs, livability: 69 }), true);
+    assert.equal(svc.shouldRegenerate(cached, 3, { ...inputs, rent: 2050 }), true);
+    assert.equal(svc.shouldRegenerate({ reviewCountAtGeneration: 3 }, 3, inputs), true);
+    assert.equal(svc.shouldRegenerate({ reviewCountAtGeneration: 3 }, 3, null), false);
   });
 
   it("invalidateCitySummary deletes the cached summary", async () => {

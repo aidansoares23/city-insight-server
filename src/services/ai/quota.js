@@ -6,7 +6,7 @@ const { db, admin } = require("../../config/firebase");
 // Persisted in Firestore (collection: aiQuota, doc: userId) so the quota
 // survives server restarts. Resets at midnight UTC.
 // ---------------------------------------------------------------------------
-const AI_DAILY_USER_LIMIT = 50;
+const { AI_DAILY_USER_LIMIT } = require("../../config/env");
 
 /**
  * Uses one of the user's daily AI questions. Returns how many are left after this

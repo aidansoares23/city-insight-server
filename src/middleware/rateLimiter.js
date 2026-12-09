@@ -54,6 +54,9 @@ const apiLimiter = perIpLimiter(300);
 // Login is the brute-force target, so it's much stricter.
 const authLimiter = perIpLimiter(20);
 
+// Feedback is a public write: a handful per visitor is plenty.
+const feedbackLimiter = perIpLimiter(5);
+
 // Each AI query can trigger up to 8 Anthropic calls.
 const aiLimiter = perIpLimiter(20);
 
@@ -90,4 +93,4 @@ async function userAiQuotaMiddleware(req, res, next) {
   }
 }
 
-module.exports = { apiLimiter, authLimiter, aiLimiter, summaryLimiter, userAiQuotaMiddleware, clientIp };
+module.exports = { apiLimiter, authLimiter, aiLimiter, summaryLimiter, feedbackLimiter, userAiQuotaMiddleware, clientIp };

@@ -1,5 +1,6 @@
 const { db, admin } = require("../../config/firebase");
 const { fetchAllCategoryPlaces } = require("../../services/overpassService");
+const { noteRunChange } = require("../../lib/history");
 
 const SLEEP_MS = 5000; // 5s between cities — Overpass is a shared free service, be polite
 
@@ -53,11 +54,16 @@ async function taskAttractions({ cities, dryRun = false, verbose = false } = {})
       console.log(`[attractions] ${city.id}: ${counts}`);
     }
 
+    // Keep the version this replaces (one back), so a bad sync can be compared or undone.
+    const ref = db.collection("city_attractions").doc(city.id);
+    const prior = dryRun ? null : await ref.get();
+    const prev = prior?.exists ? prior.data() : null;
     const doc = {
       cityId:      city.id,
       syncedAtIso,
-      source:      "overpass:v1",
+      source:      "overpass:v2",
       categories,
+      previous:    prev?.categories ? { syncedAtIso: prev.syncedAtIso ?? null, source: prev.source ?? null, categories: prev.categories } : null,
       updatedAt:   admin.firestore.FieldValue.serverTimestamp(),
     };
 
@@ -67,7 +73,12 @@ async function taskAttractions({ cities, dryRun = false, verbose = false } = {})
         .join(" ");
       console.log(`[dry-run][attractions] would write ${city.id}: ${counts}`);
     } else {
-      await db.collection("city_attractions").doc(city.id).set(doc);
+      await ref.set(doc);
+      const names = (cats) => Object.values(cats || {}).flat().map((p) => p?.name).sort().join("|");
+      if (names(prev?.categories) !== names(categories)) {
+        const count = (cats) => Object.values(cats || {}).reduce((n, l) => n + (l?.length ?? 0), 0);
+        noteRunChange({ cityId: city.id, kind: "attractions", prev: { places: count(prev?.categories) }, next: { places: count(categories) } });
+      }
     }
 
     touchedCityIds.push(city.id);

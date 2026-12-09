@@ -14,6 +14,7 @@ const {
 
 const { makeReviewId } = require("../lib/reviews");
 const { AppError } = require("../lib/errors");
+const { refreshCityIndexRow } = require("./cityIndex");
 
 /** Firestore refs touched by a review write for one city. */
 function refsFor(cityId, reviewId) {
@@ -140,6 +141,7 @@ async function upsertMyReviewForCity({
     return { isNew, reviewData };
   });
 
+  await refreshCityIndexRow(cityId);
   invalidateCityListCache();
   invalidateCityDetailsCache(cityId);
   // Reviews shift the dataset-wide ranges; rescore everyone if they're over a day old.
@@ -234,6 +236,7 @@ async function restoreReview(reviewId, data) {
     tx.set(statsRef, statsPatch, { merge: true });
   });
 
+  await refreshCityIndexRow(cityId);
   invalidateCityListCache();
   invalidateCityDetailsCache(cityId);
   return { restored: true };
@@ -271,6 +274,7 @@ async function deleteReviewDoc({ cityId, reviewId }) {
     tx.set(statsRef, statsPatch, { merge: true });
   });
 
+  await refreshCityIndexRow(cityId);
   invalidateCityListCache();
   invalidateCityDetailsCache(cityId);
   // Reviews shift the dataset-wide ranges; rescore everyone if they're over a day old.

@@ -24,6 +24,8 @@ const { setSuspendedLocal, SUSPENDED_COLLECTION } = require("./suspension");
 const { dayKey } = require("../ai/usage");
 const { parseLimit } = require("../../lib/numbers");
 const { isValidSlug } = require("../../lib/slugs");
+const { refreshCityIndexRow } = require("../cityIndex");
+const { flushRun } = require("../../lib/history");
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const SERIES_DAYS = 14;
@@ -159,6 +161,7 @@ async function getOverview({ now = Date.now() } = {}) {
     normsSnap,
     errorsSnap,
     actionsSnap,
+    feedbackSnap,
   ] = await Promise.all([
     Promise.all(["users", "reviews", "ai_logs", "hidden_reviews"].map(countOf)),
     datesSince("users", since),
@@ -169,6 +172,7 @@ async function getOverview({ now = Date.now() } = {}) {
     db.collection("livability_config").doc("norms").get(),
     db.collection("error_logs").orderBy("createdAt", "desc").limit(20).get(),
     db.collection("admin_actions").orderBy("at", "desc").limit(10).get(),
+    db.collection("feedback").orderBy("createdAt", "desc").limit(20).get(),
   ]);
 
   const usageDays = usageSnap.docs.map((d) => d.data());
@@ -208,6 +212,10 @@ async function getOverview({ now = Date.now() } = {}) {
     recentErrors: errorsSnap.docs.map((d) => {
       const e = d.data();
       return { id: d.id, method: e.method, path: e.path, status: e.status, code: e.code, message: e.message, at: tsToIso(e.createdAt) };
+    }),
+    recentFeedback: feedbackSnap.docs.map((d) => {
+      const f = d.data();
+      return { id: d.id, message: f.message, page: f.page, contact: f.contact, signedIn: f.signedIn === true || Boolean(f.userId), at: tsToIso(f.createdAt) };
     }),
     recentActions: actionsSnap.docs.map((d) => {
       const a = d.data();
@@ -310,7 +318,7 @@ const RESYNC = {
   census: {
     load: () => require("../../scripts/tasks/metrics").taskMetrics,
     owner: "metricsSync",
-    fields: ["population", "medianRent", "medianIncome"],
+    fields: ["population", "medianRent", "medianIncome", "medianFamilyIncome"],
   },
   fbi: {
     load: () => require("../../scripts/tasks/safetyApi").taskSafetyApi,
@@ -361,6 +369,8 @@ async function resyncCity({ source, cityId, dryRun = true } = {}, actor) {
 
   await upsertCityMetrics(slug, patch, { owner: spec.owner });
   const livability = await recomputeCityLivability(slug);
+  await flushRun(`admin resync (${source})`);
+  await refreshCityIndexRow(slug);
   invalidateCityListCache();
   invalidateCityDetailsCache(slug);
   await audit(actor, `data.resync.${source}`, slug, { changes });

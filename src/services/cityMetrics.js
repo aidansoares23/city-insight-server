@@ -1,4 +1,4 @@
-const { db, admin } = require("../config/firebase");
+const { db } = require("../config/firebase");
 const { updatedTimestamp } = require("../lib/timestamps");
 const {
   toNumOrNull,
@@ -8,23 +8,41 @@ const {
 } = require("../lib/numbers");
 const { isPlainObject } = require("../lib/objects");
 const { buildNamespacedMetaUpdate } = require("../lib/meta");
+const { recordChange } = require("../lib/history");
 
 // Each pipeline owns a specific set of fields — prevents cross-pipeline overwrites.
 const OWNERS = {
-  metricsSync:     new Set(["population", "medianRent", "medianIncome"]),
+  metricsSync:     new Set(["population", "medianRent", "medianIncome", "medianFamilyIncome"]),
   safetySync:      new Set(["safetyScore", "crimeIndexPer100k"]),
   airQualitySync:  new Set(["aqiValue", "pm25Avg"]),
+  publicDataSync:  new Set([
+    "walkIndex", "oceanMiles", "countyName",
+    "summerHighF", "winterLowF", "comfortableDays", "warmDays", "hotDays", "rainyDays",
+  ]),
 };
+
+/** A trimmed non-empty string, or null. */
+const toTextOrNull = (v) => (typeof v === "string" && v.trim() ? v.trim() : null);
 
 // toOptionalNumOrNull keeps a missing value null, so the null-guard below can protect existing data.
 const METRIC_FIELDS = [
   { key: "medianRent",         normalize: toOptionalNumOrNull },
   { key: "population",         normalize: toOptionalNumOrNull },
   { key: "medianIncome",       normalize: toOptionalNumOrNull },
+  { key: "medianFamilyIncome", normalize: toOptionalNumOrNull },
   { key: "safetyScore",        normalize: normalizeSafetyTo10 },
   { key: "crimeIndexPer100k",  normalize: toOptionalNumOrNull },
   { key: "aqiValue",           normalize: toOptionalNumOrNull },
   { key: "pm25Avg",            normalize: toOptionalNumOrNull },
+  { key: "walkIndex",          normalize: toOptionalNumOrNull },
+  { key: "oceanMiles",         normalize: toOptionalNumOrNull },
+  { key: "countyName",         normalize: toTextOrNull },
+  { key: "summerHighF",        normalize: toOptionalNumOrNull },
+  { key: "winterLowF",         normalize: toOptionalNumOrNull },
+  { key: "comfortableDays",    normalize: toOptionalNumOrNull },
+  { key: "warmDays",           normalize: toOptionalNumOrNull },
+  { key: "hotDays",            normalize: toOptionalNumOrNull },
+  { key: "rainyDays",          normalize: toOptionalNumOrNull },
 ];
 
 /** Filters `patch` to only include fields in `allowedSet`, plus `meta` if present (always passed through). */
@@ -88,16 +106,21 @@ async function upsertCityMetrics(cityId, patch, options = {}) {
     await ref.set({ meta: ownedOnly.meta }, { merge: true });
   }
 
-  if (owner && Object.keys(newValues).length > 0) {
-    const changed = Object.keys(newValues).some((key) => newValues[key] !== prevValues[key]);
-    await ref.collection("snapshots").add({
-      pipeline: owner,
-      syncedAt: admin.firestore.FieldValue.serverTimestamp(),
-      prevValues,
-      newValues,
-      changed,
-      ...(isPlainObject(ownedOnly.meta) ? { meta: ownedOnly.meta } : {}),
-    });
+  // Only real changes go in the history (the last few per city, see lib/history);
+  // when a sync last ran is in meta.
+  const changed = owner && Object.keys(newValues).some((key) => newValues[key] !== prevValues[key]);
+  if (changed) {
+    await recordChange(
+      ref,
+      {
+        pipeline: owner,
+        prevValues,
+        newValues,
+        changed: true,
+        ...(isPlainObject(ownedOnly.meta) ? { meta: ownedOnly.meta } : {}),
+      },
+      { name: "snapshots" },
+    );
   }
 
   return docPatch;
@@ -107,6 +130,13 @@ async function upsertCityMetrics(cityId, patch, options = {}) {
  * Fetches and normalizes the `city_metrics` document for `cityId`.
  * Returns a null-filled object (including a derived `costScore`) if the document doesn't exist.
  */
+/** The public-data fields (climate, walkability, ocean, county) for the city page; null when missing. */
+function publicFields(data = {}) {
+  return Object.fromEntries(
+    METRIC_FIELDS.filter((f) => OWNERS.publicDataSync.has(f.key)).map((f) => [f.key, f.normalize(data[f.key]) ?? null]),
+  );
+}
+
 async function getCityMetrics(cityId) {
   const snap = await db.collection("city_metrics").doc(cityId).get();
   if (!snap.exists) {
@@ -116,8 +146,10 @@ async function getCityMetrics(cityId) {
       costScore: null,
       population: null,
       medianIncome: null,
+      medianFamilyIncome: null,
       safetyScore: null,
       crimeIndexPer100k: null,
+      ...publicFields(),
       meta: null,
     };
   }
@@ -130,10 +162,12 @@ async function getCityMetrics(cityId) {
     costScore:         medianRentToAffordability10(medianRent),
     population:        toNumOrNull(metricsData.population),
     medianIncome:      toOptionalNumOrNull(metricsData.medianIncome),
+    medianFamilyIncome: toOptionalNumOrNull(metricsData.medianFamilyIncome),
     safetyScore:       normalizeSafetyTo10(metricsData.safetyScore),
     crimeIndexPer100k: toNumOrNull(metricsData.crimeIndexPer100k),
     aqiValue:          toNumOrNull(metricsData.aqiValue),
     pm25Avg:           toNumOrNull(metricsData.pm25Avg),
+    ...publicFields(metricsData),
     meta:              isPlainObject(metricsData.meta) ? metricsData.meta : null,
   };
 }

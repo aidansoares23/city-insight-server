@@ -10,7 +10,7 @@ function snap(data) {
  * Loads aiSummaryService with an in-memory Firestore and a counting model stub.
  * `docs` maps "collection/id" → data.
  */
-function load({ docs = {}, aiEnabled = true, modelImpl } = {}) {
+function load({ docs = {}, aiEnabled = true, modelImpl, rows = [] } = {}) {
   const writes = [];
   const calls = { model: 0 };
 
@@ -41,6 +41,7 @@ function load({ docs = {}, aiEnabled = true, modelImpl } = {}) {
       return { text: " A fine city. " };
     },
   });
+  setMock("src/services/cityService.js", { fetchAllCityRows: async () => rows });
   setMock("src/services/ai/queryService.js", {
     async getCity(name) {
       // Fuzzy, like the real thing: "sa" would match San Jose.
@@ -60,6 +61,9 @@ function load({ docs = {}, aiEnabled = true, modelImpl } = {}) {
   return { svc: require("../src/services/aiSummaryService"), writes, calls };
 }
 
+const SJ_INPUTS = { livability: 60, safety: 7, rent: 2800, population: 970000 };
+const SJ_ROW = { id: "san-jose-ca", livabilityScore: 60, safetyScore: 7, medianRent: 2800, population: 970000 };
+
 describe("aiSummaryService.getOrGenerateSummary", () => {
   it("404s for a city that doesn't exist, without calling the model", async () => {
     const { svc, calls, writes } = load({ docs: {} });
@@ -72,14 +76,29 @@ describe("aiSummaryService.getOrGenerateSummary", () => {
     const { svc, calls } = load({
       docs: {
         "cities/san-jose-ca": { name: "San Jose" },
-        "city_summaries/san-jose-ca": { summary: "Cached.", reviewCountAtGeneration: 10 },
-        "city_stats/san-jose-ca": { count: 20 },
+        "city_summaries/san-jose-ca": { summary: "Cached.", reviewCountAtGeneration: 10, inputs: SJ_INPUTS },
+        "city_stats/san-jose-ca": { count: 12 },
       },
+      rows: [SJ_ROW],
     });
     const result = await svc.getOrGenerateSummary("san-jose-ca");
     assert.equal(result.summary, "Cached.");
     assert.equal(result.fresh, false);
     assert.equal(calls.model, 0);
+  });
+
+  it("rewrites a summary when a number it quotes has moved (a data refresh)", async () => {
+    const { svc, calls } = load({
+      docs: {
+        "cities/san-jose-ca": { name: "San Jose" },
+        "city_summaries/san-jose-ca": { summary: "Cached.", reviewCountAtGeneration: 10, inputs: SJ_INPUTS },
+        "city_stats/san-jose-ca": { count: 10 },
+      },
+      rows: [{ ...SJ_ROW, safetyScore: 5.6 }],
+    });
+    const result = await svc.getOrGenerateSummary("san-jose-ca");
+    assert.equal(result.summary, "A fine city.");
+    assert.equal(calls.model, 1);
   });
 
   it("generates, trims and saves when nothing is cached", async () => {

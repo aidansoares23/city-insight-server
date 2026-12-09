@@ -12,7 +12,9 @@ const { taskCityUpsert, taskCityUpsertBatch } = require("./tasks/cities");
 const { taskAttractions } = require("./tasks/attractions");
 const { taskSummaries } = require("./tasks/summaries");
 const { taskAirQuality } = require("./tasks/airQuality");
+const { taskPublicData } = require("./tasks/publicData");
 const { taskRun } = require("./tasks/run");
+const { taskHistory } = require("./tasks/history");
 
 /** Parses a comma-separated city slug string into a lowercase array, or `null` if empty. */
 function parseCities(val) {
@@ -38,6 +40,22 @@ program
   .configureHelp({ sortSubcommands: true })
   .option("--dry-run", "log what would happen, write nothing", false)
   .option("--verbose", "more logs", false);
+
+// Commands that change what the city list shows. After one finishes (not a dry
+// run), rebuild the city index so the list reflects it (services/cityIndex.js).
+const CHANGES_CITY_LIST = new Set([
+  "metrics", "safety", "safety-api", "air-quality", "public-data", "stats", "livability",
+  "city-upsert", "city-upsert-batch", "run", "weekly-refresh",
+]);
+program.hook("postAction", async (thisCommand, actionCommand) => {
+  // Whatever the command changed becomes one entry in the admin's data history.
+  const { flushRun } = require("../lib/history");
+  await flushRun(`cli: ${actionCommand.name()}`);
+  if (!CHANGES_CITY_LIST.has(actionCommand.name()) || thisCommand.opts().dryRun) return;
+  const { rebuildCityIndex } = require("../services/cityIndex");
+  const rows = await rebuildCityIndex();
+  console.log(`[city_index] rebuilt (${rows.length} cities)`);
+});
 
 program
   .command("metrics")
@@ -175,6 +193,12 @@ program
   );
 
 program
+  .command("history")
+  .description("Show a city's recent data changes (read-only)")
+  .requiredOption("--city <slug>", "city id, e.g. redding-ca")
+  .action((opts) => withAdmin(() => taskHistory({ city: opts.city })));
+
+program
   .command("summaries")
   .description(
     "Generate AI city snapshot summaries (city_summaries collection)",
@@ -204,6 +228,19 @@ program
         cities: parseCities(opts.cities),
         dryRun: cmd.parent.opts().dryRun,
         verbose: cmd.parent.opts().verbose,
+      }),
+    ),
+  );
+
+program
+  .command("public-data")
+  .description("Write climate, walkability, distance to the ocean and county (committed fixtures) into city_metrics")
+  .option("--cities <slugs>", "comma-separated city ids")
+  .action((opts, cmd) =>
+    withAdmin(() =>
+      taskPublicData({
+        cities: parseCities(opts.cities),
+        dryRun: cmd.parent.opts().dryRun,
       }),
     ),
   );
