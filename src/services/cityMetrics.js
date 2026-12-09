@@ -1,5 +1,5 @@
 const { db, admin } = require("../config/firebase");
-const { updatedTimestamp } = require("./timestamps");
+const { updatedTimestamp } = require("../lib/timestamps");
 const {
   toNumOrNull,
   toOptionalNumOrNull,

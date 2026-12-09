@@ -2,7 +2,6 @@
 // Unit tests for reactionService: upsert, delete, counts (chunking), my-reactions.
 const { describe, it, beforeEach } = require("node:test");
 const assert = require("node:assert/strict");
-const path = require("node:path");
 const { setMock } = require("./helpers");
 
 // ─── Module injection helpers ─────────────────────────────────────────────────
@@ -74,7 +73,7 @@ function loadService() {
     db: dbMock,
     admin: { firestore: { FieldValue: { serverTimestamp: () => "server-ts" } } },
   });
-  setMock("src/utils/timestamps.js", {
+  setMock("src/lib/timestamps.js", {
     serverTimestamps: () => ({ createdAt: "server-ts", updatedAt: "server-ts" }),
     updatedTimestamp: () => ({ updatedAt: "server-ts" }),
   });

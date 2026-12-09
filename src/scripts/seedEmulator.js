@@ -18,8 +18,9 @@ if (!emulatorHost || !/^(localhost|127\.0\.0\.1):\d+$/.test(emulatorHost)) {
 // is pointed at the emulator explicitly.
 delete process.env.FIRESTORE_EMULATOR_HOST;
 
-const fs = require("fs");
-const admin = require("firebase-admin");
+const fs = require("node:fs");
+const { initializeApp, cert } = require("firebase-admin/app");
+const { getFirestore } = require("firebase-admin/firestore");
 
 const COLLECTIONS = [
   "cities",
@@ -34,11 +35,11 @@ const COLLECTIONS = [
 ];
 
 const serviceAccount = JSON.parse(fs.readFileSync(process.env.FIREBASE_SERVICE_ACCOUNT_PATH, "utf8"));
-const prodApp = admin.initializeApp({ credential: admin.credential.cert(serviceAccount) }, "prod-read");
-const emuApp = admin.initializeApp({ projectId: serviceAccount.project_id }, "emulator");
+const prodApp = initializeApp({ credential: cert(serviceAccount) }, "prod-read");
+const emuApp = initializeApp({ projectId: serviceAccount.project_id }, "emulator");
 
-const prod = prodApp.firestore();
-const emu = emuApp.firestore();
+const prod = getFirestore(prodApp);
+const emu = getFirestore(emuApp);
 emu.settings({ host: emulatorHost, ssl: false });
 
 /** Copies one collection, and every subcollection under its documents, into the emulator. */

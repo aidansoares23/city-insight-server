@@ -1,6 +1,5 @@
 const { describe, it, beforeEach } = require("node:test");
 const assert = require("node:assert/strict");
-const path = require("node:path");
 const { setMock } = require("./helpers");
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -27,10 +26,10 @@ setMock("src/config/firebase.js", {
   },
   admin: {},
 });
-setMock("src/utils/timestamps.js", { updatedTimestamp: () => ({ updatedAt: "server-ts" }) });
+setMock("src/lib/timestamps.js", { updatedTimestamp: () => ({ updatedAt: "server-ts" }) });
 const rescored = [];
-setMock("src/utils/cityStats.js", {
-  ...require("../src/utils/cityStats.js"),
+setMock("src/services/cityStats.js", {
+  ...require("../src/services/cityStats"),
   async recomputeCityLivabilityWithNorms(id) { rescored.push(id); return { version: "v1", score: 50 }; },
 });
 let invalidated = 0;

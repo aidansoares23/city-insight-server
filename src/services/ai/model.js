@@ -30,8 +30,9 @@ async function createMessage(params, { feature } = {}) {
  * the request (used when the browser goes away mid-answer).
  */
 async function streamMessage(params, { onText, signal, feature } = {}) {
+  let stream;
   try {
-    const stream = anthropicClient.messages.stream({ model: AI_MODEL, ...params }, signal ? { signal } : undefined);
+    stream = anthropicClient.messages.stream({ model: AI_MODEL, ...params }, signal ? { signal } : undefined);
     for await (const event of stream) {
       if (event.type === "content_block_delta" && event.delta?.type === "text_delta" && event.delta.text) {
         onText?.(event.delta.text);
@@ -41,7 +42,12 @@ async function streamMessage(params, { onText, signal, feature } = {}) {
     recordUsage(response?.usage, { model: response?.model || AI_MODEL, feature });
     return response;
   } catch (err) {
-    if (signal?.aborted) throw err;
+    if (signal?.aborted) {
+      // Cancelled mid-answer: the tokens so far are still billed, so count them.
+      const partial = stream?.currentMessage;
+      if (partial?.usage) recordUsage(partial.usage, { model: partial.model || AI_MODEL, feature });
+      throw err;
+    }
     console.error(`[anthropic] stream failed (status ${err?.status ?? "n/a"}):`, err?.message);
     throw new AppError("The AI assistant is temporarily unavailable. Please try again shortly.", {
       status: 503,

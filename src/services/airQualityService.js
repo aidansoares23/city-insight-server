@@ -124,4 +124,4 @@ async function fetchCityAirQuality(lat, lng) {
   return { pm25Avg: Math.round(pm25Avg * 10) / 10, aqiValue };
 }
 
-module.exports = { fetchCityAirQuality, pm25ToAqi };
+module.exports = { fetchCityAirQuality };

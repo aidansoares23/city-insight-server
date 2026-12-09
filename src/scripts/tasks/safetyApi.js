@@ -1,6 +1,6 @@
 const { db } = require("../../config/firebase");
 const { fetchAgenciesByState, fetchOffenseRates } = require("../../services/fbiService");
-const { upsertCityMetrics } = require("../../utils/cityMetrics");
+const { upsertCityMetrics } = require("../../services/cityMetrics");
 const { toNumOrNull } = require("../../lib/numbers");
 const { YEARS_TO_AVG, WEIGHT_VIOLENT, WEIGHT_PROPERTY, RATE_AT_ZERO, computeSafetyScore } = require("../lib/safetyCalibration");
 

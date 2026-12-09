@@ -1,18 +1,14 @@
 const { rateLimit, ipKeyGenerator } = require("express-rate-limit");
 
 const { NODE_ENV } = require("../config/env");
-const { db, admin } = require("../config/firebase");
+const { sendError } = require("../lib/errors");
+const { takeAiQuota, nextResetAt, AI_DAILY_USER_LIMIT } = require("../services/ai/quota");
 
 const FIFTEEN_MIN = 15 * 60 * 1000;
 
 /** express-rate-limit handler that returns a 429 JSON error response. */
 function handler(req, res) {
-  res.status(429).json({
-    error: {
-      code: "RATE_LIMITED",
-      message: "Too many requests. Please slow down and try again later.",
-    },
-  });
+  sendError(res, 429, "RATE_LIMITED", "Too many requests. Please slow down and try again later.");
 }
 
 /**
@@ -64,37 +60,6 @@ const aiLimiter = perIpLimiter(20);
 // City summaries can trigger a paid AI generation on a cache miss.
 const summaryLimiter = perIpLimiter(60);
 
-// ---------------------------------------------------------------------------
-// Per-user daily AI quota — enforced in addition to the IP-based aiLimiter.
-// Persisted in Firestore (collection: aiQuota, doc: userId) so the quota
-// survives server restarts. Resets at midnight UTC.
-// ---------------------------------------------------------------------------
-const AI_DAILY_USER_LIMIT = 50;
-
-/**
- * Uses one of the user's daily AI questions. Returns how many are left after this
- * one, or -1 when the limit was already reached (nothing is used then).
- *
- * Read and increment happen in one transaction, so two questions sent at the same
- * moment can't both pass at 49: Firestore retries the loser with the new count.
- */
-async function takeAiQuota(userId, { now = Date.now(), resetAt, database = db } = {}) {
-  const ref = database.collection("aiQuota").doc(userId);
-  return database.runTransaction(async (tx) => {
-    const snap = await tx.get(ref);
-    const data = snap.exists ? snap.data() : null;
-    if (!data || now >= Number(data.resetAt)) {
-      // First question today, or yesterday's window has passed.
-      tx.set(ref, { count: 1, resetAt });
-      return AI_DAILY_USER_LIMIT - 1;
-    }
-    const count = Number(data.count) || 0;
-    if (count >= AI_DAILY_USER_LIMIT) return -1;
-    tx.update(ref, { count: admin.firestore.FieldValue.increment(1) });
-    return AI_DAILY_USER_LIMIT - count - 1;
-  });
-}
-
 /**
  * Express middleware: enforces a per-user daily AI query quota.
  * Must be placed after requireAuth so req.user is populated.
@@ -106,19 +71,15 @@ async function userAiQuotaMiddleware(req, res, next) {
   if (!userId) return next(); // unauthenticated — let requireAuth handle it
 
   const now = Date.now();
-  const nextMidnightUtc = new Date();
-  nextMidnightUtc.setUTCHours(24, 0, 0, 0);
-  const resetAt = nextMidnightUtc.getTime();
-
   try {
-    const remaining = await takeAiQuota(userId, { now, resetAt });
+    const remaining = await takeAiQuota(userId, { now, resetAt: nextResetAt(now) });
     if (remaining < 0) {
-      return res.status(429).json({
-        error: {
-          code: "DAILY_AI_LIMIT",
-          message: `You’ve asked ${AI_DAILY_USER_LIMIT} questions today, the daily limit. You can ask more after midnight UTC.`,
-        },
-      });
+      return sendError(
+        res,
+        429,
+        "DAILY_AI_LIMIT",
+        `You’ve asked ${AI_DAILY_USER_LIMIT} questions today, the daily limit. You can ask more after midnight UTC.`,
+      );
     }
     res.locals.aiRemaining = Math.max(0, remaining);
     return next();
@@ -129,4 +90,4 @@ async function userAiQuotaMiddleware(req, res, next) {
   }
 }
 
-module.exports = { apiLimiter, authLimiter, aiLimiter, summaryLimiter, userAiQuotaMiddleware, takeAiQuota, AI_DAILY_USER_LIMIT, clientIp };
+module.exports = { apiLimiter, authLimiter, aiLimiter, summaryLimiter, userAiQuotaMiddleware, clientIp };

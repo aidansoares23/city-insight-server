@@ -62,10 +62,10 @@ beforeEach(() => {
     "livability_config/norms": NORMS,
   });
   setMock("src/config/firebase.js", { db, admin: { firestore: { Timestamp: { now: () => "now" } } } });
-  setMock("src/utils/timestamps.js", { updatedTimestamp: () => ({}), serverTimestamps: () => ({}) });
+  setMock("src/lib/timestamps.js", { updatedTimestamp: () => ({}), serverTimestamps: () => ({}) });
   setMock("src/services/cityService.js", { invalidateCityListCache() {}, invalidateCityDetailsCache() {} });
   setMock("src/services/livabilityRefresh.js", { maybeRefreshLivability() {} });
-  fresh("src/utils/cityStats.js");
+  fresh("src/services/cityStats.js");
   svc = fresh("src/services/reviewService.js");
 });
 

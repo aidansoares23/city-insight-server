@@ -1,6 +1,5 @@
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
-const path = require("node:path");
 const { setMock } = require("./helpers");
 
 function snap(data) {
@@ -42,7 +41,7 @@ function load({ docs = {}, aiEnabled = true, modelImpl } = {}) {
       return { text: " A fine city. " };
     },
   });
-  setMock("src/services/aiQueryService.js", {
+  setMock("src/services/ai/queryService.js", {
     async getCity(name) {
       // Fuzzy, like the real thing: "sa" would match San Jose.
       return {

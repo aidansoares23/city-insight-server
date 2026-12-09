@@ -1,6 +1,5 @@
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
-const path = require("node:path");
 const { setMock } = require("./helpers");
 
 function makeCityDoc(id, fields = {}) {
@@ -80,7 +79,7 @@ function loadCityService(cityDocs, statsSnaps, metricsSnaps) {
   };
 
   setMock("src/config/firebase.js", { db: dbMock, admin: adminMock });
-  setMock("src/utils/timestamps.js", {
+  setMock("src/lib/timestamps.js", {
     updatedTimestamp: () => ({ updatedAt: "server-ts" }),
   });
   setMock("src/lib/numbers.js", {
@@ -89,14 +88,14 @@ function loadCityService(cityDocs, statsSnaps, metricsSnaps) {
     medianRentToAffordability10: () => null,
     normalizeSafetyTo10: (v) => v,
   });
-  setMock("src/utils/cityMetrics.js", {
+  setMock("src/services/cityMetrics.js", {
     getCityMetrics: async () => ({
       cityId: "x", medianRent: null, costScore: null,
       population: null, safetyScore: null, crimeIndexPer100k: null, meta: null,
     }),
     upsertCityMetrics: async () => ({}),
   });
-  setMock("src/utils/cityStats.js", {
+  setMock("src/services/cityStats.js", {
     computeAveragesFromStats: () => ({ count: 0, averages: {} }),
   });
   setMock("src/lib/firestore.js", {

@@ -7,21 +7,6 @@ const MAX_SESSION_MESSAGES = 40; // 20 user + 20 assistant turns
 /** Session ids are server-issued UUIDs. */
 const SESSION_ID_RE = /^[0-9a-f-]{36}$/;
 
-/**
- * Fetches the persisted message history for a session.
- * Returns an empty array when the session does not exist or on read error,
- * so callers can treat missing and new sessions identically.
- */
-async function loadSessionMessages(sessionId) {
-  try {
-    const snap = await db.collection(SESSIONS).doc(sessionId).get();
-    return snap.exists ? (snap.data().messages ?? []) : [];
-  } catch (err) {
-    console.error("[ai_sessions] load failed:", err.message);
-    return [];
-  }
-}
-
 /** Returns the raw session document data, or null if it doesn't exist. */
 async function getSession(sessionId) {
   const snap = await db.collection(SESSIONS).doc(sessionId).get();
@@ -106,7 +91,6 @@ async function writeAuditLog({ query, response, toolCallTrace, sessionId, userId
 
 module.exports = {
   SESSION_ID_RE,
-  loadSessionMessages,
   getSession,
   saveSessionMessages,
   writeAuditLog,

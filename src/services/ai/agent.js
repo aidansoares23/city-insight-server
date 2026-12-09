@@ -1,6 +1,6 @@
-const { AI_TOOLS } = require("../../lib/aiTools");
+const { AI_TOOLS } = require("./tools");
 const { AppError } = require("../../lib/errors");
-const { getCity, aggregateReviews, compareCities, rankCities, filterCities } = require("../aiQueryService");
+const { getCity, aggregateReviews, compareCities, rankCities, filterCities } = require("./queryService");
 const { fetchAllCityRows } = require("../cityService");
 const { detectRankingMetric, detectRankingOrder, detectStateFilter, mentionsKnownCity } = require("./intent");
 const { cityLinesFromRows, buildSystemPrompt } = require("./prompt");
@@ -310,4 +310,4 @@ async function answerQuery({ userQuery, history = [], onEvent = null, signal = n
   };
 }
 
-module.exports = { answerQuery, executeTool, referencedCities, toModelHistory, statusFor, MAX_AGENTIC_TURNS };
+module.exports = { answerQuery, referencedCities, toModelHistory, statusFor };

@@ -2,7 +2,7 @@ const { admin, db } = require("../config/firebase");
 const { AI_ENABLED } = require("../config/env");
 const { notFound, serviceUnavailable } = require("../lib/errors");
 const { createMessage, firstText, isRefusal, AI_MODEL } = require("./ai/model");
-const { getCity, aggregateReviews } = require("./aiQueryService");
+const { getCity, aggregateReviews } = require("./ai/queryService");
 
 /** A summary is regenerated once this many new reviews have arrived since it was written. */
 const REGENERATE_REVIEW_THRESHOLD = 50;

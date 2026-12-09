@@ -86,4 +86,4 @@ async function logoutAll(req, res) {
   res.json({ ok: true });
 }
 
-module.exports = { login, logout, logoutAll, cookieOptions };
+module.exports = { login, logout, logoutAll };

@@ -1,6 +1,6 @@
 const { db, admin } = require("../config/firebase");
-const { computeAveragesFromStats } = require("../utils/cityStats");
-const { getCityMetrics } = require("../utils/cityMetrics");
+const { computeAveragesFromStats } = require("./cityStats");
+const { getCityMetrics } = require("./cityMetrics");
 const { tsToIso, buildNextCursorFromDoc } = require("../lib/firestore");
 const { parseLimit, toNumOrNull, medianRentToAffordability10, normalizeSafetyTo10 } = require("../lib/numbers");
 const { notFound } = require("../lib/errors");

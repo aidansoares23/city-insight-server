@@ -20,7 +20,7 @@ const { requireAuth } = require("../middleware/requireAuth");
 const { optionalAuth } = require("../middleware/optionalAuth");
 const { validateSlugParam } = require("../middleware/validateSlug");
 const { summaryLimiter } = require("../middleware/rateLimiter");
-const { rejectSuspended } = require("../services/admin/suspension");
+const { rejectSuspended } = require("../middleware/rejectSuspended");
 const { isDocId } = require("../lib/ids");
 const { notFound } = require("../lib/errors");
 

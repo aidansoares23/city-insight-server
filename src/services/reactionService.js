@@ -1,5 +1,5 @@
 const { db } = require("../config/firebase");
-const { serverTimestamps, updatedTimestamp } = require("../utils/timestamps");
+const { serverTimestamps, updatedTimestamp } = require("../lib/timestamps");
 const { AppError } = require("../lib/errors");
 
 const COLLECTION = "review_reactions";

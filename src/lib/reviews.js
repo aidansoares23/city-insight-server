@@ -91,7 +91,6 @@ function normalizeIncomingComment(comment) {
 
 module.exports = {
   REQUIRED_RATING_KEYS,
-  MAX_COMMENT_LEN,
   makeReviewId,
   validateReviewBody,
   normalizeIncomingRatings,

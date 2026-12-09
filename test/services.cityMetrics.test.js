@@ -1,6 +1,5 @@
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
-const path = require("node:path");
 const { setMock } = require("./helpers");
 
 function loadCityMetrics(dbMock) {
@@ -11,7 +10,7 @@ function loadCityMetrics(dbMock) {
   };
 
   setMock("src/config/firebase.js", { db: dbMock, admin: adminMock });
-  setMock("src/utils/timestamps.js", {
+  setMock("src/lib/timestamps.js", {
     updatedTimestamp: () => ({ updatedAt: "__server_ts__" }),
   });
   setMock("src/lib/numbers.js", {
@@ -27,9 +26,9 @@ function loadCityMetrics(dbMock) {
     buildNamespacedMetaUpdate: () => null,
   });
 
-  const p = require.resolve("../src/utils/cityMetrics");
+  const p = require.resolve("../src/services/cityMetrics");
   delete require.cache[p];
-  return require("../src/utils/cityMetrics");
+  return require("../src/services/cityMetrics");
 }
 
 // ─── getCityMetrics ───────────────────────────────────────────────────────────
@@ -161,7 +160,7 @@ describe("upsertCityMetrics", () => {
                 return { exists: true, data() { return { medianRent: 1800 }; } };
               },
               async set() {},
-              collection(subName) {
+              collection() {
                 return {
                   async add(data) { snapshots.push(data); },
                 };

@@ -7,10 +7,11 @@ const {
 } = require("./authHelpers");
 const { passesCsrfLite, sendCsrfError } = require("./csrf");
 const { isSessionCurrent } = require("../services/sessionRevocation");
+const { sendError } = require("../lib/errors");
 
 /** Writes a 401 UNAUTHENTICATED response. */
 function sendUnauthenticated(res, message) {
-  return res.status(401).json({ error: { code: "UNAUTHENTICATED", message } });
+  return sendError(res, 401, "UNAUTHENTICATED", message);
 }
 
 /**

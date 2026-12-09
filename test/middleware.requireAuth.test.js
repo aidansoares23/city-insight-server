@@ -1,6 +1,5 @@
 const { describe, it, before } = require("node:test");
 const assert = require("node:assert/strict");
-const path = require("node:path");
 const jwt = require("jsonwebtoken");
 const { setMock } = require("./helpers");
 

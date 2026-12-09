@@ -1,6 +1,5 @@
-const { describe, it, beforeEach } = require("node:test");
+const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
-const path = require("node:path");
 const { setMock } = require("./helpers");
 
 function makeFakeTs() {
@@ -12,7 +11,7 @@ function loadMeService({ dbMock, deleteMyReviewForCity }) {
     db: dbMock,
     admin: { firestore: { FieldValue: { serverTimestamp: () => "server-ts" } } },
   });
-  setMock("src/utils/timestamps.js", {
+  setMock("src/lib/timestamps.js", {
     updatedTimestamp: () => ({ updatedAt: "server-ts" }),
     serverTimestamps: () => ({ createdAt: "server-ts", updatedAt: "server-ts" }),
   });
@@ -339,7 +338,6 @@ describe("meService.upsertMeFromAuthClaims", () => {
   });
 
   it("updates an existing user doc (created: false)", async () => {
-    let getCallCount = 0;
 
     const dbMock = {
       collection() {
@@ -347,7 +345,6 @@ describe("meService.upsertMeFromAuthClaims", () => {
           doc() {
             return {
               async get() {
-                getCallCount++;
                 return {
                   exists: true,
                   data() { return { uid: "sub-2", email: "b@c.com" }; },

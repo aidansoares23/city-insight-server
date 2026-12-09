@@ -101,4 +101,4 @@ function indexPlacesBySlug(rows, stateAbbr) {
   return bySlug;
 }
 
-module.exports = { fetchAcsPlacesByState, indexPlacesBySlug, acsNumber, STATE_FIPS, ACS_YEAR };
+module.exports = { fetchAcsPlacesByState, indexPlacesBySlug, acsNumber, ACS_YEAR };

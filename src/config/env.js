@@ -79,6 +79,8 @@ if (!process.env.CLIENT_ORIGINS && NODE_ENV === "production") {
 // Raise to 2 if requests arrive via the Vercel /api rewrite and req.ip should be
 // the visitor rather than Vercel — but only if Render never receives direct
 // traffic, since a higher value lets direct callers spoof X-Forwarded-For.
+const PORT = Number(process.env.PORT) || 3000;
+
 const TRUST_PROXY_HOPS = Math.max(0, Number.parseInt(process.env.TRUST_PROXY_HOPS ?? "1", 10) || 0);
 
 module.exports = {
@@ -94,4 +96,5 @@ module.exports = {
   OPENAQ_API_KEY,
   CLIENT_ORIGINS,
   TRUST_PROXY_HOPS,
+  PORT,
 };

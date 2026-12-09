@@ -3,12 +3,14 @@
  * Capped at MAX_PER_MINUTE writes so an outage can't flood the collection.
  * Never throws.
  */
+const { NODE_ENV } = require("../../config/env");
+
 const MAX_PER_MINUTE = 20;
 let windowStart = 0;
 let writtenInWindow = 0;
 
 function recordServerError({ method, path, status, code, message, requestId, userId }) {
-  if (process.env.NODE_ENV === "test") return;
+  if (NODE_ENV === "test") return; // tests never write logs to a real database
   const now = Date.now();
   if (now - windowStart > 60_000) {
     windowStart = now;
@@ -36,4 +38,4 @@ function recordServerError({ method, path, status, code, message, requestId, use
   }
 }
 
-module.exports = { recordServerError, MAX_PER_MINUTE };
+module.exports = { recordServerError };

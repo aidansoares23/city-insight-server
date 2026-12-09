@@ -1,5 +1,5 @@
 const { db } = require("../../config/firebase");
-const { recomputeCityStatsFromReviews } = require("../../utils/cityStats");
+const { recomputeCityStatsFromReviews } = require("../../services/cityStats");
 
 /**
  * Recomputes `city_stats` from the reviews collection for one or all cities.

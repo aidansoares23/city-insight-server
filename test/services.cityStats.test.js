@@ -1,7 +1,6 @@
 // test/utils.cityStats.test.js
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const path = require("node:path");
 const { setMock } = require("./helpers");
 
 // Mock firebase and timestamps before requiring cityStats
@@ -10,7 +9,7 @@ setMock("src/config/firebase.js", {
   db: {},
   admin: { firestore: { FieldValue: { serverTimestamp: () => "server-ts" } } },
 });
-setMock("src/utils/timestamps.js", {
+setMock("src/lib/timestamps.js", {
   updatedTimestamp: () => ({ updatedAt: "server-ts" }),
   serverTimestamps: () => ({ createdAt: "server-ts", updatedAt: "server-ts" }),
 });
@@ -27,7 +26,7 @@ const {
   computeLivabilityFromNorms,
   computeLivabilityNorms,
   computeLivability,
-} = require("../src/utils/cityStats");
+} = require("../src/services/cityStats");
 
 const ALL_KEYS = ["safety", "affordability", "walkability", "cleanliness", "overall"];
 const VALID_SUMS = { safety: 7, affordability: 5, walkability: 4, cleanliness: 8, overall: 6 };

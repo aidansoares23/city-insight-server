@@ -1,5 +1,5 @@
 const { db } = require("../config/firebase");
-const { updatedTimestamp } = require("./timestamps");
+const { updatedTimestamp } = require("../lib/timestamps");
 const {
   toFiniteNumber,
   clamp0to100,

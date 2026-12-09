@@ -8,7 +8,6 @@ const {
   makeReviewId,
   validateReviewBody,
   normalizeIncomingRatings,
-  normalizeIncomingComment,
 } = require("../src/lib/reviews");
 
 const VALID_RATINGS = { safety: 7, affordability: 5, walkability: 4, cleanliness: 8, overall: 6 };

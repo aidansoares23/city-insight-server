@@ -1,9 +1,7 @@
 require("dotenv").config();
 
 const app = require("./app");
-const { CLIENT_ORIGINS } = require("./config/env");
-
-const PORT = Number(process.env.PORT) || 3000;
+const { CLIENT_ORIGINS, PORT } = require("./config/env");
 
 const server = app.listen(PORT, "0.0.0.0", () => {
   console.log(`City Insight API listening on port ${PORT}`);

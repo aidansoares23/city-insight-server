@@ -1,3 +1,5 @@
+const { NODE_ENV } = require("../../config/env");
+
 /**
  * Token usage and estimated cost of Claude calls.
  *
@@ -62,7 +64,7 @@ const dayKey = (date = new Date()) => date.toISOString().slice(0, 10);
 
 /** Fire-and-forget: adds one call to today's totals. Never throws. */
 function recordUsage(usage, { model, feature = "other" } = {}) {
-  if (process.env.NODE_ENV === "test" || !usage) return;
+  if (NODE_ENV === "test" || !usage) return; // tests never write usage to a real database
   try {
     const { db, admin } = require("../../config/firebase");
     const inc = admin.firestore.FieldValue.increment;
@@ -90,4 +92,4 @@ function recordUsage(usage, { model, feature = "other" } = {}) {
   }
 }
 
-module.exports = { PRICES, priceFor, tokensOf, costUsd, addUsage, recordUsage, dayKey };
+module.exports = { priceFor, costUsd, addUsage, recordUsage, dayKey };

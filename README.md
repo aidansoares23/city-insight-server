@@ -80,15 +80,19 @@ src/
 │   │   ├── intent.js       # Pure: ranking metric / order / state detection
 │   │   ├── model.js        # Anthropic call wrapper; upstream errors → 503 AI_UNAVAILABLE
 │   │   ├── prompt.js       # System prompt + city-line sanitizing
+│   │   ├── queryService.js # Tool implementations (getCity, rankCities, filterCities, …)
+│   │   ├── quota.js        # Per-user daily question quota (transactional, aiQuota)
 │   │   ├── sessionStore.js # ai_sessions history (titles, list, delete) + ai_logs audit writes
+│   │   ├── tools.js        # Anthropic tool definitions
 │   │   └── usage.js        # Token usage → estimated cost; daily totals in ai_usage_daily
 │   ├── admin/
 │   │   ├── adminService.js # Overview, review moderation, data tools, users (all audited)
 │   │   ├── errorLog.js     # Rate-capped 5xx log for the admin overview
-│   │   └── suspension.js   # Cached suspended-user set + rejectSuspended middleware
-│   ├── aiQueryService.js   # AI tool implementations (getCity, rankCities, filterCities, …)
+│   │   └── suspension.js   # Cached suspended-user set (users + suspended_users)
 │   ├── aiSummaryService.js # City snapshot generation + caching (exact-slug, deduped)
+│   ├── cityMetrics.js      # Objective metrics with pipeline ownership model
 │   ├── cityService.js      # City list/search/sort, details, attractions, recommendations
+│   ├── cityStats.js        # Aggregation math, livability formulas (v0 fallback, v3), norms
 │   ├── livabilityRefresh.js # Recompute ranges + rescore every city; daily refresh; norms read
 │   ├── meService.js        # Profile, review history, favorites, account deletion
 │   ├── reactionService.js  # Review reactions
@@ -100,29 +104,28 @@ src/
 │   ├── csrf.js             # CSRF-lite X-Requested-With check
 │   ├── errorHandlers.js    # 404 handler + central error formatter (hides 5xx detail in prod)
 │   ├── optionalAuth.js     # Sets req.user if signed in, never 401s
-│   ├── rateLimiter.js      # Per-IP limiters + per-user daily AI quota (transactional)
+│   ├── rateLimiter.js      # Per-IP limiters + the daily AI quota check (services/ai/quota)
+│   ├── rejectSuspended.js  # 403 ACCOUNT_SUSPENDED on posting routes
 │   ├── requestContext.js   # X-Request-Id + one JSON log line per request
 │   ├── requireAdmin.js     # requireAuth + ADMIN_EMAILS allowlist
 │   ├── requireAuth.js      # Session + revocation + CSRF-lite enforcement, dev bypass
 │   └── validateSlug.js     # router.param handler: normalize :slug, 404 malformed ones
-├── utils/
-│   ├── cityMetrics.js      # Objective metrics with pipeline ownership model
-│   ├── cityStats.js        # Aggregation math, livability formulas (v0 fallback, v1 legacy, v3), norms
-│   └── timestamps.js       # serverTimestamps / updatedTimestamp helpers
-├── lib/                    # Pure utilities
+├── lib/                    # Small helpers with no Firestore reads or writes
 │   ├── adminAccess.js      # isAdminUser(user, allowlist)
-│   ├── aiTools.js          # Anthropic tool definitions
-│   ├── errors.js           # AppError + badRequest/notFound/… helpers
+│   ├── errors.js           # AppError + badRequest/notFound/… helpers, sendError for middleware
+│   ├── ids.js              # isDocId: safe Firestore document ids
 │   ├── firestore.js        # Timestamp + cursor helpers
 │   ├── meta.js             # Namespaced metadata builder for metrics pipelines
 │   ├── numbers.js          # toNumOrNull, clamp, rangeScore, …
 │   ├── objects.js          # isPlainObject
 │   ├── reviews.js          # Review validation, deterministic ID (HMAC-SHA-256)
 │   ├── slugs.js            # Slug validation/normalization, Census name → slug
+│   ├── timestamps.js       # serverTimestamps / updatedTimestamp helpers
 │   └── ttlCache.js         # In-memory TTL cache with size cap + in-flight dedupe
 └── scripts/                # Admin CLI (`npm run admin -- <command>`) and the dev emulator seed
     ├── ci.js               # The admin CLI (commander); not CI
     ├── seedEmulator.js     # npm run dev:seed: copies production into the local emulator
+    ├── restoreEmulatorFromBackups.js # npm run dev:restore: rebuilds it from ../backups, no prod reads
     ├── lib/                # initAdmin, safetyCalibration
     └── tasks/              # metrics, safety(-api), air-quality, stats, livability, attractions, summaries, run
 
@@ -163,8 +166,7 @@ A request travels through four layers:
 routes/        Declares the URL pattern and attaches middleware (requireAuth, optionalAuth)
 controllers/   Parses + validates the HTTP request, calls a service, shapes the response
 services/      Business logic, Firestore reads/writes, transactions
-lib/           Pure functions — no I/O, fully unit-testable
-utils/         Scoring math (pure) plus the Firestore helpers that apply it
+lib/           Small helpers with no Firestore access, fully unit-testable
 ```
 
 **Adding a new endpoint:**
@@ -200,7 +202,7 @@ Client                        Server                       Google
 
 **To add a new pipeline (e.g. `walkabilitySync` that writes `walkabilityScore`):**
 
-1. Register it in `utils/cityMetrics.js`:
+1. Register it in `services/cityMetrics.js`:
 
 ```js
 const OWNERS = {
@@ -214,7 +216,7 @@ const OWNERS = {
 
 3. Wire the task into `src/scripts/tasks/run.js` and the CLI in `src/scripts/ci.js`.
 
-4. If the new score should affect livability, update the formula in `utils/cityStats.js` and adjust the weights (they are renormalized automatically when signals are missing, so existing cities without the new data won't break). Run `livability --all` to recompute norms after adding the new signal.
+4. If the new score should affect livability, update the formula in `services/cityStats.js` and adjust the weights (they are renormalized automatically when signals are missing, so existing cities without the new data won't break). Run `livability --all` to recompute norms after adding the new signal.
 
 Each pipeline run writes an immutable snapshot to `city_metrics/{slug}/snapshots` recording what changed, so you can audit or roll back individual pipeline updates.
 
@@ -291,8 +293,11 @@ openssl rand -hex 32   # use once for SESSION_JWT_SECRET, once for REVIEW_ID_SAL
 # Development: local Firestore emulator + auto-restart (needs Java and the Firebase CLI)
 npm run dev
 
-# Refresh the local copy of production data
+# Refresh the local copy of production data (~1,500 production reads; free tier is 50k/day)
 npm run dev:seed
+
+# Rebuild the local copy from ../backups instead, with no production reads
+npm run dev:restore
 
 # Development against the PRODUCTION database (writes are live; avoid)
 npm run dev:prod
@@ -303,7 +308,7 @@ npm start
 
 The server starts at `http://localhost:3000` (or `$PORT`).
 
-**Local data.** `npm run dev` runs the server inside the Firestore emulator. The first run copies production into it (`src/scripts/seedEmulator.js`: cities, metrics, stats, summaries, norms, reviews, reactions, users and their favorites; not AI logs, chats, quotas or usage). The copy lives in `.emulator-data/` (git-ignored) and changes made locally are saved back there on exit, never to production. Google sign-in works as normal and creates your user in the emulator. Ask still calls the real Anthropic API. Outside the emulator, a non-production server logs a warning that it is using the production database.
+**Local data.** `npm run dev` runs the server inside the Firestore emulator. The first run copies production into it (`src/scripts/seedEmulator.js`: cities, metrics, stats, summaries, norms, reviews, reactions, users and their favorites; not AI logs, chats, quotas or usage). The copy lives in `.emulator-data/` (git-ignored; a new copy only replaces it once complete) and changes made locally are saved back there on exit, never to production. Google sign-in works as normal and creates your user in the emulator. Ask still calls the real Anthropic API. Outside the emulator, a non-production server logs a warning that it is using the production database.
 
 **Health check:**
 
