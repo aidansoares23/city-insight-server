@@ -47,6 +47,9 @@ const CHANGES_CITY_LIST = new Set([
   "city-upsert", "city-upsert-batch", "run", "weekly-refresh",
 ]);
 program.hook("postAction", async (thisCommand, actionCommand) => {
+  // Whatever the command changed becomes one entry in the admin's data history.
+  const { flushRun } = require("../lib/history");
+  await flushRun(`cli: ${actionCommand.name()}`);
   if (!CHANGES_CITY_LIST.has(actionCommand.name()) || thisCommand.opts().dryRun) return;
   const { rebuildCityIndex } = require("../services/cityIndex");
   const rows = await rebuildCityIndex();

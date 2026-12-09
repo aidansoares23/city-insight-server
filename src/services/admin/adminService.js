@@ -25,6 +25,7 @@ const { dayKey } = require("../ai/usage");
 const { parseLimit } = require("../../lib/numbers");
 const { isValidSlug } = require("../../lib/slugs");
 const { refreshCityIndexRow } = require("../cityIndex");
+const { flushRun } = require("../../lib/history");
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const SERIES_DAYS = 14;
@@ -368,6 +369,7 @@ async function resyncCity({ source, cityId, dryRun = true } = {}, actor) {
 
   await upsertCityMetrics(slug, patch, { owner: spec.owner });
   const livability = await recomputeCityLivability(slug);
+  await flushRun(`admin resync (${source})`);
   await refreshCityIndexRow(slug);
   invalidateCityListCache();
   invalidateCityDetailsCache(slug);

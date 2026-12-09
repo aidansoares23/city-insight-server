@@ -2,6 +2,7 @@ const adminService = require("../services/admin/adminService");
 const { badRequest } = require("../lib/errors");
 
 const { isDocId } = require("../lib/ids");
+const dataHistory = require("../services/admin/dataHistory");
 
 function idParam(req, name) {
   const id = String(req.params[name] || "");
@@ -49,6 +50,16 @@ async function resyncCity(req, res) {
   res.json(await adminService.resyncCity({ source, cityId, dryRun: isDryRun(req.body) }, req.user));
 }
 
+/** GET /api/admin/data/runs — the last sync runs and what each changed. */
+async function listDataRuns(_req, res) {
+  res.json({ runs: await dataHistory.listDataRuns() });
+}
+
+/** GET /api/admin/data/history/:slug — one city's recent data history. */
+async function getCityHistory(req, res) {
+  res.json(await dataHistory.getCityHistory(req.params.slug));
+}
+
 /** GET /api/admin/users */
 async function listUsers(_req, res) {
   res.json(await adminService.listUsers());
@@ -73,6 +84,8 @@ module.exports = {
   deleteReview,
   runLivability,
   resyncCity,
+  listDataRuns,
+  getCityHistory,
   listUsers,
   resetAskQuota,
   setSuspended,
