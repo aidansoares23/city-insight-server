@@ -1,5 +1,6 @@
 const { db, admin } = require("../../config/firebase");
 const { fetchAllCategoryPlaces } = require("../../services/overpassService");
+const { noteRunChange } = require("../../lib/history");
 
 const SLEEP_MS = 5000; // 5s between cities — Overpass is a shared free service, be polite
 
@@ -73,6 +74,11 @@ async function taskAttractions({ cities, dryRun = false, verbose = false } = {})
       console.log(`[dry-run][attractions] would write ${city.id}: ${counts}`);
     } else {
       await ref.set(doc);
+      const names = (cats) => Object.values(cats || {}).flat().map((p) => p?.name).sort().join("|");
+      if (names(prev?.categories) !== names(categories)) {
+        const count = (cats) => Object.values(cats || {}).reduce((n, l) => n + (l?.length ?? 0), 0);
+        noteRunChange({ cityId: city.id, kind: "attractions", prev: { places: count(prev?.categories) }, next: { places: count(categories) } });
+      }
     }
 
     touchedCityIds.push(city.id);
