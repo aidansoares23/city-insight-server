@@ -214,7 +214,7 @@ async function getOverview({ now = Date.now() } = {}) {
     }),
     recentFeedback: feedbackSnap.docs.map((d) => {
       const f = d.data();
-      return { id: d.id, message: f.message, page: f.page, contact: f.contact, signedIn: Boolean(f.userId), at: tsToIso(f.createdAt) };
+      return { id: d.id, message: f.message, page: f.page, contact: f.contact, signedIn: f.signedIn === true || Boolean(f.userId), at: tsToIso(f.createdAt) };
     }),
     recentActions: actionsSnap.docs.map((d) => {
       const a = d.data();

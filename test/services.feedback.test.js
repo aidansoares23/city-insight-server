@@ -15,8 +15,8 @@ describe("feedbackService.submitFeedback", () => {
   });
 
   it("stores trimmed feedback with the page path only", async () => {
-    await svc.submitFeedback({ message: "  SLO ranks too low ", page: "/cities/slo?q=secret", contact: " me@x.com ", userId: "u1" });
-    assert.deepEqual(added, [["feedback", { message: "SLO ranks too low", page: "/cities/slo", contact: "me@x.com", userId: "u1", createdAt: "ts" }]]);
+    await svc.submitFeedback({ message: "  SLO ranks too low ", page: "/cities/slo?q=secret", contact: " me@x.com ", signedIn: true });
+    assert.deepEqual(added, [["feedback", { message: "SLO ranks too low", page: "/cities/slo", contact: "me@x.com", signedIn: true, createdAt: "ts" }]]);
   });
 
   it("rejects empty and overlong messages", async () => {
@@ -28,7 +28,7 @@ describe("feedbackService.submitFeedback", () => {
   it("drops a page that isn't a site path and keeps anonymous senders anonymous", async () => {
     await svc.submitFeedback({ message: "hello there", page: "https://evil.example/x" });
     assert.equal(added[0][1].page, null);
-    assert.equal(added[0][1].userId, null);
+    assert.equal(added[0][1].signedIn, false);
     assert.equal(added[0][1].contact, null);
   });
 });
