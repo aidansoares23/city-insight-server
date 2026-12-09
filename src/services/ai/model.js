@@ -1,6 +1,14 @@
 const { anthropicClient, AI_MODEL } = require("../../config/anthropic");
 const { AppError } = require("../../lib/errors");
-const { recordUsage } = require("./usage");
+const { recordUsage, costUsd } = require("./usage");
+const { assertWithinBudget, noteSpend } = require("./budget");
+
+/** Records a finished (or cancelled) call's tokens and its cost toward today's budget. */
+function account(usage, model, feature) {
+  if (!usage) return;
+  recordUsage(usage, { model, feature });
+  noteSpend(costUsd(usage, model));
+}
 
 /**
  * Calls the Anthropic Messages API with the app's model.
@@ -11,9 +19,10 @@ const { recordUsage } = require("./usage");
  * expired". So every upstream failure becomes a 503 AI_UNAVAILABLE here.
  */
 async function createMessage(params, { feature } = {}) {
+  await assertWithinBudget();
   try {
     const response = await anthropicClient.messages.create({ model: AI_MODEL, ...params });
-    recordUsage(response?.usage, { model: response?.model || AI_MODEL, feature });
+    account(response?.usage, response?.model || AI_MODEL, feature);
     return response;
   } catch (err) {
     console.error(`[anthropic] request failed (status ${err?.status ?? "n/a"}):`, err?.message);
@@ -30,6 +39,7 @@ async function createMessage(params, { feature } = {}) {
  * the request (used when the browser goes away mid-answer).
  */
 async function streamMessage(params, { onText, signal, feature } = {}) {
+  await assertWithinBudget();
   let stream;
   try {
     stream = anthropicClient.messages.stream({ model: AI_MODEL, ...params }, signal ? { signal } : undefined);
@@ -39,13 +49,13 @@ async function streamMessage(params, { onText, signal, feature } = {}) {
       }
     }
     const response = await stream.finalMessage();
-    recordUsage(response?.usage, { model: response?.model || AI_MODEL, feature });
+    account(response?.usage, response?.model || AI_MODEL, feature);
     return response;
   } catch (err) {
     if (signal?.aborted) {
       // Cancelled mid-answer: the tokens so far are still billed, so count them.
       const partial = stream?.currentMessage;
-      if (partial?.usage) recordUsage(partial.usage, { model: partial.model || AI_MODEL, feature });
+      account(partial?.usage, partial?.model || AI_MODEL, feature);
       throw err;
     }
     console.error(`[anthropic] stream failed (status ${err?.status ?? "n/a"}):`, err?.message);

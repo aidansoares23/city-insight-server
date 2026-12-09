@@ -62,6 +62,16 @@ if (!ANTHROPIC_API_KEY) {
 
 const AI_ENABLED = parseBool(process.env.AI_ENABLED ?? "true");
 
+/** Questions one signed-in user can ask per UTC day. */
+const AI_DAILY_USER_LIMIT = Math.max(1, Number.parseInt(process.env.AI_DAILY_USER_LIMIT ?? "10", 10) || 10);
+
+/**
+ * Site-wide ceiling on estimated Claude spend per UTC day, in USD. Once today's
+ * recorded spend reaches it, Ask and summary generation pause until midnight UTC.
+ * 0 turns the ceiling off.
+ */
+const AI_DAILY_BUDGET_USD = Math.max(0, Number.parseFloat(process.env.AI_DAILY_BUDGET_USD ?? "2") || 0);
+
 const OPENAQ_API_KEY = String(process.env.OPENAQ_API_KEY || "").trim();
 if (!OPENAQ_API_KEY) {
   console.warn("OPENAQ_API_KEY is not set. Air quality sync will fail.");
@@ -93,6 +103,8 @@ module.exports = {
   CENSUS_API_KEY,
   ANTHROPIC_API_KEY,
   AI_ENABLED,
+  AI_DAILY_USER_LIMIT,
+  AI_DAILY_BUDGET_USD,
   OPENAQ_API_KEY,
   CLIENT_ORIGINS,
   TRUST_PROXY_HOPS,

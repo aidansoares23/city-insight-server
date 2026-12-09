@@ -265,7 +265,7 @@ describe("takeAiQuota", () => {
   let takeAiQuota;
   let LIMIT;
   beforeEach(() => {
-    setMock("src/config/env", { NODE_ENV: "test" });
+    setMock("src/config/env", { NODE_ENV: "test", AI_DAILY_USER_LIMIT: 10 });
     setMock("src/config/firebase.js", {
       db: {},
       admin: { firestore: { FieldValue: { increment: (n) => ({ inc: n }) } } },
