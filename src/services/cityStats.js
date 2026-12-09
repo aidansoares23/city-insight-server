@@ -12,6 +12,7 @@ const {
 const { isPlainObject } = require("../lib/objects");
 const { REQUIRED_RATING_KEYS: RATING_KEYS } = require("../lib/reviews");
 const { recordChange } = require("../lib/history");
+const { BALANCED } = require("../lib/livabilityWeights");
 
 /** Coerces all rating keys to finite numbers; missing or non-numeric values become `0` (safe for aggregation). */
 function normalizeRatings(ratings) {
@@ -117,6 +118,11 @@ function computeLivabilityV0({ averages, metrics }) {
  *   30%  safety score        (min–max ranked across all cities with safety data)
  *   15%  rent affordability  (min–max ranked, inverted: lower rent and rent-to-income score higher)
  *   10%  air quality (AQI)   (min–max ranked, inverted: lower AQI = better air = higher score)
+ * (the v1–v5 split; v6 below adds climate)
+ *
+ * v6 (norms carry `comfortableDays`) adds climate: comfortable days a year (NOAA normals),
+ * min–max ranked. The balanced weights become 9/6/3/2/3, about 39/26/13/9/13. A city with
+ * no climate data is scored on the other parts, as before.
  *
  * Norms are pre-computed by the livability pipeline and stored in `livability_config/norms`.
  *
@@ -134,7 +140,7 @@ function computeLivabilityV0({ averages, metrics }) {
  * review nudges a city up instead of swinging it down toward the site average.
  * In every version rent-to-income uses median family income when the data has it.
  *
- * @returns {{ version: "v1"|"v3"|"v5", score: number|null, parts?: object }}
+ * @returns {{ version: "v1"|"v3"|"v5"|"v6", score: number|null, parts?: object }}
  */
 function computeLivabilityFromNorms({ averages, metrics, norms, count = null }) {
   const modern = Boolean(norms?.reviewPrior || norms?.rentToIncome);
@@ -182,6 +188,12 @@ function computeLivabilityFromNorms({ averages, metrics, norms, count = null }) 
       ? rangeScoreInverted(rawAqi, aqiNorm.min, aqiNorm.max)
       : null;
 
+  // v6: climate, ranked by comfortable days a year. Only the v5+ blend uses it.
+  const rawComfy = toFiniteNumber(metrics?.comfortableDays, NaN);
+  const comfyNorm = norms?.comfortableDays;
+  const climateScore =
+    earned && Number.isFinite(rawComfy) && comfyNorm ? rangeScore(rawComfy, comfyNorm.min, comfyNorm.max) : null;
+
   const signals = [
     { score: reviewScore, weight: 0.45 },
     { score: safetyScore, weight: 0.30 },
@@ -189,15 +201,16 @@ function computeLivabilityFromNorms({ averages, metrics, norms, count = null }) 
     { score: aqiScore,    weight: 0.10 },
   ].filter((signal) => signal.score != null);
 
-  const version = modern ? (earned ? "v5" : "v3") : "v1";
+  const version = modern ? (earned ? (comfyNorm ? "v6" : "v5") : "v3") : "v1";
   if (signals.length === 0) return { version, score: null };
 
   let score;
   if (earned) {
     score = Math.round(
       blendParts(
-        { reviews: reviewScore, safety: safetyScore, affordability: rentScore, air: aqiScore },
-        BALANCED_SHARES,
+        { reviews: reviewScore, safety: safetyScore, affordability: rentScore, air: aqiScore, climate: climateScore },
+        // Climate counts only where it's known, so v5 norms (no climate yet) score as before.
+        climateScore != null ? BALANCED_SHARES : { ...BALANCED_SHARES, climate: 0 },
         reviewConfidence,
       ),
     );
@@ -206,7 +219,7 @@ function computeLivabilityFromNorms({ averages, metrics, norms, count = null }) 
     score = Math.round(signals.reduce((sum, signal) => sum + signal.score * (signal.weight / totalWeight), 0));
   }
 
-  // The four parts (0-100, null when missing) let the browser re-weight the score
+  // The parts (0-100, null when missing) let the browser re-weight the score
   // for a person's own priorities; with the weights above, and the review weight
   // scaled by reviewConfidence, they give back `score`.
   const round1 = (n) => (n == null ? null : Math.round(n * 10) / 10);
@@ -215,6 +228,7 @@ function computeLivabilityFromNorms({ averages, metrics, norms, count = null }) 
     safety: round1(safetyScore),
     affordability: round1(rentScore),
     air: round1(aqiScore),
+    climate: round1(climateScore),
     reviewConfidence: Math.round(reviewConfidence * 1000) / 1000,
   };
   return { version, score, parts };
@@ -227,8 +241,9 @@ const RATING_MAX = 10;
 /** How many site-average reviews each city's average is blended with (see shrunkOverall). */
 const REVIEW_PRIOR_WEIGHT = 5;
 
-const BALANCED_SHARES = { reviews: 0.45, safety: 0.3, affordability: 0.15, air: 0.1 };
-const PUBLIC_KEYS = ["safety", "affordability", "air"];
+/** The site's balanced weights (same as BALANCED in lib/livabilityWeights.js); blendParts normalizes them. */
+const BALANCED_SHARES = BALANCED;
+const PUBLIC_KEYS = ["safety", "affordability", "air", "climate"];
 
 /**
  * v5 blend (mirrored in the client's personalFit.js): reviews take
@@ -298,6 +313,7 @@ function computeLivabilityNorms(cityDataList) {
   const safetyVals = [];
   const rentVals   = [];
   const aqiVals    = [];
+  const comfyVals  = [];
 
   // Site-wide average rating, weighted by review count: the prior thin cities shrink toward.
   let ratingSum = 0;
@@ -330,6 +346,9 @@ function computeLivabilityNorms(cityDataList) {
 
     const av = metrics?.aqiValue;
     if (av != null && toFiniteNumber(av, NaN) > 0) aqiVals.push(toFiniteNumber(av, NaN));
+
+    const cv = metrics?.comfortableDays;
+    if (cv != null && Number.isFinite(toFiniteNumber(cv, NaN))) comfyVals.push(toFiniteNumber(cv, NaN));
   }
 
   function minMaxOrNull(vals) {
@@ -350,6 +369,7 @@ function computeLivabilityNorms(cityDataList) {
     medianRent:    minMaxOrNull(rentVals),
     aqiValue:      withMedian(minMaxOrNull(aqiVals), aqiVals),
     rentToIncome:  minMaxOrNull(shareVals),
+    comfortableDays: minMaxOrNull(comfyVals),
     reviewPrior,
   };
 }
@@ -365,7 +385,7 @@ function computeLivability({ averages, metrics, norms, count = null }) {
 }
 
 /**
- * Normalizes a raw `city_metrics` document into `{ cityId, medianRent, population, medianIncome, safetyScore, aqiValue }`
+ * Normalizes a raw `city_metrics` document into `{ cityId, medianRent, population, medianIncome, medianFamilyIncome, safetyScore, aqiValue, comfortableDays }`
  * with null-safe coercion. An AQI of 0 or less is treated as missing: a city-wide average can't be
  * zero, so it's a bad reading (and min–max scoring would make it the "best air" anchor).
  */
@@ -380,6 +400,7 @@ function normalizeFlatCityMetrics(cityId, metricsDoc) {
     medianFamilyIncome: toOptionalNumOrNull(safeDoc.medianFamilyIncome),
     safetyScore: normalizeSafetyTo10(safeDoc.safetyScore),
     aqiValue:    aqi != null && aqi > 0 ? aqi : null,
+    comfortableDays: toOptionalNumOrNull(safeDoc.comfortableDays),
   };
 }
 

@@ -5,6 +5,12 @@ const climate = require("../data/cityClimate.json");
 const walkability = require("../data/cityWalkability.json");
 const counties = require("../data/cityCounties.json");
 
+/** "station SANTA MONICA MUNI AP (3.7 km)", or both stations when a city averages two. */
+function climateStations(c) {
+  const list = (c.stations ?? []).map((s) => `${s.name} (${s.km} km)`).join(" + ");
+  return `station ${list || "unknown"}${c.rainStation ? `, rain days from ${c.rainStation.name}` : ""}`;
+}
+
 /**
  * The public-data fields for one city, from the committed fixtures and its coordinates.
  * These describe what a place is like (weather, walkability, the ocean, its county)
@@ -31,7 +37,7 @@ function publicDataPatch(cityId, city = {}) {
     ...patch,
     meta: {
       sources: {
-        climate: c ? `${climate.meta?.source} (${climate.meta?.period})` : null,
+        climate: c ? `${climate.meta?.source}; ${climateStations(c)}` : null,
         walkability: w ? walkability.meta?.source : null,
         county: patch.countyName ? counties.meta?.source : null,
         ocean: patch.oceanMiles != null ? "Distance from city coordinates to a traced Pacific shoreline (src/lib/coastline.js)" : null,

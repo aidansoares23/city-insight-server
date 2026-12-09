@@ -1,983 +1,1914 @@
 {
  "meta": {
-  "source": "Open-Meteo Historical Weather API (ERA5 reanalysis), city-center coordinates",
-  "period": "2020-01-01 to 2024-12-31",
+  "source": "NOAA NCEI U.S. Climate Normals, monthly, 1991–2020 (nearest station; hand-checked overrides noted per city)",
+  "period": "1991–2020",
   "definitions": {
    "summerHighF": "Average daily high, July–August",
    "winterLowF": "Average daily low, December–January",
-   "comfortableDays": "Days per year with a high of 60–85°F and under 0.1 in of rain",
-   "hotDays": "Days per year with a high of 95°F or more",
+   "comfortableDays": "Days per year with a high of 60–89°F and under 0.10 in of rain (estimated from monthly counts)",
    "warmDays": "Days per year with a high of 80°F or more",
-   "rainyDays": "Days per year with at least 0.04 in (1 mm) of rain",
+   "hotDays": "Days per year with a high of 90°F or more",
+   "rainyDays": "Days per year with at least 0.10 in of rain",
    "annualRainIn": "Average yearly precipitation, inches"
   },
-  "url": "https://open-meteo.com/en/docs/historical-weather-api",
-  "license": "CC BY 4.0 (Open-Meteo); non-commercial free tier",
-  "fetchedAt": "2026-10-30T01:55:19.844Z"
+  "url": "https://www.ncei.noaa.gov/products/land-based-station/us-climate-normals",
+  "license": "Public domain (U.S. Government work)",
+  "maxStationKm": 40,
+  "builtAt": "2026-12-09T18:28:30.544Z"
  },
  "cities": {
   "alhambra-ca": {
-   "summerHighF": 89.8,
-   "winterLowF": 46.4,
-   "comfortableDays": 224,
-   "hotDays": 21,
-   "warmDays": 155,
-   "rainyDays": 35,
-   "annualRainIn": 19.5
+   "summerHighF": 86.6,
+   "winterLowF": 45.7,
+   "comfortableDays": 272,
+   "warmDays": 179,
+   "hotDays": 64,
+   "rainyDays": 22,
+   "annualRainIn": 15.7,
+   "stations": [
+    {
+     "id": "USC00047785",
+     "name": "SAN GABRIEL FIRE DEPT",
+     "km": 2.8,
+     "elevFt": 363
+    }
+   ]
   },
   "anaheim-ca": {
-   "summerHighF": 86.3,
-   "winterLowF": 47.8,
-   "comfortableDays": 259,
-   "hotDays": 13,
-   "warmDays": 129,
-   "rainyDays": 34,
-   "annualRainIn": 17.3
+   "summerHighF": 85.6,
+   "winterLowF": 46,
+   "comfortableDays": 299,
+   "warmDays": 142,
+   "hotDays": 39,
+   "rainyDays": 19,
+   "annualRainIn": 11.9,
+   "stations": [
+    {
+     "id": "USW00003166",
+     "name": "FULLERTON MUNI AP",
+     "km": 7.1,
+     "elevFt": 96
+    }
+   ]
   },
   "antioch-ca": {
    "summerHighF": 90.8,
-   "winterLowF": 42.9,
-   "comfortableDays": 163,
-   "hotDays": 30,
-   "warmDays": 136,
-   "rainyDays": 48,
-   "annualRainIn": 19.5
+   "winterLowF": 40.3,
+   "comfortableDays": 214,
+   "warmDays": 142,
+   "hotDays": 64,
+   "rainyDays": 30,
+   "annualRainIn": 12.6,
+   "stations": [
+    {
+     "id": "USC00040232",
+     "name": "ANTIOCH PUMPING PLT #3",
+     "km": 5.3,
+     "elevFt": 60
+    }
+   ]
   },
   "bakersfield-ca": {
-   "summerHighF": 105.1,
-   "winterLowF": 41.5,
-   "comfortableDays": 141,
-   "hotDays": 112,
-   "warmDays": 189,
-   "rainyDays": 33,
-   "annualRainIn": 10.6
+   "summerHighF": 96.7,
+   "winterLowF": 38.3,
+   "comfortableDays": 193,
+   "warmDays": 171,
+   "hotDays": 110,
+   "rainyDays": 17,
+   "annualRainIn": 6.7,
+   "stations": [
+    {
+     "id": "USC00040444",
+     "name": "BAKERSFIELD 5 NW",
+     "km": 5.8,
+     "elevFt": 470
+    }
+   ]
   },
   "baldwin-park-ca": {
-   "summerHighF": 93.1,
-   "winterLowF": 43.7,
-   "comfortableDays": 191,
-   "hotDays": 43,
-   "warmDays": 159,
-   "rainyDays": 57,
-   "annualRainIn": 28
+   "summerHighF": 89,
+   "winterLowF": 44,
+   "comfortableDays": 263,
+   "warmDays": 172,
+   "hotDays": 67,
+   "rainyDays": 21,
+   "annualRainIn": 15.1,
+   "stations": [
+    {
+     "id": "USC00047785",
+     "name": "SAN GABRIEL FIRE DEPT",
+     "km": 12.9,
+     "elevFt": 363
+    },
+    {
+     "id": "USC00047050",
+     "name": "POMONA/FAIRPLEX",
+     "km": 17.9,
+     "elevFt": 999
+    }
+   ],
+   "note": "Averages San Gabriel and Pomona, the nearest stations with temperature normals."
   },
   "berkeley-ca": {
-   "summerHighF": 74.6,
-   "winterLowF": 43.1,
-   "comfortableDays": 228,
-   "hotDays": 4,
-   "warmDays": 42,
-   "rainyDays": 55,
-   "annualRainIn": 22.9
+   "summerHighF": 74.5,
+   "winterLowF": 43.3,
+   "comfortableDays": 257,
+   "warmDays": 35,
+   "hotDays": 6,
+   "rainyDays": 45,
+   "annualRainIn": 26.1,
+   "stations": [
+    {
+     "id": "USC00040693",
+     "name": "BERKELEY",
+     "km": 1.1,
+     "elevFt": 310
+    }
+   ]
   },
   "buena-park-ca": {
-   "summerHighF": 86,
-   "winterLowF": 47.8,
-   "comfortableDays": 262,
-   "hotDays": 13,
-   "warmDays": 127,
-   "rainyDays": 36,
-   "annualRainIn": 15.9
+   "summerHighF": 85.6,
+   "winterLowF": 46,
+   "comfortableDays": 299,
+   "warmDays": 142,
+   "hotDays": 39,
+   "rainyDays": 19,
+   "annualRainIn": 11.9,
+   "stations": [
+    {
+     "id": "USW00003166",
+     "name": "FULLERTON MUNI AP",
+     "km": 1.8,
+     "elevFt": 96
+    }
+   ]
   },
   "burbank-ca": {
-   "summerHighF": 91.6,
-   "winterLowF": 47.8,
-   "comfortableDays": 212,
-   "hotDays": 34,
-   "warmDays": 154,
-   "rainyDays": 45,
-   "annualRainIn": 22.7
+   "summerHighF": 87.1,
+   "winterLowF": 42.2,
+   "comfortableDays": 273,
+   "warmDays": 161,
+   "hotDays": 55,
+   "rainyDays": 24,
+   "annualRainIn": 16.5,
+   "stations": [
+    {
+     "id": "USC00041194",
+     "name": "BURBANK VALLEY PUMP PLT",
+     "km": 3.7,
+     "elevFt": 655
+    }
+   ]
   },
   "camarillo-ca": {
-   "summerHighF": 79.2,
-   "winterLowF": 46.4,
-   "comfortableDays": 300,
-   "hotDays": 4,
-   "warmDays": 67,
-   "rainyDays": 32,
-   "annualRainIn": 16.3
+   "summerHighF": 78.8,
+   "winterLowF": 44.4,
+   "comfortableDays": 325,
+   "warmDays": 62,
+   "hotDays": 9,
+   "rainyDays": 19,
+   "annualRainIn": 12,
+   "stations": [
+    {
+     "id": "USW00023136",
+     "name": "CAMARILLO AP",
+     "km": 4.2,
+     "elevFt": 77
+    }
+   ]
   },
   "carlsbad-ca": {
-   "summerHighF": 74.8,
-   "winterLowF": 48.6,
-   "comfortableDays": 300,
-   "hotDays": 0,
-   "warmDays": 12,
-   "rainyDays": 43,
-   "annualRainIn": 16.1
+   "summerHighF": 77.4,
+   "winterLowF": 40.2,
+   "comfortableDays": 330,
+   "warmDays": 47,
+   "hotDays": 5,
+   "rainyDays": 20,
+   "annualRainIn": 11.9,
+   "stations": [
+    {
+     "id": "USW00053121",
+     "name": "OCEANSIDE MUNI AP",
+     "km": 6.8,
+     "elevFt": 28
+    }
+   ]
   },
   "carson-ca": {
-   "summerHighF": 83.4,
-   "winterLowF": 44.6,
-   "comfortableDays": 279,
-   "hotDays": 7,
-   "warmDays": 103,
-   "rainyDays": 30,
-   "annualRainIn": 14.4
+   "summerHighF": 77.5,
+   "winterLowF": 46.7,
+   "comfortableDays": 328,
+   "warmDays": 55,
+   "hotDays": 6,
+   "rainyDays": 22,
+   "annualRainIn": 13.6,
+   "stations": [
+    {
+     "id": "USW00003122",
+     "name": "TORRANCE AP",
+     "km": 6.4,
+     "elevFt": 90
+    }
+   ]
   },
   "chico-ca": {
-   "summerHighF": 101.1,
-   "winterLowF": 40,
-   "comfortableDays": 119,
-   "hotDays": 87,
-   "warmDays": 161,
-   "rainyDays": 62,
-   "annualRainIn": 30.8
+   "summerHighF": 94.8,
+   "winterLowF": 36.3,
+   "comfortableDays": 176,
+   "warmDays": 164,
+   "hotDays": 99,
+   "rainyDays": 41,
+   "annualRainIn": 21.4,
+   "stations": [
+    {
+     "id": "USC00041715",
+     "name": "CHICO UNIV FARM",
+     "km": 4.4,
+     "elevFt": 185
+    }
+   ],
+   "rainStation": {
+    "id": "USC00046506",
+    "name": "ORLAND",
+    "km": 31,
+    "elevFt": 254
+   }
   },
   "chula-vista-ca": {
-   "summerHighF": 76.9,
-   "winterLowF": 47.9,
-   "comfortableDays": 318,
-   "hotDays": 0,
-   "warmDays": 30,
-   "rainyDays": 40,
-   "annualRainIn": 14.8
+   "summerHighF": 75.8,
+   "winterLowF": 46.3,
+   "comfortableDays": 336,
+   "warmDays": 50,
+   "hotDays": 5,
+   "rainyDays": 20,
+   "annualRainIn": 9.2,
+   "stations": [
+    {
+     "id": "USC00041758",
+     "name": "CHULA VISTA",
+     "km": 0.2,
+     "elevFt": 56
+    }
+   ]
   },
   "citrus-heights-ca": {
-   "summerHighF": 98.2,
-   "winterLowF": 40.3,
-   "comfortableDays": 129,
-   "hotDays": 71,
-   "warmDays": 157,
-   "rainyDays": 59,
-   "annualRainIn": 26.5
+   "summerHighF": 94,
+   "winterLowF": 40.9,
+   "comfortableDays": 187,
+   "warmDays": 158,
+   "hotDays": 90,
+   "rainyDays": 38,
+   "annualRainIn": 19.2,
+   "stations": [
+    {
+     "id": "USW00023271",
+     "name": "SACRAMENTO 5 ESE",
+     "km": 20.6,
+     "elevFt": 38
+    }
+   ]
   },
   "clovis-ca": {
-   "summerHighF": 103.6,
-   "winterLowF": 38.6,
-   "comfortableDays": 137,
-   "hotDays": 99,
-   "warmDays": 176,
-   "rainyDays": 36,
-   "annualRainIn": 13.9
+   "summerHighF": 97.1,
+   "winterLowF": 40.2,
+   "comfortableDays": 172,
+   "warmDays": 170,
+   "hotDays": 113,
+   "rainyDays": 26,
+   "annualRainIn": 11,
+   "stations": [
+    {
+     "id": "USW00093193",
+     "name": "FRESNO YOSEMITE INTL AP",
+     "km": 5.2,
+     "elevFt": 333
+    }
+   ]
   },
   "compton-ca": {
-   "summerHighF": 83.4,
-   "winterLowF": 44.6,
-   "comfortableDays": 279,
-   "hotDays": 7,
-   "warmDays": 103,
-   "rainyDays": 30,
-   "annualRainIn": 14.4
+   "summerHighF": 78,
+   "winterLowF": 49,
+   "comfortableDays": 327,
+   "warmDays": 63,
+   "hotDays": 9,
+   "rainyDays": 19,
+   "annualRainIn": 11.8,
+   "stations": [
+    {
+     "id": "USW00003167",
+     "name": "HAWTHORNE MUNI AP",
+     "km": 10.9,
+     "elevFt": 63
+    }
+   ]
   },
   "concord-ca": {
-   "summerHighF": 84.9,
-   "winterLowF": 42.6,
-   "comfortableDays": 196,
-   "hotDays": 18,
-   "warmDays": 99,
-   "rainyDays": 51,
-   "annualRainIn": 19.7
+   "summerHighF": 88,
+   "winterLowF": 41,
+   "comfortableDays": 233,
+   "warmDays": 127,
+   "hotDays": 51,
+   "rainyDays": 33,
+   "annualRainIn": 16.1,
+   "stations": [
+    {
+     "id": "USW00023254",
+     "name": "CONCORD BUCHANAN FLD",
+     "km": 2.6,
+     "elevFt": 18
+    }
+   ]
   },
   "corona-ca": {
-   "summerHighF": 93.7,
-   "winterLowF": 46.2,
-   "comfortableDays": 201,
-   "hotDays": 51,
-   "warmDays": 173,
-   "rainyDays": 32,
-   "annualRainIn": 15
+   "summerHighF": 95,
+   "winterLowF": 41.1,
+   "comfortableDays": 235,
+   "warmDays": 189,
+   "hotDays": 99,
+   "rainyDays": 17,
+   "annualRainIn": 10,
+   "stations": [
+    {
+     "id": "USW00003179",
+     "name": "CHINO AP",
+     "km": 12.8,
+     "elevFt": 650
+    }
+   ]
   },
   "costa-mesa-ca": {
-   "summerHighF": 75.2,
-   "winterLowF": 48.7,
-   "comfortableDays": 304,
+   "summerHighF": 72.6,
+   "winterLowF": 50.1,
+   "comfortableDays": 322,
+   "warmDays": 13,
    "hotDays": 1,
-   "warmDays": 15,
-   "rainyDays": 40,
-   "annualRainIn": 16.9
+   "rainyDays": 19,
+   "annualRainIn": 9.4,
+   "stations": [
+    {
+     "id": "USC00046175",
+     "name": "NEWPORT BEACH HARBOR",
+     "km": 5.3,
+     "elevFt": 10
+    }
+   ]
   },
   "daly-city-ca": {
-   "summerHighF": 64,
-   "winterLowF": 46.7,
-   "comfortableDays": 174,
-   "hotDays": 0,
-   "warmDays": 4,
-   "rainyDays": 55,
-   "annualRainIn": 22.4
+   "summerHighF": 62.8,
+   "winterLowF": 45.8,
+   "comfortableDays": 189,
+   "warmDays": 5,
+   "hotDays": 1,
+   "rainyDays": 40,
+   "annualRainIn": 20.6,
+   "stations": [
+    {
+     "id": "USC00047767",
+     "name": "SAN FRANCISCO OCEANSIDE",
+     "km": 4.5,
+     "elevFt": 8
+    }
+   ]
   },
   "downey-ca": {
-   "summerHighF": 87.4,
-   "winterLowF": 45.8,
-   "comfortableDays": 246,
-   "hotDays": 16,
-   "warmDays": 142,
-   "rainyDays": 35,
-   "annualRainIn": 16.4
+   "summerHighF": 82.3,
+   "winterLowF": 46.8,
+   "comfortableDays": 312,
+   "warmDays": 108,
+   "hotDays": 23,
+   "rainyDays": 20,
+   "annualRainIn": 12,
+   "stations": [
+    {
+     "id": "USW00023129",
+     "name": "LONG BEACH DAUGHERTY FLD",
+     "km": 14.3,
+     "elevFt": 31
+    }
+   ]
   },
   "el-cajon-ca": {
-   "summerHighF": 86.2,
-   "winterLowF": 46.5,
-   "comfortableDays": 252,
-   "hotDays": 11,
-   "warmDays": 123,
-   "rainyDays": 49,
-   "annualRainIn": 17
+   "summerHighF": 87.4,
+   "winterLowF": 42.1,
+   "comfortableDays": 278,
+   "warmDays": 168,
+   "hotDays": 57,
+   "rainyDays": 23,
+   "annualRainIn": 11.6,
+   "stations": [
+    {
+     "id": "USC00042706",
+     "name": "EL CAJON",
+     "km": 3.3,
+     "elevFt": 495
+    }
+   ]
   },
   "el-monte-ca": {
-   "summerHighF": 91.5,
-   "winterLowF": 44.4,
-   "comfortableDays": 214,
-   "hotDays": 33,
-   "warmDays": 164,
-   "rainyDays": 36,
-   "annualRainIn": 19.6
+   "summerHighF": 86.6,
+   "winterLowF": 45.7,
+   "comfortableDays": 272,
+   "warmDays": 179,
+   "hotDays": 64,
+   "rainyDays": 22,
+   "annualRainIn": 15.7,
+   "stations": [
+    {
+     "id": "USC00047785",
+     "name": "SAN GABRIEL FIRE DEPT",
+     "km": 6.9,
+     "elevFt": 363
+    }
+   ]
   },
   "elk-grove-ca": {
-   "summerHighF": 95.6,
-   "winterLowF": 39.9,
-   "comfortableDays": 141,
-   "hotDays": 54,
-   "warmDays": 153,
-   "rainyDays": 54,
-   "annualRainIn": 24.5
+   "summerHighF": 92.3,
+   "winterLowF": 38.9,
+   "comfortableDays": 195,
+   "warmDays": 148,
+   "hotDays": 76,
+   "rainyDays": 37,
+   "annualRainIn": 18.1,
+   "stations": [
+    {
+     "id": "USW00023232",
+     "name": "SACRAMENTO EXECUTIVE AP",
+     "km": 15.3,
+     "elevFt": 15
+    }
+   ]
   },
   "escondido-ca": {
-   "summerHighF": 84.8,
-   "winterLowF": 42.8,
-   "comfortableDays": 254,
-   "hotDays": 5,
-   "warmDays": 110,
-   "rainyDays": 46,
-   "annualRainIn": 18.5
+   "summerHighF": 88.1,
+   "winterLowF": 44.3,
+   "comfortableDays": 276,
+   "warmDays": 165,
+   "hotDays": 54,
+   "rainyDays": 26,
+   "annualRainIn": 14.5,
+   "stations": [
+    {
+     "id": "USC00042863",
+     "name": "ESCONDIDO #2",
+     "km": 0.4,
+     "elevFt": 600
+    }
+   ]
   },
   "fairfield-ca": {
-   "summerHighF": 85.8,
-   "winterLowF": 41.9,
-   "comfortableDays": 199,
-   "hotDays": 17,
-   "warmDays": 108,
-   "rainyDays": 51,
-   "annualRainIn": 22.9
+   "summerHighF": 89.4,
+   "winterLowF": 40.3,
+   "comfortableDays": 212,
+   "warmDays": 136,
+   "hotDays": 60,
+   "rainyDays": 42,
+   "annualRainIn": 24.5,
+   "stations": [
+    {
+     "id": "USC00042934",
+     "name": "FAIRFIELD",
+     "km": 3.6,
+     "elevFt": 40
+    }
+   ]
   },
   "folsom-ca": {
-   "summerHighF": 96.1,
-   "winterLowF": 40.6,
-   "comfortableDays": 128,
-   "hotDays": 55,
-   "warmDays": 147,
-   "rainyDays": 60,
-   "annualRainIn": 29.1
+   "summerHighF": 93.2,
+   "winterLowF": 39.2,
+   "comfortableDays": 185,
+   "warmDays": 145,
+   "hotDays": 76,
+   "rainyDays": 43,
+   "annualRainIn": 27.7,
+   "stations": [
+    {
+     "id": "USW00023271",
+     "name": "SACRAMENTO 5 ESE",
+     "km": 25,
+     "elevFt": 38
+    },
+    {
+     "id": "USC00040383",
+     "name": "AUBURN",
+     "km": 26.7,
+     "elevFt": 1292
+    }
+   ],
+   "note": "The nearby Represa station has no temperature normals; averages Sacramento and Auburn."
   },
   "fontana-ca": {
-   "summerHighF": 96.5,
-   "winterLowF": 45,
-   "comfortableDays": 181,
-   "hotDays": 66,
-   "warmDays": 167,
-   "rainyDays": 44,
-   "annualRainIn": 20.7
+   "summerHighF": 95.4,
+   "winterLowF": 43.7,
+   "comfortableDays": 225,
+   "warmDays": 185,
+   "hotDays": 103,
+   "rainyDays": 21,
+   "annualRainIn": 9.9,
+   "stations": [
+    {
+     "id": "USC00047473",
+     "name": "RIVERSIDE CITRUS EXP",
+     "km": 15.5,
+     "elevFt": 986
+    }
+   ]
   },
   "fremont-ca": {
-   "summerHighF": 79.2,
-   "winterLowF": 44,
-   "comfortableDays": 243,
-   "hotDays": 3,
-   "warmDays": 56,
-   "rainyDays": 56,
-   "annualRainIn": 22
+   "summerHighF": 78.1,
+   "winterLowF": 42.6,
+   "comfortableDays": 272,
+   "warmDays": 63,
+   "hotDays": 12,
+   "rainyDays": 37,
+   "annualRainIn": 15.9,
+   "stations": [
+    {
+     "id": "USC00043244",
+     "name": "FREMONT",
+     "km": 2.5,
+     "elevFt": 38
+    }
+   ]
   },
   "fresno-ca": {
-   "summerHighF": 103.8,
-   "winterLowF": 39.4,
-   "comfortableDays": 136,
-   "hotDays": 101,
-   "warmDays": 178,
-   "rainyDays": 38,
-   "annualRainIn": 15.1
+   "summerHighF": 97.1,
+   "winterLowF": 40.2,
+   "comfortableDays": 172,
+   "warmDays": 170,
+   "hotDays": 113,
+   "rainyDays": 26,
+   "annualRainIn": 11,
+   "stations": [
+    {
+     "id": "USW00093193",
+     "name": "FRESNO YOSEMITE INTL AP",
+     "km": 7.6,
+     "elevFt": 333
+    }
+   ]
   },
   "fullerton-ca": {
-   "summerHighF": 86.3,
-   "winterLowF": 47.8,
-   "comfortableDays": 259,
-   "hotDays": 13,
-   "warmDays": 129,
-   "rainyDays": 34,
-   "annualRainIn": 17.3
+   "summerHighF": 85.6,
+   "winterLowF": 46,
+   "comfortableDays": 299,
+   "warmDays": 142,
+   "hotDays": 39,
+   "rainyDays": 19,
+   "annualRainIn": 11.9,
+   "stations": [
+    {
+     "id": "USW00003166",
+     "name": "FULLERTON MUNI AP",
+     "km": 5.1,
+     "elevFt": 96
+    }
+   ]
   },
   "garden-grove-ca": {
-   "summerHighF": 82.3,
-   "winterLowF": 47.9,
-   "comfortableDays": 292,
-   "hotDays": 5,
-   "warmDays": 88,
-   "rainyDays": 31,
-   "annualRainIn": 14.2
+   "summerHighF": 83.6,
+   "winterLowF": 48.4,
+   "comfortableDays": 310,
+   "warmDays": 138,
+   "hotDays": 30,
+   "rainyDays": 22,
+   "annualRainIn": 12.5,
+   "stations": [
+    {
+     "id": "USC00047888",
+     "name": "SANTA ANA FIRE STN",
+     "km": 7.4,
+     "elevFt": 135
+    }
+   ]
   },
   "glendale-ca": {
-   "summerHighF": 90.1,
-   "winterLowF": 46.9,
-   "comfortableDays": 222,
-   "hotDays": 25,
-   "warmDays": 149,
-   "rainyDays": 42,
-   "annualRainIn": 21.7
+   "summerHighF": 87.1,
+   "winterLowF": 42.2,
+   "comfortableDays": 273,
+   "warmDays": 161,
+   "hotDays": 55,
+   "rainyDays": 24,
+   "annualRainIn": 16.5,
+   "stations": [
+    {
+     "id": "USC00041194",
+     "name": "BURBANK VALLEY PUMP PLT",
+     "km": 9.9,
+     "elevFt": 655
+    }
+   ]
   },
   "hawthorne-ca": {
-   "summerHighF": 75.7,
-   "winterLowF": 47,
-   "comfortableDays": 307,
-   "hotDays": 1,
-   "warmDays": 26,
-   "rainyDays": 32,
-   "annualRainIn": 15.2
+   "summerHighF": 78,
+   "winterLowF": 49,
+   "comfortableDays": 327,
+   "warmDays": 63,
+   "hotDays": 9,
+   "rainyDays": 19,
+   "annualRainIn": 11.8,
+   "stations": [
+    {
+     "id": "USW00003167",
+     "name": "HAWTHORNE MUNI AP",
+     "km": 1.8,
+     "elevFt": 63
+    }
+   ]
   },
   "hayward-ca": {
-   "summerHighF": 72.7,
-   "winterLowF": 43.2,
-   "comfortableDays": 232,
-   "hotDays": 1,
-   "warmDays": 18,
-   "rainyDays": 57,
-   "annualRainIn": 24.2
+   "summerHighF": 75.6,
+   "winterLowF": 43,
+   "comfortableDays": 264,
+   "warmDays": 37,
+   "hotDays": 9,
+   "rainyDays": 35,
+   "annualRainIn": 16,
+   "stations": [
+    {
+     "id": "USW00093228",
+     "name": "HAYWARD AIR TERMINAL",
+     "km": 3.4,
+     "elevFt": 43
+    }
+   ]
   },
   "hemet-ca": {
-   "summerHighF": 97.8,
-   "winterLowF": 44.3,
-   "comfortableDays": 171,
-   "hotDays": 72,
-   "warmDays": 166,
-   "rainyDays": 56,
-   "annualRainIn": 23
+   "summerHighF": 95.8,
+   "winterLowF": 39.6,
+   "comfortableDays": 199,
+   "warmDays": 198,
+   "hotDays": 120,
+   "rainyDays": 23,
+   "annualRainIn": 12.2,
+   "stations": [
+    {
+     "id": "USC00047813",
+     "name": "SAN JACINTO",
+     "km": 5.4,
+     "elevFt": 1525
+    }
+   ]
   },
   "hesperia-ca": {
-   "summerHighF": 93.6,
-   "winterLowF": 39.1,
-   "comfortableDays": 151,
-   "hotDays": 38,
-   "warmDays": 139,
-   "rainyDays": 29,
-   "annualRainIn": 11.5
+   "summerHighF": 96.9,
+   "winterLowF": 35.9,
+   "comfortableDays": 194,
+   "warmDays": 171,
+   "hotDays": 108,
+   "rainyDays": 13,
+   "annualRainIn": 5.6,
+   "stations": [
+    {
+     "id": "USC00043937",
+     "name": "HESPERIA 2E",
+     "km": 3.3,
+     "elevFt": 3055
+    }
+   ],
+   "rainStation": {
+    "id": "USC00049325",
+    "name": "VICTORVILLE",
+    "km": 11.5,
+    "elevFt": 2880
+   }
   },
   "huntington-beach-ca": {
-   "summerHighF": 77.8,
-   "winterLowF": 47.5,
-   "comfortableDays": 311,
-   "hotDays": 2,
-   "warmDays": 41,
-   "rainyDays": 33,
-   "annualRainIn": 14.5
+   "summerHighF": 72.6,
+   "winterLowF": 50.1,
+   "comfortableDays": 322,
+   "warmDays": 13,
+   "hotDays": 1,
+   "rainyDays": 19,
+   "annualRainIn": 9.4,
+   "stations": [
+    {
+     "id": "USC00046175",
+     "name": "NEWPORT BEACH HARBOR",
+     "km": 12.4,
+     "elevFt": 10
+    }
+   ]
   },
   "indio-ca": {
-   "summerHighF": 108.6,
-   "winterLowF": 52.3,
-   "comfortableDays": 156,
-   "hotDays": 149,
-   "warmDays": 227,
-   "rainyDays": 11,
-   "annualRainIn": 3
+   "summerHighF": 105.5,
+   "winterLowF": 46.1,
+   "comfortableDays": 173,
+   "warmDays": 254,
+   "hotDays": 184,
+   "rainyDays": 6,
+   "annualRainIn": 2.9,
+   "stations": [
+    {
+     "id": "USC00044259",
+     "name": "INDIO FIRE STN",
+     "km": 1.3,
+     "elevFt": -21
+    }
+   ]
   },
   "inglewood-ca": {
-   "summerHighF": 83.7,
-   "winterLowF": 45,
-   "comfortableDays": 272,
-   "hotDays": 6,
-   "warmDays": 105,
-   "rainyDays": 32,
-   "annualRainIn": 16.5
+   "summerHighF": 75.9,
+   "winterLowF": 49.3,
+   "comfortableDays": 325,
+   "warmDays": 38,
+   "hotDays": 5,
+   "rainyDays": 21,
+   "annualRainIn": 12.2,
+   "stations": [
+    {
+     "id": "USW00023174",
+     "name": "LOS ANGELES INTL AP",
+     "km": 4.2,
+     "elevFt": 97
+    }
+   ]
   },
   "irvine-ca": {
-   "summerHighF": 83.9,
-   "winterLowF": 47.5,
-   "comfortableDays": 279,
-   "hotDays": 6,
-   "warmDays": 109,
-   "rainyDays": 37,
-   "annualRainIn": 14.7
+   "summerHighF": 79.7,
+   "winterLowF": 48.5,
+   "comfortableDays": 324,
+   "warmDays": 78,
+   "hotDays": 13,
+   "rainyDays": 19,
+   "annualRainIn": 11.2,
+   "stations": [
+    {
+     "id": "USW00093184",
+     "name": "SANTA ANA JOHN WAYNE AP",
+     "km": 3.7,
+     "elevFt": 54
+    }
+   ]
   },
   "jurupa-valley-ca": {
-   "summerHighF": 96.4,
-   "winterLowF": 45,
-   "comfortableDays": 188,
-   "hotDays": 68,
+   "summerHighF": 94.1,
+   "winterLowF": 43.2,
+   "comfortableDays": 230,
    "warmDays": 187,
-   "rainyDays": 35,
-   "annualRainIn": 14.8
+   "hotDays": 101,
+   "rainyDays": 17,
+   "annualRainIn": 9.4,
+   "stations": [
+    {
+     "id": "USW00003171",
+     "name": "RIVERSIDE MUNI AP",
+     "km": 6.6,
+     "elevFt": 805
+    }
+   ]
   },
   "lakewood-ca": {
-   "summerHighF": 85.6,
-   "winterLowF": 46.2,
-   "comfortableDays": 266,
-   "hotDays": 10,
-   "warmDays": 124,
-   "rainyDays": 35,
-   "annualRainIn": 15.3
+   "summerHighF": 82.3,
+   "winterLowF": 46.8,
+   "comfortableDays": 312,
+   "warmDays": 108,
+   "hotDays": 23,
+   "rainyDays": 20,
+   "annualRainIn": 12,
+   "stations": [
+    {
+     "id": "USW00023129",
+     "name": "LONG BEACH DAUGHERTY FLD",
+     "km": 4.8,
+     "elevFt": 31
+    }
+   ]
   },
   "lancaster-ca": {
-   "summerHighF": 97.6,
-   "winterLowF": 37.7,
-   "comfortableDays": 155,
-   "hotDays": 68,
-   "warmDays": 162,
-   "rainyDays": 22,
-   "annualRainIn": 8.5
+   "summerHighF": 97.7,
+   "winterLowF": 30.5,
+   "comfortableDays": 180,
+   "warmDays": 166,
+   "hotDays": 109,
+   "rainyDays": 15,
+   "annualRainIn": 6.8,
+   "stations": [
+    {
+     "id": "USW00003159",
+     "name": "LANCASTER WM J FOX FLD",
+     "km": 8,
+     "elevFt": 2338
+    }
+   ]
   },
   "livermore-ca": {
-   "summerHighF": 86,
-   "winterLowF": 40.8,
-   "comfortableDays": 189,
-   "hotDays": 20,
-   "warmDays": 104,
-   "rainyDays": 49,
-   "annualRainIn": 17.9
+   "summerHighF": 88.8,
+   "winterLowF": 38.9,
+   "comfortableDays": 221,
+   "warmDays": 130,
+   "hotDays": 57,
+   "rainyDays": 35,
+   "annualRainIn": 14.6,
+   "stations": [
+    {
+     "id": "USC00044997",
+     "name": "LIVERMORE",
+     "km": 4.3,
+     "elevFt": 393
+    }
+   ]
   },
   "long-beach-ca": {
-   "summerHighF": 79,
-   "winterLowF": 46.4,
-   "comfortableDays": 300,
-   "hotDays": 2,
-   "warmDays": 55,
-   "rainyDays": 30,
-   "annualRainIn": 14.6
+   "summerHighF": 82.3,
+   "winterLowF": 46.8,
+   "comfortableDays": 312,
+   "warmDays": 108,
+   "hotDays": 23,
+   "rainyDays": 20,
+   "annualRainIn": 12,
+   "stations": [
+    {
+     "id": "USW00023129",
+     "name": "LONG BEACH DAUGHERTY FLD",
+     "km": 6.4,
+     "elevFt": 31
+    }
+   ]
   },
   "los-angeles-ca": {
-   "summerHighF": 88.7,
-   "winterLowF": 46.2,
-   "comfortableDays": 235,
-   "hotDays": 18,
-   "warmDays": 148,
-   "rainyDays": 36,
-   "annualRainIn": 19
+   "summerHighF": 83,
+   "winterLowF": 48.6,
+   "comfortableDays": 309,
+   "warmDays": 123,
+   "hotDays": 25,
+   "rainyDays": 21,
+   "annualRainIn": 14.3,
+   "stations": [
+    {
+     "id": "USW00093134",
+     "name": "LOS ANGELES DWTN USC CAMPUS",
+     "km": 0.8,
+     "elevFt": 230
+    }
+   ]
   },
   "menifee-ca": {
-   "summerHighF": 97.9,
-   "winterLowF": 42.8,
-   "comfortableDays": 177,
-   "hotDays": 76,
-   "warmDays": 177,
-   "rainyDays": 33,
-   "annualRainIn": 11.2
+   "summerHighF": 97.2,
+   "winterLowF": 41.1,
+   "comfortableDays": 200,
+   "warmDays": 199,
+   "hotDays": 123,
+   "rainyDays": 22,
+   "annualRainIn": 11.7,
+   "stations": [
+    {
+     "id": "USC00042805",
+     "name": "ELSINORE",
+     "km": 14.9,
+     "elevFt": 1268
+    }
+   ]
   },
   "mission-viejo-ca": {
-   "summerHighF": 83.1,
-   "winterLowF": 47.9,
-   "comfortableDays": 273,
-   "hotDays": 6,
-   "warmDays": 95,
-   "rainyDays": 44,
-   "annualRainIn": 18.8
+   "summerHighF": 80.4,
+   "winterLowF": 44,
+   "comfortableDays": 337,
+   "warmDays": 66,
+   "hotDays": 4,
+   "rainyDays": 23,
+   "annualRainIn": 12.7,
+   "stations": [
+    {
+     "id": "USC00044647",
+     "name": "LAGUNA BEACH",
+     "km": 11.8,
+     "elevFt": 44
+    }
+   ]
   },
   "modesto-ca": {
-   "summerHighF": 101.1,
-   "winterLowF": 40.4,
-   "comfortableDays": 138,
-   "hotDays": 88,
-   "warmDays": 172,
-   "rainyDays": 47,
-   "annualRainIn": 17.3
+   "summerHighF": 94.3,
+   "winterLowF": 38.7,
+   "comfortableDays": 191,
+   "warmDays": 160,
+   "hotDays": 90,
+   "rainyDays": 30,
+   "annualRainIn": 12.3,
+   "stations": [
+    {
+     "id": "USW00023258",
+     "name": "MODESTO CITY CO AP",
+     "km": 4.4,
+     "elevFt": 73
+    }
+   ]
   },
   "moreno-valley-ca": {
-   "summerHighF": 94.3,
-   "winterLowF": 43,
-   "comfortableDays": 185,
-   "hotDays": 50,
-   "warmDays": 157,
-   "rainyDays": 40,
-   "annualRainIn": 15.9
+   "summerHighF": 95.8,
+   "winterLowF": 40.6,
+   "comfortableDays": 212,
+   "warmDays": 185,
+   "hotDays": 104,
+   "rainyDays": 24,
+   "annualRainIn": 12.9,
+   "stations": [
+    {
+     "id": "USC00047306",
+     "name": "REDLANDS",
+     "km": 11,
+     "elevFt": 1410
+    }
+   ]
   },
   "murrieta-ca": {
-   "summerHighF": 94.6,
-   "winterLowF": 44.2,
-   "comfortableDays": 192,
-   "hotDays": 51,
-   "warmDays": 167,
-   "rainyDays": 42,
-   "annualRainIn": 16.6
+   "summerHighF": 92.7,
+   "winterLowF": 43.9,
+   "comfortableDays": 231,
+   "warmDays": 183,
+   "hotDays": 92,
+   "rainyDays": 23,
+   "annualRainIn": 13.5,
+   "stations": [
+    {
+     "id": "USW00053151",
+     "name": "FALLBROOK 5 NE",
+     "km": 12.9,
+     "elevFt": 1140
+    },
+    {
+     "id": "USC00042805",
+     "name": "ELSINORE",
+     "km": 19.1,
+     "elevFt": 1268
+    }
+   ],
+   "note": "Sits between Fallbrook (cooler) and Lake Elsinore (hotter)."
   },
   "newport-beach-ca": {
-   "summerHighF": 75.2,
-   "winterLowF": 48.7,
-   "comfortableDays": 304,
+   "summerHighF": 72.6,
+   "winterLowF": 50.1,
+   "comfortableDays": 322,
+   "warmDays": 13,
    "hotDays": 1,
-   "warmDays": 15,
-   "rainyDays": 40,
-   "annualRainIn": 16.9
+   "rainyDays": 19,
+   "annualRainIn": 9.4,
+   "stations": [
+    {
+     "id": "USC00046175",
+     "name": "NEWPORT BEACH HARBOR",
+     "km": 4.5,
+     "elevFt": 10
+    }
+   ]
   },
   "norwalk-ca": {
-   "summerHighF": 88.3,
-   "winterLowF": 47,
-   "comfortableDays": 239,
-   "hotDays": 18,
-   "warmDays": 144,
-   "rainyDays": 38,
-   "annualRainIn": 19.2
+   "summerHighF": 85.6,
+   "winterLowF": 46,
+   "comfortableDays": 299,
+   "warmDays": 142,
+   "hotDays": 39,
+   "rainyDays": 19,
+   "annualRainIn": 11.9,
+   "stations": [
+    {
+     "id": "USW00003166",
+     "name": "FULLERTON MUNI AP",
+     "km": 10.1,
+     "elevFt": 96
+    }
+   ]
   },
   "oakland-ca": {
-   "summerHighF": 74.3,
-   "winterLowF": 44.2,
-   "comfortableDays": 246,
-   "hotDays": 4,
-   "warmDays": 38,
-   "rainyDays": 58,
-   "annualRainIn": 24.8
+   "summerHighF": 72.2,
+   "winterLowF": 45.1,
+   "comfortableDays": 274,
+   "warmDays": 29,
+   "hotDays": 5,
+   "rainyDays": 42,
+   "annualRainIn": 22.6,
+   "stations": [
+    {
+     "id": "USC00046336",
+     "name": "OAKLAND MUSEUM",
+     "km": 0.9,
+     "elevFt": 30
+    }
+   ]
   },
   "oceanside-ca": {
-   "summerHighF": 74.6,
-   "winterLowF": 48.5,
-   "comfortableDays": 299,
-   "hotDays": 0,
-   "warmDays": 11,
-   "rainyDays": 43,
-   "annualRainIn": 16.1
+   "summerHighF": 70.6,
+   "winterLowF": 47,
+   "comfortableDays": 313,
+   "warmDays": 7,
+   "hotDays": 1,
+   "rainyDays": 21,
+   "annualRainIn": 10.3,
+   "stations": [
+    {
+     "id": "USC00046377",
+     "name": "OCEANSIDE MARINA",
+     "km": 2.1,
+     "elevFt": 10
+    }
+   ]
   },
   "ontario-ca": {
-   "summerHighF": 93.8,
-   "winterLowF": 45.4,
-   "comfortableDays": 191,
-   "hotDays": 47,
-   "warmDays": 163,
-   "rainyDays": 44,
-   "annualRainIn": 20.7
+   "summerHighF": 94.4,
+   "winterLowF": 44.1,
+   "comfortableDays": 230,
+   "warmDays": 180,
+   "hotDays": 93,
+   "rainyDays": 20,
+   "annualRainIn": 11.6,
+   "stations": [
+    {
+     "id": "USW00003102",
+     "name": "ONTARIO INTL AP",
+     "km": 4.7,
+     "elevFt": 949
+    }
+   ]
   },
   "orange-ca": {
-   "summerHighF": 85.2,
-   "winterLowF": 47.9,
-   "comfortableDays": 269,
-   "hotDays": 10,
-   "warmDays": 121,
-   "rainyDays": 33,
-   "annualRainIn": 14.1
+   "summerHighF": 83.6,
+   "winterLowF": 48.4,
+   "comfortableDays": 310,
+   "warmDays": 138,
+   "hotDays": 30,
+   "rainyDays": 22,
+   "annualRainIn": 12.5,
+   "stations": [
+    {
+     "id": "USC00047888",
+     "name": "SANTA ANA FIRE STN",
+     "km": 5,
+     "elevFt": 135
+    }
+   ]
   },
   "oxnard-ca": {
-   "summerHighF": 73.3,
-   "winterLowF": 46.6,
-   "comfortableDays": 302,
-   "hotDays": 0,
-   "warmDays": 17,
-   "rainyDays": 31,
-   "annualRainIn": 16.4
+   "summerHighF": 73.7,
+   "winterLowF": 46.3,
+   "comfortableDays": 325,
+   "warmDays": 18,
+   "hotDays": 2,
+   "rainyDays": 19,
+   "annualRainIn": 12.9,
+   "stations": [
+    {
+     "id": "USC00046569",
+     "name": "OXNARD",
+     "km": 0.2,
+     "elevFt": 49
+    }
+   ],
+   "rainStation": {
+    "id": "USW00093110",
+    "name": "OXNARD VENTURA CO AP",
+    "km": 2.8,
+    "elevFt": 36
+   }
   },
   "palmdale-ca": {
-   "summerHighF": 94.7,
-   "winterLowF": 40.1,
-   "comfortableDays": 155,
-   "hotDays": 46,
-   "warmDays": 146,
-   "rainyDays": 26,
-   "annualRainIn": 11.1
+   "summerHighF": 97.6,
+   "winterLowF": 34.5,
+   "comfortableDays": 185,
+   "warmDays": 179,
+   "hotDays": 118,
+   "rainyDays": 15,
+   "annualRainIn": 7.3,
+   "stations": [
+    {
+     "id": "USC00046624",
+     "name": "PALMDALE",
+     "km": 2.3,
+     "elevFt": 2612
+    }
+   ]
   },
   "pasadena-ca": {
-   "summerHighF": 89.9,
-   "winterLowF": 46,
-   "comfortableDays": 216,
-   "hotDays": 21,
-   "warmDays": 145,
-   "rainyDays": 44,
-   "annualRainIn": 23.6
+   "summerHighF": 90.2,
+   "winterLowF": 45.1,
+   "comfortableDays": 254,
+   "warmDays": 181,
+   "hotDays": 74,
+   "rainyDays": 26,
+   "annualRainIn": 20.1,
+   "stations": [
+    {
+     "id": "USC00046719",
+     "name": "PASADENA",
+     "km": 0.1,
+     "elevFt": 864
+    }
+   ]
   },
   "petaluma-ca": {
-   "summerHighF": 81.6,
-   "winterLowF": 42.6,
-   "comfortableDays": 224,
-   "hotDays": 8,
-   "warmDays": 77,
-   "rainyDays": 56,
-   "annualRainIn": 24.3
+   "summerHighF": 81,
+   "winterLowF": 38.7,
+   "comfortableDays": 250,
+   "warmDays": 84,
+   "hotDays": 21,
+   "rainyDays": 47,
+   "annualRainIn": 25.6,
+   "stations": [
+    {
+     "id": "USC00046826",
+     "name": "PETALUMA AP",
+     "km": 3.8,
+     "elevFt": 20
+    }
+   ]
   },
   "pomona-ca": {
-   "summerHighF": 93.4,
-   "winterLowF": 45.9,
-   "comfortableDays": 196,
-   "hotDays": 44,
+   "summerHighF": 91.4,
+   "winterLowF": 42.3,
+   "comfortableDays": 253,
    "warmDays": 164,
-   "rainyDays": 42,
-   "annualRainIn": 19.9
+   "hotDays": 71,
+   "rainyDays": 21,
+   "annualRainIn": 14.5,
+   "stations": [
+    {
+     "id": "USC00047050",
+     "name": "POMONA/FAIRPLEX",
+     "km": 3.3,
+     "elevFt": 999
+    }
+   ]
   },
   "rancho-cucamonga-ca": {
-   "summerHighF": 93.9,
-   "winterLowF": 44.9,
-   "comfortableDays": 190,
-   "hotDays": 48,
-   "warmDays": 159,
-   "rainyDays": 44,
-   "annualRainIn": 19.7
+   "summerHighF": 94.4,
+   "winterLowF": 44.1,
+   "comfortableDays": 230,
+   "warmDays": 180,
+   "hotDays": 93,
+   "rainyDays": 20,
+   "annualRainIn": 11.6,
+   "stations": [
+    {
+     "id": "USW00003102",
+     "name": "ONTARIO INTL AP",
+     "km": 5.6,
+     "elevFt": 949
+    }
+   ]
   },
   "redding-ca": {
-   "summerHighF": 103.6,
-   "winterLowF": 40.7,
-   "comfortableDays": 124,
-   "hotDays": 95,
-   "warmDays": 162,
-   "rainyDays": 68,
-   "annualRainIn": 36
+   "summerHighF": 99,
+   "winterLowF": 37.5,
+   "comfortableDays": 146,
+   "warmDays": 160,
+   "hotDays": 106,
+   "rainyDays": 54,
+   "annualRainIn": 33.5,
+   "stations": [
+    {
+     "id": "USW00024257",
+     "name": "REDDING MUNI AP",
+     "km": 11,
+     "elevFt": 497
+    }
+   ]
   },
   "redlands-ca": {
-   "summerHighF": 97,
-   "winterLowF": 43.4,
-   "comfortableDays": 178,
-   "hotDays": 67,
-   "warmDays": 171,
-   "rainyDays": 50,
-   "annualRainIn": 17.9
+   "summerHighF": 95.8,
+   "winterLowF": 40.6,
+   "comfortableDays": 212,
+   "warmDays": 185,
+   "hotDays": 104,
+   "rainyDays": 24,
+   "annualRainIn": 12.9,
+   "stations": [
+    {
+     "id": "USC00047306",
+     "name": "REDLANDS",
+     "km": 2.4,
+     "elevFt": 1410
+    }
+   ]
   },
   "rialto-ca": {
-   "summerHighF": 96.2,
-   "winterLowF": 44.7,
-   "comfortableDays": 181,
-   "hotDays": 62,
-   "warmDays": 165,
-   "rainyDays": 44,
-   "annualRainIn": 20.7
+   "summerHighF": 95.4,
+   "winterLowF": 43.7,
+   "comfortableDays": 225,
+   "warmDays": 185,
+   "hotDays": 103,
+   "rainyDays": 21,
+   "annualRainIn": 9.9,
+   "stations": [
+    {
+     "id": "USC00047473",
+     "name": "RIVERSIDE CITRUS EXP",
+     "km": 15.5,
+     "elevFt": 986
+    }
+   ]
   },
   "richmond-ca": {
-   "summerHighF": 74.1,
-   "winterLowF": 44.9,
-   "comfortableDays": 228,
-   "hotDays": 4,
-   "warmDays": 41,
-   "rainyDays": 52,
-   "annualRainIn": 22.1
+   "summerHighF": 71.5,
+   "winterLowF": 44.3,
+   "comfortableDays": 264,
+   "warmDays": 32,
+   "hotDays": 5,
+   "rainyDays": 42,
+   "annualRainIn": 24.4,
+   "stations": [
+    {
+     "id": "USC00047414",
+     "name": "RICHMOND",
+     "km": 3.2,
+     "elevFt": 20
+    }
+   ]
   },
   "riverside-ca": {
-   "summerHighF": 96.2,
-   "winterLowF": 44.1,
-   "comfortableDays": 186,
-   "hotDays": 64,
-   "warmDays": 182,
-   "rainyDays": 36,
-   "annualRainIn": 15.1
+   "summerHighF": 96.1,
+   "winterLowF": 42.6,
+   "comfortableDays": 226,
+   "warmDays": 200,
+   "hotDays": 110,
+   "rainyDays": 19,
+   "annualRainIn": 10,
+   "stations": [
+    {
+     "id": "USC00047470",
+     "name": "RIVERSIDE FIRE STN 3",
+     "km": 0.8,
+     "elevFt": 840
+    }
+   ]
   },
   "rocklin-ca": {
-   "summerHighF": 98.2,
-   "winterLowF": 40,
-   "comfortableDays": 127,
-   "hotDays": 68,
-   "warmDays": 154,
-   "rainyDays": 62,
-   "annualRainIn": 29.9
+   "summerHighF": 92.4,
+   "winterLowF": 37.5,
+   "comfortableDays": 183,
+   "warmDays": 132,
+   "hotDays": 63,
+   "rainyDays": 48,
+   "annualRainIn": 36.1,
+   "stations": [
+    {
+     "id": "USC00040383",
+     "name": "AUBURN",
+     "km": 18.5,
+     "elevFt": 1292
+    }
+   ]
   },
   "rosemead-ca": {
-   "summerHighF": 89.6,
-   "winterLowF": 46.2,
-   "comfortableDays": 225,
-   "hotDays": 20,
-   "warmDays": 153,
-   "rainyDays": 35,
-   "annualRainIn": 19.5
+   "summerHighF": 86.6,
+   "winterLowF": 45.7,
+   "comfortableDays": 272,
+   "warmDays": 179,
+   "hotDays": 64,
+   "rainyDays": 22,
+   "annualRainIn": 15.7,
+   "stations": [
+    {
+     "id": "USC00047785",
+     "name": "SAN GABRIEL FIRE DEPT",
+     "km": 2.6,
+     "elevFt": 363
+    }
+   ]
   },
   "roseville-ca": {
-   "summerHighF": 98.8,
-   "winterLowF": 39.5,
-   "comfortableDays": 128,
-   "hotDays": 74,
-   "warmDays": 159,
-   "rainyDays": 61,
-   "annualRainIn": 27.5
+   "summerHighF": 93,
+   "winterLowF": 37.7,
+   "comfortableDays": 185,
+   "warmDays": 153,
+   "hotDays": 84,
+   "rainyDays": 36,
+   "annualRainIn": 18,
+   "stations": [
+    {
+     "id": "USW00093225",
+     "name": "SACRAMENTO METRO AP",
+     "km": 26.9,
+     "elevFt": 23
+    }
+   ],
+   "note": "Nearest valley-floor station with full normals."
   },
   "sacramento-ca": {
-   "summerHighF": 98.6,
-   "winterLowF": 39.9,
-   "comfortableDays": 135,
-   "hotDays": 75,
-   "warmDays": 166,
-   "rainyDays": 52,
-   "annualRainIn": 23.1
+   "summerHighF": 94,
+   "winterLowF": 40.9,
+   "comfortableDays": 187,
+   "warmDays": 158,
+   "hotDays": 90,
+   "rainyDays": 38,
+   "annualRainIn": 19.2,
+   "stations": [
+    {
+     "id": "USW00023271",
+     "name": "SACRAMENTO 5 ESE",
+     "km": 7.3,
+     "elevFt": 38
+    }
+   ]
   },
   "salinas-ca": {
-   "summerHighF": 73.8,
-   "winterLowF": 42.4,
-   "comfortableDays": 260,
-   "hotDays": 4,
-   "warmDays": 30,
-   "rainyDays": 51,
-   "annualRainIn": 20
+   "summerHighF": 71.7,
+   "winterLowF": 40.7,
+   "comfortableDays": 297,
+   "warmDays": 31,
+   "hotDays": 6,
+   "rainyDays": 34,
+   "annualRainIn": 15.4,
+   "stations": [
+    {
+     "id": "USC00047668",
+     "name": "SALINAS #2",
+     "km": 2.3,
+     "elevFt": 45
+    }
+   ]
   },
   "san-bernardino-ca": {
-   "summerHighF": 96.6,
-   "winterLowF": 43.1,
-   "comfortableDays": 181,
-   "hotDays": 68,
-   "warmDays": 178,
-   "rainyDays": 39,
-   "annualRainIn": 15.5
+   "summerHighF": 95.8,
+   "winterLowF": 40.6,
+   "comfortableDays": 212,
+   "warmDays": 185,
+   "hotDays": 104,
+   "rainyDays": 24,
+   "annualRainIn": 12.9,
+   "stations": [
+    {
+     "id": "USC00047306",
+     "name": "REDLANDS",
+     "km": 11.8,
+     "elevFt": 1410
+    }
+   ]
   },
   "san-diego-ca": {
-   "summerHighF": 76.7,
-   "winterLowF": 47.2,
-   "comfortableDays": 315,
-   "hotDays": 0,
-   "warmDays": 31,
-   "rainyDays": 39,
-   "annualRainIn": 13.3
+   "summerHighF": 76.3,
+   "winterLowF": 50.1,
+   "comfortableDays": 332,
+   "warmDays": 35,
+   "hotDays": 3,
+   "rainyDays": 20,
+   "annualRainIn": 9.8,
+   "stations": [
+    {
+     "id": "USW00023188",
+     "name": "SAN DIEGO LINDBERGH FLD",
+     "km": 2.9,
+     "elevFt": 15
+    }
+   ]
   },
   "san-francisco-ca": {
-   "summerHighF": 66.7,
-   "winterLowF": 46.2,
-   "comfortableDays": 211,
-   "hotDays": 1,
-   "warmDays": 8,
-   "rainyDays": 54,
-   "annualRainIn": 23
+   "summerHighF": 67.1,
+   "winterLowF": 46.8,
+   "comfortableDays": 249,
+   "warmDays": 18,
+   "hotDays": 3,
+   "rainyDays": 45,
+   "annualRainIn": 22.9,
+   "stations": [
+    {
+     "id": "USW00023272",
+     "name": "SAN FRANCISCO DWTN",
+     "km": 0.8,
+     "elevFt": 150
+    }
+   ]
   },
   "san-jose-ca": {
-   "summerHighF": 85.3,
-   "winterLowF": 43.8,
-   "comfortableDays": 218,
-   "hotDays": 13,
-   "warmDays": 109,
-   "rainyDays": 50,
-   "annualRainIn": 20.1
+   "summerHighF": 82.5,
+   "winterLowF": 43.1,
+   "comfortableDays": 265,
+   "warmDays": 92,
+   "hotDays": 21,
+   "rainyDays": 38,
+   "annualRainIn": 16.1,
+   "stations": [
+    {
+     "id": "USC00047821",
+     "name": "SAN JOSE",
+     "km": 2,
+     "elevFt": 67
+    }
+   ]
   },
   "san-leandro-ca": {
-   "summerHighF": 71.8,
-   "winterLowF": 43.5,
-   "comfortableDays": 229,
-   "hotDays": 1,
-   "warmDays": 19,
-   "rainyDays": 59,
-   "annualRainIn": 26.1
+   "summerHighF": 72,
+   "winterLowF": 42.2,
+   "comfortableDays": 264,
+   "warmDays": 26,
+   "hotDays": 6,
+   "rainyDays": 37,
+   "annualRainIn": 18.7,
+   "stations": [
+    {
+     "id": "USW00023230",
+     "name": "OAKLAND METRO INTL AP",
+     "km": 5.7,
+     "elevFt": 6
+    }
+   ]
   },
   "san-luis-obispo-ca": {
-   "summerHighF": 79.1,
-   "winterLowF": 43.8,
-   "comfortableDays": 272,
-   "hotDays": 7,
-   "warmDays": 64,
-   "rainyDays": 40,
-   "annualRainIn": 22.7
+   "summerHighF": 79,
+   "winterLowF": 43.9,
+   "comfortableDays": 289,
+   "warmDays": 87,
+   "hotDays": 19,
+   "rainyDays": 33,
+   "annualRainIn": 22.4,
+   "stations": [
+    {
+     "id": "USC00047851",
+     "name": "SAN LUIS OBISPO POLY",
+     "km": 2.5,
+     "elevFt": 308
+    }
+   ]
   },
   "san-marcos-ca": {
-   "summerHighF": 83.6,
-   "winterLowF": 43.7,
-   "comfortableDays": 266,
-   "hotDays": 4,
-   "warmDays": 100,
-   "rainyDays": 44,
-   "annualRainIn": 17.2
+   "summerHighF": 88.1,
+   "winterLowF": 44.3,
+   "comfortableDays": 276,
+   "warmDays": 165,
+   "hotDays": 54,
+   "rainyDays": 26,
+   "annualRainIn": 14.5,
+   "stations": [
+    {
+     "id": "USC00042863",
+     "name": "ESCONDIDO #2",
+     "km": 7.5,
+     "elevFt": 600
+    }
+   ]
   },
   "san-mateo-ca": {
-   "summerHighF": 72.8,
-   "winterLowF": 46,
-   "comfortableDays": 228,
-   "hotDays": 1,
-   "warmDays": 19,
-   "rainyDays": 52,
-   "annualRainIn": 20.3
+   "summerHighF": 73,
+   "winterLowF": 44.6,
+   "comfortableDays": 255,
+   "warmDays": 23,
+   "hotDays": 4,
+   "rainyDays": 39,
+   "annualRainIn": 19.6,
+   "stations": [
+    {
+     "id": "USW00023234",
+     "name": "SAN FRANCISCO INTL AP",
+     "km": 7.2,
+     "elevFt": 8
+    }
+   ]
   },
   "santa-ana-ca": {
-   "summerHighF": 85.2,
-   "winterLowF": 47.9,
-   "comfortableDays": 269,
-   "hotDays": 10,
-   "warmDays": 121,
-   "rainyDays": 33,
-   "annualRainIn": 14.1
+   "summerHighF": 83.6,
+   "winterLowF": 48.4,
+   "comfortableDays": 310,
+   "warmDays": 138,
+   "hotDays": 30,
+   "rainyDays": 22,
+   "annualRainIn": 12.5,
+   "stations": [
+    {
+     "id": "USC00047888",
+     "name": "SANTA ANA FIRE STN",
+     "km": 0.2,
+     "elevFt": 135
+    }
+   ]
   },
   "santa-barbara-ca": {
-   "summerHighF": 85.3,
-   "winterLowF": 47,
-   "comfortableDays": 262,
-   "hotDays": 11,
-   "warmDays": 110,
-   "rainyDays": 37,
-   "annualRainIn": 22.1
+   "summerHighF": 77.1,
+   "winterLowF": 46.3,
+   "comfortableDays": 322,
+   "warmDays": 46,
+   "hotDays": 5,
+   "rainyDays": 25,
+   "annualRainIn": 19,
+   "stations": [
+    {
+     "id": "USC00047902",
+     "name": "SANTA BARBARA",
+     "km": 1.3,
+     "elevFt": 16
+    }
+   ]
   },
   "santa-clara-ca": {
-   "summerHighF": 85.3,
-   "winterLowF": 43.8,
-   "comfortableDays": 218,
-   "hotDays": 13,
-   "warmDays": 109,
-   "rainyDays": 50,
-   "annualRainIn": 20.1
+   "summerHighF": 81.1,
+   "winterLowF": 41.8,
+   "comfortableDays": 274,
+   "warmDays": 80,
+   "hotDays": 16,
+   "rainyDays": 30,
+   "annualRainIn": 13.5,
+   "stations": [
+    {
+     "id": "USW00023293",
+     "name": "SAN JOSE",
+     "km": 2.8,
+     "elevFt": 51
+    }
+   ]
   },
   "santa-clarita-ca": {
-   "summerHighF": 95.2,
-   "winterLowF": 43.8,
-   "comfortableDays": 183,
-   "hotDays": 57,
-   "warmDays": 160,
-   "rainyDays": 38,
-   "annualRainIn": 18
+   "summerHighF": 95,
+   "winterLowF": 45.5,
+   "comfortableDays": 212,
+   "warmDays": 161,
+   "hotDays": 87,
+   "rainyDays": 19,
+   "annualRainIn": 16.8,
+   "stations": [
+    {
+     "id": "USC00046161",
+     "name": "NEWHALL 5NW",
+     "km": 4.7,
+     "elevFt": 1765
+    }
+   ]
   },
   "santa-maria-ca": {
-   "summerHighF": 79.5,
-   "winterLowF": 43.4,
-   "comfortableDays": 277,
-   "hotDays": 7,
-   "warmDays": 70,
-   "rainyDays": 38,
-   "annualRainIn": 16.3
+   "summerHighF": 73.6,
+   "winterLowF": 40.6,
+   "comfortableDays": 308,
+   "warmDays": 37,
+   "hotDays": 6,
+   "rainyDays": 26,
+   "annualRainIn": 13.3,
+   "stations": [
+    {
+     "id": "USW00023273",
+     "name": "SANTA MARIA PUBLIC AP",
+     "km": 6.1,
+     "elevFt": 242
+    }
+   ]
   },
   "santa-monica-ca": {
-   "summerHighF": 82.5,
-   "winterLowF": 45.7,
-   "comfortableDays": 279,
-   "hotDays": 4,
-   "warmDays": 90,
-   "rainyDays": 35,
-   "annualRainIn": 17.8
+   "summerHighF": 75.8,
+   "winterLowF": 48.2,
+   "comfortableDays": 326,
+   "warmDays": 42,
+   "hotDays": 5,
+   "rainyDays": 19,
+   "annualRainIn": 13.5,
+   "stations": [
+    {
+     "id": "USW00093197",
+     "name": "SANTA MONICA MUNI AP",
+     "km": 3.7,
+     "elevFt": 174
+    }
+   ],
+   "note": "The pier station sits on the water; the city airport is more typical of the city."
   },
   "santa-rosa-ca": {
-   "summerHighF": 86.5,
-   "winterLowF": 42.3,
-   "comfortableDays": 203,
-   "hotDays": 17,
-   "warmDays": 117,
-   "rainyDays": 57,
-   "annualRainIn": 27.5
+   "summerHighF": 82.3,
+   "winterLowF": 38.3,
+   "comfortableDays": 241,
+   "warmDays": 92,
+   "hotDays": 26,
+   "rainyDays": 52,
+   "annualRainIn": 31.5,
+   "stations": [
+    {
+     "id": "USC00047965",
+     "name": "SANTA ROSA",
+     "km": 1.7,
+     "elevFt": 166
+    }
+   ]
   },
   "simi-valley-ca": {
-   "summerHighF": 91.4,
-   "winterLowF": 47.7,
-   "comfortableDays": 210,
-   "hotDays": 35,
-   "warmDays": 155,
-   "rainyDays": 36,
-   "annualRainIn": 16.5
+   "summerHighF": 96.3,
+   "winterLowF": 42.6,
+   "comfortableDays": 216,
+   "warmDays": 203,
+   "hotDays": 115,
+   "rainyDays": 22,
+   "annualRainIn": 16.4,
+   "stations": [
+    {
+     "id": "USC00049785",
+     "name": "WOODLAND HILLS PIERCE COLLEGE",
+     "km": 21.4,
+     "elevFt": 790
+    }
+   ]
   },
   "south-gate-ca": {
-   "summerHighF": 87.7,
-   "winterLowF": 45.8,
-   "comfortableDays": 245,
-   "hotDays": 14,
-   "warmDays": 145,
-   "rainyDays": 34,
-   "annualRainIn": 17.2
+   "summerHighF": 83,
+   "winterLowF": 48.6,
+   "comfortableDays": 309,
+   "warmDays": 123,
+   "hotDays": 25,
+   "rainyDays": 21,
+   "annualRainIn": 14.3,
+   "stations": [
+    {
+     "id": "USW00093134",
+     "name": "LOS ANGELES DWTN USC CAMPUS",
+     "km": 10.9,
+     "elevFt": 230
+    }
+   ]
   },
   "south-san-francisco-ca": {
-   "summerHighF": 67.4,
-   "winterLowF": 45.3,
-   "comfortableDays": 208,
-   "hotDays": 0,
-   "warmDays": 8,
-   "rainyDays": 54,
-   "annualRainIn": 21.8
+   "summerHighF": 73,
+   "winterLowF": 44.6,
+   "comfortableDays": 255,
+   "warmDays": 23,
+   "hotDays": 4,
+   "rainyDays": 39,
+   "annualRainIn": 19.6,
+   "stations": [
+    {
+     "id": "USW00023234",
+     "name": "SAN FRANCISCO INTL AP",
+     "km": 5.4,
+     "elevFt": 8
+    }
+   ]
   },
   "stockton-ca": {
-   "summerHighF": 97.7,
-   "winterLowF": 40.9,
-   "comfortableDays": 138,
-   "hotDays": 68,
-   "warmDays": 162,
-   "rainyDays": 51,
-   "annualRainIn": 20.1
+   "summerHighF": 94.8,
+   "winterLowF": 39.2,
+   "comfortableDays": 194,
+   "warmDays": 165,
+   "hotDays": 90,
+   "rainyDays": 39,
+   "annualRainIn": 17.3,
+   "stations": [
+    {
+     "id": "USC00048560",
+     "name": "STOCKTON FIRE STN 4",
+     "km": 5.2,
+     "elevFt": 12
+    }
+   ]
   },
   "sunnyvale-ca": {
-   "summerHighF": 86,
-   "winterLowF": 44.2,
-   "comfortableDays": 208,
+   "summerHighF": 76.9,
+   "winterLowF": 42.3,
+   "comfortableDays": 278,
+   "warmDays": 48,
    "hotDays": 9,
-   "warmDays": 115,
-   "rainyDays": 52,
-   "annualRainIn": 19.7
+   "rainyDays": 32,
+   "annualRainIn": 13.5,
+   "stations": [
+    {
+     "id": "USW00023244",
+     "name": "MOFFETT FEDERAL AIRFIELD",
+     "km": 4.2,
+     "elevFt": 39
+    }
+   ]
   },
   "temecula-ca": {
-   "summerHighF": 91,
+   "summerHighF": 92.7,
    "winterLowF": 43.9,
-   "comfortableDays": 208,
-   "hotDays": 30,
-   "warmDays": 147,
-   "rainyDays": 47,
-   "annualRainIn": 18.9
+   "comfortableDays": 231,
+   "warmDays": 183,
+   "hotDays": 92,
+   "rainyDays": 23,
+   "annualRainIn": 13.5,
+   "stations": [
+    {
+     "id": "USW00053151",
+     "name": "FALLBROOK 5 NE",
+     "km": 7.2,
+     "elevFt": 1140
+    },
+    {
+     "id": "USC00042805",
+     "name": "ELSINORE",
+     "km": 28.2,
+     "elevFt": 1268
+    }
+   ],
+   "note": "Sits between Fallbrook (cooler) and Lake Elsinore (hotter)."
   },
   "thousand-oaks-ca": {
    "summerHighF": 87.5,
-   "winterLowF": 46.8,
-   "comfortableDays": 231,
-   "hotDays": 18,
-   "warmDays": 121,
-   "rainyDays": 33,
-   "annualRainIn": 18
+   "winterLowF": 43.5,
+   "comfortableDays": 270,
+   "warmDays": 133,
+   "hotDays": 62,
+   "rainyDays": 20,
+   "annualRainIn": 14.2,
+   "stations": [
+    {
+     "id": "USW00023136",
+     "name": "CAMARILLO AP",
+     "km": 23.2,
+     "elevFt": 77
+    },
+    {
+     "id": "USC00049785",
+     "name": "WOODLAND HILLS PIERCE COLLEGE",
+     "km": 24.2,
+     "elevFt": 790
+    }
+   ],
+   "note": "No station in the Conejo Valley; averages coastal Camarillo and inland Woodland Hills."
   },
   "torrance-ca": {
-   "summerHighF": 77.2,
-   "winterLowF": 47,
-   "comfortableDays": 312,
-   "hotDays": 1,
-   "warmDays": 40,
-   "rainyDays": 31,
-   "annualRainIn": 14.7
+   "summerHighF": 76.1,
+   "winterLowF": 47.1,
+   "comfortableDays": 332,
+   "warmDays": 38,
+   "hotDays": 4,
+   "rainyDays": 22,
+   "annualRainIn": 13.6,
+   "stations": [
+    {
+     "id": "USC00047326",
+     "name": "REDONDO BEACH",
+     "km": 3.3,
+     "elevFt": 142
+    }
+   ],
+   "rainStation": {
+    "id": "USW00003122",
+    "name": "TORRANCE AP",
+    "km": 3.8,
+    "elevFt": 90
+   }
   },
   "vacaville-ca": {
-   "summerHighF": 90.6,
-   "winterLowF": 41.8,
-   "comfortableDays": 168,
-   "hotDays": 31,
-   "warmDays": 138,
-   "rainyDays": 52,
-   "annualRainIn": 24.2
+   "summerHighF": 94.4,
+   "winterLowF": 37.4,
+   "comfortableDays": 191,
+   "warmDays": 154,
+   "hotDays": 88,
+   "rainyDays": 37,
+   "annualRainIn": 24.8,
+   "stations": [
+    {
+     "id": "USW00093241",
+     "name": "VACAVILLE NUT TREE AP",
+     "km": 3.5,
+     "elevFt": 109
+    }
+   ]
   },
   "vallejo-ca": {
-   "summerHighF": 80.1,
-   "winterLowF": 43.3,
-   "comfortableDays": 220,
-   "hotDays": 5,
-   "warmDays": 70,
-   "rainyDays": 52,
-   "annualRainIn": 23
+   "summerHighF": 85.7,
+   "winterLowF": 42,
+   "comfortableDays": 248,
+   "warmDays": 113,
+   "hotDays": 36,
+   "rainyDays": 37,
+   "annualRainIn": 20.2,
+   "stations": [
+    {
+     "id": "USC00049219",
+     "name": "VALLEJO",
+     "km": 6.1,
+     "elevFt": 341
+    }
+   ],
+   "rainStation": {
+    "id": "USW00093227",
+    "name": "NAPA CO AP",
+    "km": 12.1,
+    "elevFt": 14
+   }
   },
   "ventura-ca": {
-   "summerHighF": 74.6,
-   "winterLowF": 45.4,
-   "comfortableDays": 301,
-   "hotDays": 1,
-   "warmDays": 22,
-   "rainyDays": 33,
-   "annualRainIn": 18.3
+   "summerHighF": 73.2,
+   "winterLowF": 46.5,
+   "comfortableDays": 322,
+   "warmDays": 21,
+   "hotDays": 2,
+   "rainyDays": 19,
+   "annualRainIn": 12.9,
+   "stations": [
+    {
+     "id": "USW00093110",
+     "name": "OXNARD VENTURA CO AP",
+     "km": 8.5,
+     "elevFt": 36
+    }
+   ]
   },
   "victorville-ca": {
-   "summerHighF": 97.2,
-   "winterLowF": 39.2,
-   "comfortableDays": 150,
-   "hotDays": 65,
-   "warmDays": 160,
-   "rainyDays": 23,
-   "annualRainIn": 7.9
+   "summerHighF": 97.3,
+   "winterLowF": 32.9,
+   "comfortableDays": 182,
+   "warmDays": 175,
+   "hotDays": 119,
+   "rainyDays": 13,
+   "annualRainIn": 5.6,
+   "stations": [
+    {
+     "id": "USC00049325",
+     "name": "VICTORVILLE",
+     "km": 0.8,
+     "elevFt": 2880
+    }
+   ]
   },
   "visalia-ca": {
-   "summerHighF": 105.9,
-   "winterLowF": 39.5,
-   "comfortableDays": 135,
-   "hotDays": 111,
-   "warmDays": 182,
-   "rainyDays": 43,
-   "annualRainIn": 17.9
+   "summerHighF": 93.5,
+   "winterLowF": 38.2,
+   "comfortableDays": 192,
+   "warmDays": 159,
+   "hotDays": 95,
+   "rainyDays": 26,
+   "annualRainIn": 10.3,
+   "stations": [
+    {
+     "id": "USC00049367",
+     "name": "VISALIA",
+     "km": 0.7,
+     "elevFt": 303
+    }
+   ]
   },
   "vista-ca": {
-   "summerHighF": 79.4,
+   "summerHighF": 79.8,
    "winterLowF": 45.4,
-   "comfortableDays": 304,
-   "hotDays": 2,
-   "warmDays": 56,
-   "rainyDays": 41,
-   "annualRainIn": 16.7
+   "comfortableDays": 311,
+   "warmDays": 106,
+   "hotDays": 19,
+   "rainyDays": 25,
+   "annualRainIn": 13.4,
+   "stations": [
+    {
+     "id": "USC00049378",
+     "name": "VISTA",
+     "km": 4,
+     "elevFt": 430
+    }
+   ]
   },
   "west-covina-ca": {
-   "summerHighF": 93.3,
-   "winterLowF": 44.4,
-   "comfortableDays": 201,
-   "hotDays": 44,
-   "warmDays": 171,
-   "rainyDays": 42,
-   "annualRainIn": 20.6
+   "summerHighF": 89,
+   "winterLowF": 44,
+   "comfortableDays": 263,
+   "warmDays": 172,
+   "hotDays": 67,
+   "rainyDays": 21,
+   "annualRainIn": 15.1,
+   "stations": [
+    {
+     "id": "USC00047785",
+     "name": "SAN GABRIEL FIRE DEPT",
+     "km": 15,
+     "elevFt": 363
+    },
+    {
+     "id": "USC00047050",
+     "name": "POMONA/FAIRPLEX",
+     "km": 16,
+     "elevFt": 999
+    }
+   ],
+   "note": "The Covina station has no temperature normals; averages San Gabriel and Pomona."
   },
   "west-sacramento-ca": {
-   "summerHighF": 97.7,
-   "winterLowF": 40.1,
-   "comfortableDays": 135,
-   "hotDays": 70,
-   "warmDays": 165,
-   "rainyDays": 51,
-   "annualRainIn": 22.7
+   "summerHighF": 92.3,
+   "winterLowF": 38.9,
+   "comfortableDays": 195,
+   "warmDays": 148,
+   "hotDays": 76,
+   "rainyDays": 37,
+   "annualRainIn": 18.1,
+   "stations": [
+    {
+     "id": "USW00023232",
+     "name": "SACRAMENTO EXECUTIVE AP",
+     "km": 8.8,
+     "elevFt": 15
+    }
+   ]
   },
   "westminster-ca": {
-   "summerHighF": 82.3,
-   "winterLowF": 47.9,
-   "comfortableDays": 292,
-   "hotDays": 5,
-   "warmDays": 88,
-   "rainyDays": 31,
-   "annualRainIn": 14.2
+   "summerHighF": 83.6,
+   "winterLowF": 48.4,
+   "comfortableDays": 310,
+   "warmDays": 138,
+   "hotDays": 30,
+   "rainyDays": 22,
+   "annualRainIn": 12.5,
+   "stations": [
+    {
+     "id": "USC00047888",
+     "name": "SANTA ANA FIRE STN",
+     "km": 11.9,
+     "elevFt": 135
+    }
+   ]
   },
   "whittier-ca": {
-   "summerHighF": 90.1,
-   "winterLowF": 45.6,
-   "comfortableDays": 222,
-   "hotDays": 24,
-   "warmDays": 155,
-   "rainyDays": 35,
-   "annualRainIn": 19.3
+   "summerHighF": 85.6,
+   "winterLowF": 46,
+   "comfortableDays": 299,
+   "warmDays": 142,
+   "hotDays": 39,
+   "rainyDays": 19,
+   "annualRainIn": 11.9,
+   "stations": [
+    {
+     "id": "USW00003166",
+     "name": "FULLERTON MUNI AP",
+     "km": 12.9,
+     "elevFt": 96
+    }
+   ]
   }
  }
 }

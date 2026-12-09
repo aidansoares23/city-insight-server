@@ -462,8 +462,10 @@ test("v5 returns the parts, and balanced weights (review weight scaled) rebuild 
     norms: V4_NORMS,
     count: 12,
   });
-  assert.deepEqual(Object.keys(r.parts), ["reviews", "safety", "affordability", "air", "reviewConfidence"]);
-  const rebuilt = blendParts(r.parts, BALANCED, r.parts.reviewConfidence);
+  assert.equal(r.version, "v5");
+  assert.deepEqual(Object.keys(r.parts), ["reviews", "safety", "affordability", "air", "climate", "reviewConfidence"]);
+  assert.equal(r.parts.climate, null);
+  const rebuilt = blendParts(r.parts, { ...BALANCED, climate: 0 }, r.parts.reviewConfidence);
   assert.ok(Math.abs(rebuilt - r.score) <= 0.5, `rebuilt ${rebuilt} vs score ${r.score}`);
 });
 
@@ -481,3 +483,37 @@ test("v5: reviews earn their weight, so a perfect first review nudges a strong c
 });
 
 const round3 = (n) => Math.round(n * 1000) / 1000;
+
+const V6_NORMS = { ...V4_NORMS, comfortableDays: { min: 120, max: 330, count: 107 } };
+
+test("v6 adds climate from comfortable days, and balanced weights rebuild the score", () => {
+  const { BALANCED } = require("../src/lib/livabilityWeights");
+  const metrics = { safetyScore: 6.3, medianRent: 1850, medianFamilyIncome: 98000, aqiValue: 33, comfortableDays: 288 };
+  const r = computeLivabilityFromNorms({ averages: { overall: 8.2 }, metrics, norms: V6_NORMS, count: 12 });
+  assert.equal(r.version, "v6");
+  assert.equal(r.parts.climate, 80); // (288 - 120) / 210
+  const rebuilt = blendParts(r.parts, BALANCED, r.parts.reviewConfidence);
+  assert.ok(Math.abs(rebuilt - r.score) <= 0.5, `rebuilt ${rebuilt} vs score ${r.score}`);
+});
+
+test("v6: a mild city outscores a hot one that is otherwise the same", () => {
+  const base = { safetyScore: 6, medianRent: 1800, medianFamilyIncome: 90000, aqiValue: 35 };
+  const mild = computeLivabilityFromNorms({ averages: { overall: null }, metrics: { ...base, comfortableDays: 320 }, norms: V6_NORMS, count: 0 });
+  const hot = computeLivabilityFromNorms({ averages: { overall: null }, metrics: { ...base, comfortableDays: 130 }, norms: V6_NORMS, count: 0 });
+  assert.ok(mild.score - hot.score >= 10, `${mild.score} vs ${hot.score}`);
+});
+
+test("v6: a city with no climate data is scored on the other parts", () => {
+  const metrics = { safetyScore: 6, medianRent: 1800, medianFamilyIncome: 90000, aqiValue: 35 };
+  const v6 = computeLivabilityFromNorms({ averages: { overall: null }, metrics, norms: V6_NORMS, count: 0 });
+  const v5 = computeLivabilityFromNorms({ averages: { overall: null }, metrics, norms: V4_NORMS, count: 0 });
+  assert.equal(v6.parts.climate, null);
+  assert.equal(v6.score, v5.score);
+});
+
+test("computeLivabilityNorms ranges comfortable days", () => {
+  const norms = computeLivabilityNorms([
+    { metrics: { comfortableDays: 150 } }, { metrics: { comfortableDays: 300 } }, { metrics: { comfortableDays: null } },
+  ]);
+  assert.deepEqual(norms.comfortableDays, { min: 150, max: 300, count: 2 });
+});

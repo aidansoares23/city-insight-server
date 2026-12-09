@@ -17,7 +17,8 @@ describe("publicDataPatch", () => {
     assert.ok(p.oceanMiles < 2);
     assert.ok(p.comfortableDays > 100);
     assert.ok(Number.isFinite(p.summerHighF));
-    assert.ok(p.meta.sources.climate.includes("Open-Meteo"));
+    assert.ok(p.meta.sources.climate.includes("NOAA"));
+    assert.ok(p.meta.sources.climate.includes("SANTA MONICA MUNI AP"), p.meta.sources.climate);
   });
 
   it("returns null for a city with no data and no coordinates", () => {

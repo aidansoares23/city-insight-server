@@ -101,6 +101,15 @@ async function lookupCity(raw, searchLower) {
         population: metricsDoc?.population ?? null,
         safetyScore: metricsDoc?.safetyScore ?? null,
         aqiValue: metricsDoc?.aqiValue ?? null,
+        walkIndex: metricsDoc?.walkIndex ?? null,
+        oceanMiles: metricsDoc?.oceanMiles ?? null,
+      },
+      climate: {
+        comfortableDays: metricsDoc?.comfortableDays ?? null,
+        summerHighF: metricsDoc?.summerHighF ?? null,
+        winterLowF: metricsDoc?.winterLowF ?? null,
+        hotDays: metricsDoc?.hotDays ?? null,
+        rainyDays: metricsDoc?.rainyDays ?? null,
       },
     };
   });
@@ -186,6 +195,10 @@ async function compareCities(cityNames) {
  *   affordability    — city_metrics.medianRent        (asc, lower rent = more affordable)
  *   reviewCount      — city_stats.count               (desc)
  *   walkabilityAvg / cleanlinessAvg / overallAvg      (desc, 1–10)
+ *   comfortableDays  — mild, dry days a year (NOAA)  (desc)
+ *   walkIndex        — EPA walkability index         (desc, 1–20)
+ *   summerHighF      — July–August average high      (desc = hottest)
+ *   oceanMiles       — miles to the ocean            (desc = closest to the coast)
  *
  * @param {string} metric
  * @param {number} [limit=5]  max 10
@@ -197,7 +210,12 @@ async function rankCities(metric, limit = 5, state = null, order = "desc") {
   const stateFilter = state ? String(state).trim().toUpperCase() : null;
   const ascending = order === "asc";
 
-  const VALID = ["livabilityScore", "safetyScore", "affordability", "reviewCount", "walkabilityAvg", "cleanlinessAvg", "overallAvg"];
+  const VALID = [
+    "livabilityScore", "safetyScore", "affordability", "reviewCount", "walkabilityAvg", "cleanlinessAvg", "overallAvg",
+    "comfortableDays", "walkIndex", "summerHighF", "oceanMiles",
+  ];
+  // Public-data metrics read straight off the row; oceanMiles ranks closest first like rent.
+  const ROW_METRICS = ["comfortableDays", "walkIndex", "summerHighF", "oceanMiles"];
   if (!VALID.includes(metric)) {
     return { error: `Unknown metric "${metric}". Valid options: ${VALID.join(", ")}.` };
   }
@@ -223,6 +241,9 @@ async function rankCities(metric, limit = 5, state = null, order = "desc") {
     } else if (metric === "reviewCount") {
       sortValue = row.reviewCount ?? null;
       extra = { reviewCount: sortValue };
+    } else if (ROW_METRICS.includes(metric)) {
+      sortValue = row[metric] ?? null;
+      extra = { [metric]: sortValue };
     } else if (AVG_METRICS.includes(metric)) {
       sortValue = row.reviewCount > 0 ? (row[metric] ?? null) : null;
       extra = { [metric]: sortValue, reviewCount: row.reviewCount };
@@ -237,7 +258,7 @@ async function rankCities(metric, limit = 5, state = null, order = "desc") {
 
   // Null values sort to the bottom. For affordability the sort value is rent, so the
   // good end ("desc", most affordable) is the lowest rent: flip the direction.
-  const lowFirst = metric === "affordability" ? !ascending : ascending;
+  const lowFirst = metric === "affordability" || metric === "oceanMiles" ? !ascending : ascending;
   const cmp =
     lowFirst
       ? (a, b) => {
@@ -278,11 +299,18 @@ async function rankCities(metric, limit = 5, state = null, order = "desc") {
  * @param {number} [filters.minLivabilityScore]   - Minimum livability score (0–100)
  * @param {number} [filters.minWalkabilityAvg]    - Minimum resident-rated walkability (1–10)
  * @param {number} [filters.minCleanlinessAvg]    - Minimum resident-rated cleanliness (1–10)
+ * @param {number} [filters.minComfortableDays]   - Minimum mild, dry days a year
+ * @param {number} [filters.maxSummerHighF]       - Maximum July–August average high (°F)
+ * @param {number} [filters.minWalkIndex]         - Minimum EPA walkability index (1–20)
+ * @param {number} [filters.maxOceanMiles]        - Maximum miles to the ocean
  * @param {string} [filters.state]                - Two-letter state abbreviation
  * @param {number} [filters.limit=10]             - Max results (capped at 10)
  * @returns {Promise<{ cities: object[] }>}
  */
-async function filterCities({ minSafetyScore, maxMedianRent, minLivabilityScore, minWalkabilityAvg, minCleanlinessAvg, maxAqiValue, state, limit = 10 } = {}) {
+async function filterCities({
+  minSafetyScore, maxMedianRent, minLivabilityScore, minWalkabilityAvg, minCleanlinessAvg, maxAqiValue,
+  minComfortableDays, maxSummerHighF, minWalkIndex, maxOceanMiles, state, limit = 10,
+} = {}) {
   const safeLimit = Math.min(Math.max(1, parseInt(limit) || 10), 10);
   const stateFilter = state ? String(state).trim().toUpperCase() : null;
 
@@ -299,6 +327,10 @@ async function filterCities({ minSafetyScore, maxMedianRent, minLivabilityScore,
       aqiValue: row.aqiValue ?? null,
       walkabilityAvg: row.reviewCount > 0 ? (row.walkabilityAvg ?? null) : null,
       cleanlinessAvg: row.reviewCount > 0 ? (row.cleanlinessAvg ?? null) : null,
+      comfortableDays: row.comfortableDays ?? null,
+      summerHighF: row.summerHighF ?? null,
+      walkIndex: row.walkIndex ?? null,
+      oceanMiles: row.oceanMiles ?? null,
     };
   });
 
@@ -323,6 +355,12 @@ async function filterCities({ minSafetyScore, maxMedianRent, minLivabilityScore,
   if (maxAqiValue != null) {
     cities = cities.filter((c) => c.aqiValue != null && c.aqiValue <= maxAqiValue);
   }
+  const atLeast = (key, min) => (c) => c[key] != null && c[key] >= min;
+  const atMost = (key, max) => (c) => c[key] != null && c[key] <= max;
+  if (minComfortableDays != null) cities = cities.filter(atLeast("comfortableDays", minComfortableDays));
+  if (maxSummerHighF != null) cities = cities.filter(atMost("summerHighF", maxSummerHighF));
+  if (minWalkIndex != null) cities = cities.filter(atLeast("walkIndex", minWalkIndex));
+  if (maxOceanMiles != null) cities = cities.filter(atMost("oceanMiles", maxOceanMiles));
 
   // Sort by livability descending; nulls go to the bottom.
   cities.sort((a, b) => {

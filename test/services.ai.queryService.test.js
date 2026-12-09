@@ -1,5 +1,5 @@
 // test/services.ai.queryService.test.js
-// Unit tests for services/ai/queryService: rankCities (all 7 metrics), filterCities, getCity name matching.
+// Unit tests for services/ai/queryService: rankCities (every metric), filterCities, getCity name matching.
 // All Firestore and cityService calls are mocked; no real network or DB needed.
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
@@ -16,6 +16,15 @@ const ROWS = [
   { id: "denver-co",    name: "Denver",    state: "CO", reviewCount:  0, livabilityScore: null, safetyScore: null, medianRent: null, aqiValue: null, walkabilityAvg: null, cleanlinessAvg: null, overallAvg: null },
   { id: "portland-me",  name: "Portland",  state: "ME", reviewCount:  3, livabilityScore: 55, safetyScore: 9.0, medianRent: 1200, aqiValue: 20, walkabilityAvg: 7.0, cleanlinessAvg: 7.0, overallAvg: 7.0 },
 ];
+
+// Public data (climate, walkability, ocean) for the rank/filter tests; Denver has none.
+const PUBLIC = {
+  "portland-or": { comfortableDays: 200, summerHighF: 80, walkIndex: 15.5, oceanMiles: 70 },
+  "austin-tx": { comfortableDays: 180, summerHighF: 97, walkIndex: 11, oceanMiles: 150 },
+  "seattle-wa": { comfortableDays: 190, summerHighF: 76, walkIndex: 16, oceanMiles: 3 },
+  "portland-me": { comfortableDays: 150, summerHighF: 79, walkIndex: 12, oceanMiles: 1 },
+};
+for (const r of ROWS) Object.assign(r, PUBLIC[r.id] ?? {});
 
 function makeSnap(id, data) {
   return { exists: !!data, id, data() { return data ? { ...data } : {}; } };
@@ -40,7 +49,10 @@ function loadService() {
           return makeSnap(ref._id, { count: row.reviewCount, livability: { score: row.livabilityScore } });
         }
         if (ref._collection === "city_metrics") {
-          return makeSnap(ref._id, { safetyScore: row.safetyScore, medianRent: row.medianRent, population: 600000, aqiValue: row.aqiValue });
+          return makeSnap(ref._id, {
+            safetyScore: row.safetyScore, medianRent: row.medianRent, population: 600000, aqiValue: row.aqiValue,
+            walkIndex: row.walkIndex, oceanMiles: row.oceanMiles, comfortableDays: row.comfortableDays, summerHighF: row.summerHighF,
+          });
         }
         return makeSnap(ref._id, null);
       });
@@ -299,5 +311,39 @@ describe("aiQueryService.getCity — name matching", () => {
     assert.ok("state" in city);
     assert.ok("stats" in city);
     assert.ok("metrics" in city);
+  });
+});
+
+// ─── Public data: climate, walkability, the ocean ─────────────────────────────
+
+describe("aiQueryService — climate, walkability and ocean", () => {
+  it("ranks by comfortable days, most first, cities without data last", async () => {
+    const { rankCities } = loadService();
+    const { cities } = await rankCities("comfortableDays", 5);
+    assert.deepEqual(cities.map((c) => c.slug), ["portland-or", "seattle-wa", "austin-tx", "portland-me", "denver-co"]);
+    assert.equal(cities[0].comfortableDays, 200);
+  });
+  it("summerHighF asc gives the coolest summers", async () => {
+    const { rankCities } = loadService();
+    const { cities } = await rankCities("summerHighF", 1, null, "asc");
+    assert.equal(cities[0].slug, "seattle-wa");
+  });
+  it("oceanMiles desc puts the coast first", async () => {
+    const { rankCities } = loadService();
+    const { cities } = await rankCities("oceanMiles", 2);
+    assert.deepEqual(cities.map((c) => c.slug), ["portland-me", "seattle-wa"]);
+  });
+  it("filters on mild weather, walkability and the coast together", async () => {
+    const { filterCities } = loadService();
+    const { cities } = await filterCities({ minComfortableDays: 185, minWalkIndex: 15, maxOceanMiles: 10 });
+    assert.deepEqual(cities.map((c) => c.slug), ["seattle-wa"]);
+    const hot = await filterCities({ maxSummerHighF: 85 });
+    assert.ok(!hot.cities.some((c) => c.slug === "austin-tx"));
+  });
+  it("getCity returns the climate block", async () => {
+    const { getCity } = loadService();
+    const { cities } = await getCity("Seattle");
+    assert.equal(cities[0].climate.comfortableDays, 190);
+    assert.equal(cities[0].metrics.walkIndex, 16);
   });
 });

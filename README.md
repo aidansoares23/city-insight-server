@@ -844,14 +844,19 @@ The FBI API returns rates already normalized per 100k residents, so no local pop
 
 ### Livability Score (0–100)
 
-A weighted blend of four signals (v3 formula). Safety, affordability and air quality are scored **relative to all cities in the dataset**: each is ranked within its observed min/max range, so the best city on that metric scores 100 and the worst 0. The resident rating is scored on its own **1–10 scale**. Missing signals are dropped and the remaining weights renormalized: a city nobody has reviewed is scored on safety, rent and air quality alone.
+A weighted blend of five signals (v6 formula). Safety, affordability, air quality and climate are scored **relative to all cities in the dataset**: each is ranked within its observed min/max range, so the best city on that metric scores 100 and the worst 0. The resident rating is scored on its own **1–10 scale**. Missing signals are dropped and the remaining weights renormalized: a city nobody has reviewed is scored on public data alone.
 
 | Signal             | Weight  | How it's derived                                                          |
 | ------------------ | ------- | ------------------------------------------------------------------------- |
-| Review overall     | **45%** | Shrunk average (below), then `(avg − 1) / 9 × 100` (1 → 0, 10 → 100)      |
-| Safety score       | **30%** | `(safety − minSafety) / (maxSafety − minSafety) × 100`                   |
-| Affordability      | **15%** | Average of a raw-rent score and a rent-to-income score (below)            |
-| Air quality (AQI)  | **10%** | `(maxAqi − aqiValue) / (maxAqi − minAqi) × 100` (inverted — lower = better; AQI ≤ 0 counts as missing) |
+| Review overall     | **39%** | Plain average, `(avg − 1) / 9 × 100`; its weight is earned: × n / (n + 5)  |
+| Safety score       | **26%** | `(safety − minSafety) / (maxSafety − minSafety) × 100`                   |
+| Affordability      | **13%** | Average of a raw-rent score and a rent-to-income score (below)            |
+| Air quality (AQI)  | **9%**  | `(maxAqi − aqiValue) / (maxAqi − minAqi) × 100` (inverted; a missing reading counts as the median) |
+| Climate            | **13%** | `(comfortableDays − min) / (max − min) × 100` (NOAA 1991–2020 normals; see below) |
+
+The weights are the balanced priorities 9/6/3/2/3 (`BALANCED` in `src/lib/livabilityWeights.js`), which people can change for their own view. Norms without `comfortableDays` (v5) leave climate out and keep the old 45/30/15/10 split.
+
+**Climate.** `comfortableDays` is the number of days a year with a high of 60–89°F and under 0.10 in of rain, estimated from NOAA's monthly normals at the nearest station with full normals (a few cities use a hand-picked station or an average of two; the reasons are in the fixture). The fixture is `src/scripts/data/cityClimate.json`, rebuilt with `node src/scripts/buildClimateFixture.js <snapshot.json>`, and loaded into `city_metrics` by `npm run admin -- public-data`.
 
 **Review shrinkage.** Each city's overall rating is blended with the site-wide mean as if it had 5 extra reviews at that mean: `(n × avg + 5 × siteMean) / (n + 5)`. Cities with few reviews move toward the middle; well-reviewed ones keep their own average. The site mean is stored as `reviewPrior` in the norms.
 

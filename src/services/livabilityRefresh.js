@@ -63,7 +63,7 @@ async function previewAllLivability() {
  */
 async function refreshAllLivability({ onCity } = {}) {
   const { cityIds, norms } = await computeCurrentNorms();
-  await normsRef().set({ version: "v5", ...norms, ...updatedTimestamp() });
+  await normsRef().set({ version: "v6", ...norms, ...updatedTimestamp() });
 
   for (let i = 0; i < cityIds.length; i += BATCH_SIZE) {
     const batch = cityIds.slice(i, i + BATCH_SIZE);
