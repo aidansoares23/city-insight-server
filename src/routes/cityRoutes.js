@@ -6,7 +6,6 @@ const {
   getCityDetails,
   getCityAttractions,
   getCitySummary,
-  recommendCities,
 } = require("../controllers/cityController");
 const {
   listReviewsForCity,
@@ -33,7 +32,6 @@ router.param("reviewId", (req, res, next, id) => (isDocId(id) ? next() : next(no
 
 // ── Cities ──────────────────────────────────────────────────────────────────
 router.get("/", listCities);
-router.post("/recommend", recommendCities);
 router.get("/:slug", getCityBySlug);
 router.get("/:slug/details", getCityDetails);
 router.get("/:slug/attractions", getCityAttractions);

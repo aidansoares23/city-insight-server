@@ -26,7 +26,7 @@ REST API backend for City Insight, a platform where users discover cities, brows
 
 ## What it does
 
-- **City data** — serves California cities with livability scores, objective metrics (population, median rent, safety score, air quality), and search/sort/recommendation support
+- **City data** — serves California cities with livability scores, objective metrics (population, median rent, safety score, air quality), and search and sort
 - **Reviews** — authenticated users create, update, and delete 1–10 ratings across safety, affordability, walkability, and cleanliness; livability scores recompute atomically on every write
 - **Review reactions** — authenticated users can react to reviews with `helpful`, `agree`, or `disagree`; users cannot react to their own reviews
 - **Favorites** — authenticated users can save cities to a personal favorites list
@@ -91,7 +91,7 @@ src/
 │   │   └── suspension.js   # Cached suspended-user set (users + suspended_users)
 │   ├── aiSummaryService.js # City snapshot generation + caching (exact-slug, deduped)
 │   ├── cityMetrics.js      # Objective metrics with pipeline ownership model
-│   ├── cityService.js      # City list/search/sort, details, attractions, recommendations
+│   ├── cityService.js      # City list/search/sort, details, attractions
 │   ├── cityStats.js        # Aggregation math, livability formulas (v0 fallback, v3), norms
 │   ├── livabilityRefresh.js # Recompute ranges + rescore every city; daily refresh; norms read
 │   ├── meService.js        # Profile, review history, favorites, account deletion
@@ -445,7 +445,6 @@ Login creates `users/{sub}` if needed. On every authenticated request the sessio
 | Method | Path                            | Auth | Description                                                      |
 | ------ | ------------------------------- | ---- | ---------------------------------------------------------------- |
 | `GET`  | `/api/cities`                   | —    | List cities with scores                                          |
-| `POST` | `/api/cities/recommend`         | —    | Recommend top cities by weighted preference scores               |
 | `GET`  | `/api/cities/:slug`             | —    | Basic city info                                                  |
 | `GET`  | `/api/cities/:slug/details`     | —    | Full details: stats, metrics, recent reviews                     |
 | `GET`  | `/api/cities/:slug/attractions` | —    | Things to do: restaurants, attractions, outdoors, nightlife      |
@@ -458,23 +457,6 @@ Login creates `users/{sub}` if needed. On every authenticated request the sessio
 | `limit` | `50`       | Max results (1–100)                                                                        |
 | `q`     | —          | Search by name, state, or slug                                                             |
 | `sort`  | `name_asc` | `name_asc` · `livability_desc` · `safety_desc` · `rent_asc` · `rent_desc` · `reviews_desc` |
-
-**`POST /api/cities/recommend` request body:**
-
-```json
-{
-  "weights": {
-    "safety": 8,
-    "affordability": 6,
-    "walkability": 7,
-    "cleanliness": 5,
-    "environment": 4
-  },
-  "state": "CA"
-}
-```
-
-Weights are 0–10; they are normalized internally so only relative values matter. `state` is an optional 2-letter filter. Returns the top 5 matching cities with a `matchScore` (0–1) and `matchPct` (0–100).
 
 **`GET /api/cities/:slug/attractions` response shape:**
 

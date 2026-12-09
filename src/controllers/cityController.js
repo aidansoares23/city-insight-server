@@ -46,25 +46,10 @@ async function getCitySummary(req, res) {
   res.json(result);
 }
 
-/**
- * POST /api/cities/recommend — top 5 cities for a set of preference weights.
- * Body: { weights: { safety, affordability, walkability, cleanliness, environment, state?, sizePreference? } }
- * Weights are 0–10; the service normalizes them to sum to 1.
- */
-async function recommendCities(req, res) {
-  const raw = req.body?.weights ?? {};
-  const stateFilter = raw.state ? String(raw.state).trim().toUpperCase() : null;
-  const sizeFilter = raw.sizePreference ? String(raw.sizePreference).trim().toLowerCase() : null;
-
-  const result = await cityService.recommendCities({ rawWeights: raw, stateFilter, sizeFilter });
-  res.json(result);
-}
-
 module.exports = {
   listCities,
   getCityBySlug,
   getCityDetails,
   getCityAttractions,
   getCitySummary,
-  recommendCities,
 };

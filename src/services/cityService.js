@@ -2,7 +2,7 @@ const { db, admin } = require("../config/firebase");
 const { computeAveragesFromStats } = require("./cityStats");
 const { getCityMetrics } = require("./cityMetrics");
 const { tsToIso, buildNextCursorFromDoc } = require("../lib/firestore");
-const { parseLimit, toNumOrNull, medianRentToAffordability10, normalizeSafetyTo10 } = require("../lib/numbers");
+const { parseLimit, toNumOrNull } = require("../lib/numbers");
 const { notFound } = require("../lib/errors");
 const { normalizeSlug: normalizeId } = require("../lib/slugs");
 const { createTtlCache } = require("../lib/ttlCache");
@@ -36,7 +36,7 @@ function cmpNullLastAsc(a, b) {
 //
 // cityRows:    list rows for every city, read from the city index (one document,
 //              see cityIndex.js), warmed on startup and shared by the list,
-//              recommend and AI tools.
+//              and AI tools.
 // details:     per-city detail payloads; invalidated on every review write.
 // attractions: per-city things-to-do; only changes during the weekly sync
 //              (which runs as a separate CLI process, so it expires by TTL).
@@ -285,117 +285,12 @@ async function loadCityAttractions(cityId) {
   };
 }
 
-// ---------------------------------------------------------------------------
-// City recommendation engine
-// ---------------------------------------------------------------------------
-
-const RECOMMENDATION_KEYS = ["safety", "affordability", "walkability", "cleanliness", "environment"];
-
-/**
- * Returns the top 5 cities matching a user's preference weights.
- * @param {object} options
- * @param {object} [options.rawWeights={}] - Raw user-supplied weights (0–10 per key)
- * @param {string|null} [options.stateFilter] - Two-letter state abbreviation to restrict results
- * @param {string|null} [options.sizeFilter] - "small" | "medium" | "large" | "any" | null
- * @returns {Promise<{ cities: object[] }>}
- */
-async function recommendCities({ rawWeights = {}, stateFilter = null, sizeFilter = null } = {}) {
-  // Phase 1: Parse and normalize weights
-  const parsed = {};
-  for (const k of RECOMMENDATION_KEYS) {
-    const v = parseFloat(rawWeights[k]);
-    parsed[k] = Number.isFinite(v) ? Math.min(10, Math.max(0, v)) : 5;
-  }
-  const totalWeight = RECOMMENDATION_KEYS.reduce((s, k) => s + parsed[k], 0);
-  const weights = {};
-  for (const k of RECOMMENDATION_KEYS) {
-    weights[k] = totalWeight > 0 ? parsed[k] / totalWeight : 1 / RECOMMENDATION_KEYS.length;
-  }
-
-  // Phase 2: Fetch city data and apply filters
-  const allRows = await fetchAllCityRows();
-  let rows = stateFilter
-    ? allRows.filter((c) => c.state?.toUpperCase() === stateFilter)
-    : allRows;
-
-  if (sizeFilter && sizeFilter !== "any") {
-    rows = rows.filter((c) => {
-      const pop = c.population;
-      if (pop == null) return true;
-      if (sizeFilter === "small")  return pop < 200_000;
-      if (sizeFilter === "medium") return pop >= 200_000 && pop < 750_000;
-      if (sizeFilter === "large")  return pop >= 750_000;
-      return true;
-    });
-  }
-
-  if (rows.length === 0) return { cities: [] };
-
-  // Phase 3: Score and rank — all signal data already available in row objects
-  const scored = rows.map((row) => {
-    const safetyVal   = normalizeSafetyTo10(row.safetyScore);
-    const safetyNorm  = safetyVal != null ? safetyVal / 10 : null;
-    const affNorm     = medianRentToAffordability10(row.medianRent);
-    const affNormFrac = affNorm != null ? affNorm / 10 : null;
-    // walkability and cleanliness use pre-computed averages from city_stats
-    const walkNorm  = row.reviewCount > 0 && row.walkabilityAvg  != null ? row.walkabilityAvg  / 10 : null;
-    const cleanNorm = row.reviewCount > 0 && row.cleanlinessAvg != null ? row.cleanlinessAvg / 10 : null;
-    // environment: AQI (lower = better); falls back to cleanliness
-    const aqiVal  = row.aqiValue;
-    const envNorm = aqiVal != null ? Math.max(0, 1 - aqiVal / 150) : cleanNorm;
-
-    const signals = [
-      { key: "safety",        norm: safetyNorm  },
-      { key: "affordability", norm: affNormFrac },
-      { key: "walkability",   norm: walkNorm    },
-      { key: "cleanliness",   norm: cleanNorm   },
-      { key: "environment",   norm: envNorm     },
-    ];
-
-    // Renormalise among available signals only
-    const available = signals.filter((s) => s.norm != null);
-    if (available.length === 0) return null;
-    const usedWeight = available.reduce((s, sig) => s + weights[sig.key], 0);
-    const matchScore = usedWeight > 0
-      ? available.reduce((s, sig) => s + sig.norm * (weights[sig.key] / usedWeight), 0)
-      : 0;
-
-    return {
-      slug: row.slug ?? row.id,
-      name: row.name,
-      state: row.state,
-      medianRent: row.medianRent ?? null,
-      population: row.population ?? null,
-      reviewCount: row.reviewCount ?? 0,
-      matchScore,
-      scores: {
-        safety:        safetyVal  != null ? Math.round(safetyVal  * 10) / 10 : null,
-        affordability: affNorm    != null ? Math.round(affNorm    * 10) / 10 : null,
-        walkability:   walkNorm   != null ? Math.round(walkNorm   * 100) / 10 : null,
-        cleanliness:   cleanNorm  != null ? Math.round(cleanNorm  * 100) / 10 : null,
-        livability:    row.livabilityScore ?? null,
-      },
-    };
-  }).filter(Boolean);
-
-  scored.sort((a, b) => b.matchScore - a.matchScore);
-
-  const top5 = scored.slice(0, 5).map((c, idx) => ({
-    rank: idx + 1,
-    ...c,
-    matchPct: Math.round(c.matchScore * 100),
-  }));
-
-  return { cities: top5 };
-}
-
 module.exports = {
   listCities,
   getCityBySlug,
   getCityDetails,
   getCityAttractions,
   fetchAllCityRows,
-  recommendCities,
   invalidateCityListCache,
   invalidateCityDetailsCache,
   warmCityListCache,
