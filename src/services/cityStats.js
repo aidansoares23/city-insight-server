@@ -188,7 +188,16 @@ function computeLivabilityFromNorms({ averages, metrics, norms, count = null }) 
     signals.reduce((sum, signal) => sum + signal.score * (signal.weight / totalWeight), 0),
   );
 
-  return { version, score };
+  // The four parts (0-100, null when missing) let the browser re-weight the score
+  // for a person's own priorities; with the weights above they give back `score`.
+  const round1 = (n) => (n == null ? null : Math.round(n * 10) / 10);
+  const parts = {
+    reviews: round1(reviewScore),
+    safety: round1(safetyScore),
+    affordability: round1(rentScore),
+    air: round1(aqiScore),
+  };
+  return { version, score, parts };
 }
 
 /** The review rating scale; v3 scores a city's (shrunk) average on it directly. */

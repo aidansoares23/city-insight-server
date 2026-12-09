@@ -28,6 +28,7 @@ function buildCityRow(id, cityDoc = {}, statsDoc = {}, metricsDoc = {}) {
     lng: cityDoc.lng ?? null,
     reviewCount: Number(statsDoc?.count ?? 0),
     livabilityScore: statsDoc?.livability?.score ?? null,
+    livabilityParts: statsDoc?.livability?.parts ?? null,
     safetyScore: metricsDoc?.safetyScore ?? null,
     medianRent: metricsDoc?.medianRent ?? null,
     aqiValue: metricsDoc?.aqiValue ?? null,

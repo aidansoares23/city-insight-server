@@ -374,7 +374,8 @@ test("computeLivability v3: a city with no reviews gets no review score (not the
   const metrics = { safetyScore: 8 };
   // averages as computeAverages returns them for count 0: every key null.
   const none = computeLivability({ averages: { overall: null }, metrics, norms, count: 0 });
-  assert.deepEqual(none, { version: "v3", score: 80 }); // safety alone, not blended with a phantom 6
+  assert.deepEqual({ version: none.version, score: none.score }, { version: "v3", score: 80 }); // safety alone, not blended with a phantom 6
+  assert.equal(none.parts.reviews, null);
   const zeroCount = computeLivability({ averages: { overall: 7 }, metrics, norms, count: 0 });
   assert.equal(zeroCount.score, 80);
 });
@@ -382,7 +383,7 @@ test("computeLivability v3: a city with no reviews gets no review score (not the
 test("computeLivability v1 (legacy norms, no prior): reviews still ranked across cities", () => {
   const norms = { reviewOverall: { min: 4, max: 8 } };
   const r = computeLivability({ averages: { overall: 6 }, metrics: {}, norms, count: 10 });
-  assert.deepEqual(r, { version: "v1", score: 50 });
+  assert.deepEqual({ version: r.version, score: r.score }, { version: "v1", score: 50 });
 });
 
 test("computeLivability v3: affordability blends raw rent with rent as a share of income", () => {
@@ -450,4 +451,18 @@ test("computeLivabilityNorms records the AQI median and ignores non-positive rea
     { metrics: {} },
   ]);
   assert.deepEqual(norms.aqiValue, { min: 10, max: 50, count: 3, median: 30 });
+});
+
+test("v4 returns the four parts, and balanced weights rebuild the score from them", () => {
+  const { BALANCED } = require("../src/lib/livabilityWeights");
+  const r = computeLivabilityFromNorms({
+    averages: { overall: 8.2 },
+    metrics: { safetyScore: 6.3, medianRent: 1850, medianFamilyIncome: 98000, aqiValue: 33 },
+    norms: V4_NORMS,
+    count: 12,
+  });
+  assert.deepEqual(Object.keys(r.parts), ["reviews", "safety", "affordability", "air"]);
+  const total = Object.values(BALANCED).reduce((a, b) => a + b, 0);
+  const rebuilt = Object.keys(BALANCED).reduce((s, k) => s + r.parts[k] * BALANCED[k], 0) / total;
+  assert.ok(Math.abs(rebuilt - r.score) <= 0.5, `rebuilt ${rebuilt} vs score ${r.score}`);
 });

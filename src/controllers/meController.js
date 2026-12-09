@@ -4,7 +4,10 @@ const { isAdminUser } = require("../lib/adminAccess");
 const { parseLimit } = require("../lib/numbers");
 
 /** The user fields the client needs; internal ones (who suspended them, the session cutoff) stay server-side. */
-const PUBLIC_USER_FIELDS = ["uid", "email", "displayName", "displayNameCustomized", "picture", "emailVerified", "suspended", "createdAt", "updatedAt"];
+const PUBLIC_USER_FIELDS = [
+  "uid", "email", "displayName", "displayNameCustomized", "picture", "emailVerified",
+  "suspended", "livabilityWeights", "createdAt", "updatedAt",
+];
 function publicUser(user) {
   return Object.fromEntries(PUBLIC_USER_FIELDS.filter((k) => user?.[k] !== undefined).map((k) => [k, user[k]]));
 }
@@ -57,7 +60,14 @@ async function updateProfile(req, res) {
   res.json({ ok: true, user: { id: userId, sub: userId, ...result.user } });
 }
 
+/** PUT /api/me/livability-weights — { weights: {reviews, safety, affordability, air} | null } */
+async function setLivabilityWeights(req, res) {
+  const weights = await meService.setLivabilityWeights({ userId: req.user.sub, weights: req.body?.weights ?? null });
+  res.json({ ok: true, livabilityWeights: weights });
+}
+
 module.exports = {
+  setLivabilityWeights,
   getMe,
   listMyReviews,
   deleteAccount,
