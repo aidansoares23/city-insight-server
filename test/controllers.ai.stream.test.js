@@ -129,3 +129,15 @@ describe("past chats", () => {
     assert.equal(saved.at(-1).title, "Is Fresno affordable?");
   });
 });
+
+describe("POST /api/ai/query input", () => {
+  it("rejects a query that is only control characters", async () => {
+    let called = false;
+    answerImpl = async () => { called = true; return { response: "", toolCallTrace: [], cities: [], compare: null }; };
+    await assert.rejects(
+      runAiQuery({ body: { query: "\u0001\u0002 \u0007" }, headers: {}, user: { sub: "me" } }, fakeRes()),
+      (e) => e.status === 400 && e.code === "MISSING_QUERY",
+    );
+    assert.equal(called, false);
+  });
+});

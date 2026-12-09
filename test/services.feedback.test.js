@@ -31,4 +31,10 @@ describe("feedbackService.submitFeedback", () => {
     assert.equal(added[0][1].signedIn, false);
     assert.equal(added[0][1].contact, null);
   });
+
+  it("stops at the site-wide daily ceiling", async () => {
+    for (let i = 0; i < svc.MAX_PER_DAY; i++) await svc.submitFeedback({ message: "hello there" });
+    await assert.rejects(svc.submitFeedback({ message: "one too many" }), (e) => e.status === 429 && e.code === "FEEDBACK_BUSY");
+    assert.equal(added.length, svc.MAX_PER_DAY);
+  });
 });

@@ -26,3 +26,22 @@ describe("clientIp", () => {
     assert.equal(clientIp(req), "198.51.100.4");
   });
 });
+
+describe("clientIp with PROXY_SECRET set", () => {
+  const forged = { "x-vercel-id": "sfo1::abc", "x-forwarded-for": "9.9.9.9", "cf-connecting-ip": "198.51.100.4" };
+
+  it("ignores a forged Vercel header without the secret", () => {
+    setMock("src/config/env", { NODE_ENV: "test", PROXY_SECRET: "s3cret" });
+    assert.equal(clientIp({ ip: "10.0.0.1", headers: forged }), "198.51.100.4");
+  });
+
+  it("ignores a wrong secret", () => {
+    setMock("src/config/env", { NODE_ENV: "test", PROXY_SECRET: "s3cret" });
+    assert.equal(clientIp({ ip: "10.0.0.1", headers: { ...forged, "x-ci-proxy-secret": "s3creT" } }), "198.51.100.4");
+  });
+
+  it("trusts X-Forwarded-For when the secret matches", () => {
+    setMock("src/config/env", { NODE_ENV: "test", PROXY_SECRET: "s3cret" });
+    assert.equal(clientIp({ ip: "10.0.0.1", headers: { ...forged, "x-ci-proxy-secret": "s3cret" } }), "9.9.9.9");
+  });
+});

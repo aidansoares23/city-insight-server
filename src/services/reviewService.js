@@ -15,6 +15,7 @@ const {
 const { makeReviewId } = require("../lib/reviews");
 const { AppError } = require("../lib/errors");
 const { refreshCityIndexRow } = require("./cityIndex");
+const { invalidateReviewLists } = require("./reviewListCache");
 
 /** Firestore refs touched by a review write for one city. */
 function refsFor(cityId, reviewId) {
@@ -144,6 +145,7 @@ async function upsertMyReviewForCity({
   await refreshCityIndexRow(cityId);
   invalidateCityListCache();
   invalidateCityDetailsCache(cityId);
+  invalidateReviewLists();
   // Reviews shift the dataset-wide ranges; rescore everyone if they're over a day old.
   maybeRefreshLivability();
 
@@ -180,6 +182,7 @@ async function deleteReactionsForReview(reviewId) {
   } catch (err) {
     console.error(`[reviews] could not delete reactions for ${reviewId}:`, err.message);
   }
+  invalidateReviewLists();
 }
 
 /** Admin: deletes any review by id, with the same stats + livability update as deleting your own. */
@@ -239,6 +242,7 @@ async function restoreReview(reviewId, data) {
   await refreshCityIndexRow(cityId);
   invalidateCityListCache();
   invalidateCityDetailsCache(cityId);
+  invalidateReviewLists();
   return { restored: true };
 }
 
@@ -277,6 +281,7 @@ async function deleteReviewDoc({ cityId, reviewId }) {
   await refreshCityIndexRow(cityId);
   invalidateCityListCache();
   invalidateCityDetailsCache(cityId);
+  invalidateReviewLists();
   // Reviews shift the dataset-wide ranges; rescore everyone if they're over a day old.
   maybeRefreshLivability();
 
