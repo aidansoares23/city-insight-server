@@ -1,6 +1,5 @@
-const { db, admin } = require("../../config/firebase");
-const { generateCitySummary } = require("../../services/aiSummaryService");
-const { AI_MODEL } = require("../../config/anthropic");
+const { db } = require("../../config/firebase");
+const { generateCitySummary, saveSummary } = require("../../services/aiSummaryService");
 
 /**
  * Bulk-generates AI city summaries and writes them to the `city_summaries` collection.
@@ -49,17 +48,9 @@ async function taskSummaries({ cities, force = false, dryRun = false, verbose = 
     }
 
     try {
-      const { summary, reviewCount } = await generateCitySummary(city.id);
-      await db.collection("city_summaries").doc(city.id).set(
-        {
-          cityId: city.id,
-          summary,
-          reviewCountAtGeneration: reviewCount,
-          generatedAt: admin.firestore.FieldValue.serverTimestamp(),
-          model: AI_MODEL,
-        },
-        { merge: true },
-      );
+      const result = await generateCitySummary(city.id);
+      await saveSummary(city.id, result);
+      const { summary } = result;
       updated++;
       if (verbose) console.log(`[summaries] generated ${city.id}: "${summary.slice(0, 80)}…"`);
     } catch (err) {

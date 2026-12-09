@@ -3,9 +3,17 @@ const { AI_ENABLED } = require("../config/env");
 const { notFound, serviceUnavailable } = require("../lib/errors");
 const { createMessage, firstText, isRefusal, AI_MODEL } = require("./ai/model");
 const { getCity, aggregateReviews } = require("./ai/queryService");
+const { fetchAllCityRows } = require("./cityService");
 
-/** A summary is regenerated once this many new reviews have arrived since it was written. */
-const REGENERATE_REVIEW_THRESHOLD = 50;
+/** New reviews that make a summary stale (or the count doubling, whichever comes first). */
+const REGENERATE_REVIEW_THRESHOLD = 10;
+
+/**
+ * How far a quoted number can move before the summary is rewritten. Summaries quote
+ * the page's numbers, so a data refresh or a score change would otherwise leave them
+ * saying something the page contradicts.
+ */
+const INPUT_TOLERANCE = { livability: 3, safety: 0.5, rentPct: 0.05, populationPct: 0.05 };
 
 // Concurrent requests for the same stale city share one generation (one paid call).
 const inflightGenerations = new Map(); // cityId -> Promise<{ summary, reviewCount }>
@@ -14,12 +22,20 @@ const inflightGenerations = new Map(); // cityId -> Promise<{ summary, reviewCou
 // Firestore helpers
 // ---------------------------------------------------------------------------
 
-async function saveSummary(cityId, summary, reviewCount) {
+/** The numbers a summary quotes, from a city list row or the AI tool's city view. */
+function summaryInputs({ livability, safety, rent, population }) {
+  const n = (v) => (v != null && Number.isFinite(Number(v)) ? Number(v) : null);
+  return { livability: n(livability), safety: n(safety), rent: n(rent), population: n(population) };
+}
+
+/** Saves a summary with what it was written from, so staleness can be checked later. */
+async function saveSummary(cityId, { summary, reviewCount, inputs = null }) {
   await db.collection("city_summaries").doc(cityId).set(
     {
       cityId,
       summary,
       reviewCountAtGeneration: reviewCount,
+      inputs,
       generatedAt: admin.firestore.FieldValue.serverTimestamp(),
       model: AI_MODEL,
     },
@@ -27,16 +43,39 @@ async function saveSummary(cityId, summary, reviewCount) {
   );
 }
 
+function inputsMoved(before, now) {
+  const moved = (a, b, abs, pct) => {
+    if (a == null && b == null) return false;
+    if (a == null || b == null) return true;
+    return abs != null ? Math.abs(a - b) >= abs : Math.abs(a - b) >= Math.abs(a) * pct;
+  };
+  return (
+    moved(before.livability, now.livability, INPUT_TOLERANCE.livability) ||
+    moved(before.safety, now.safety, INPUT_TOLERANCE.safety) ||
+    moved(before.rent, now.rent, null, INPUT_TOLERANCE.rentPct) ||
+    moved(before.population, now.population, null, INPUT_TOLERANCE.populationPct)
+  );
+}
+
 /**
- * True when the summary should be regenerated: none cached, at least
- * REGENERATE_REVIEW_THRESHOLD reviews written since the last generation, or
- * fewer reviews than when it was written (a quoted review may be gone).
+ * True when the summary should be regenerated:
+ * - none cached;
+ * - fewer reviews than when it was written (a quoted review may be gone);
+ * - REGENERATE_REVIEW_THRESHOLD new reviews, or the count at least doubled (so a
+ *   city's first reviews show up quickly: 0 -> 1 -> 2 -> 4 -> ...);
+ * - a number it quotes moved past INPUT_TOLERANCE (or it predates stored inputs).
+ * `currentInputs` null (unknown) skips the number check.
  */
-function shouldRegenerate(cached, currentReviewCount) {
+function shouldRegenerate(cached, currentReviewCount, currentInputs = null) {
   if (!cached) return true;
   const current = currentReviewCount || 0;
   const atGeneration = cached.reviewCountAtGeneration || 0;
-  return current < atGeneration || current - atGeneration >= REGENERATE_REVIEW_THRESHOLD;
+  if (current < atGeneration) return true;
+  if (current > atGeneration && (current - atGeneration >= REGENERATE_REVIEW_THRESHOLD || current >= atGeneration * 2)) {
+    return true;
+  }
+  if (currentInputs) return !cached.inputs || inputsMoved(cached.inputs, currentInputs);
+  return false;
 }
 
 /**
@@ -155,7 +194,13 @@ async function generateCitySummary(cityId) {
   const summary = isRefusal(response) ? "" : stripLinks(firstText(response));
   // Never cache an empty or declined summary; the city page just hides the overview.
   if (!summary) throw serviceUnavailable("Couldn't write a summary for this city right now.", "AI_EMPTY");
-  return { summary, reviewCount };
+  const inputs = summaryInputs({
+    livability: city.stats?.livabilityScore,
+    safety: city.metrics?.safetyScore,
+    rent: city.metrics?.medianRent,
+    population: city.metrics?.population,
+  });
+  return { summary, reviewCount, inputs };
 }
 
 /** Generates and saves a summary, sharing the work between concurrent callers. */
@@ -164,7 +209,7 @@ function generateAndSave(cityId) {
 
   const promise = (async () => {
     const result = await generateCitySummary(cityId);
-    await saveSummary(cityId, result.summary, result.reviewCount);
+    await saveSummary(cityId, result);
     return result;
   })().finally(() => inflightGenerations.delete(cityId));
 
@@ -195,8 +240,13 @@ async function getOrGenerateSummary(cityId) {
 
   const cached = cachedSnap.exists ? cachedSnap.data() : null;
   const currentReviewCount = statsSnap.exists ? (statsSnap.data()?.count ?? 0) : 0;
+  // From the cached city list (no extra reads); unknown if the list can't load.
+  const row = await fetchAllCityRows().then((rows) => rows.find((r) => r.id === cityId), () => null);
+  const currentInputs = row
+    ? summaryInputs({ livability: row.livabilityScore, safety: row.safetyScore, rent: row.medianRent, population: row.population })
+    : null;
 
-  if (cached && !shouldRegenerate(cached, currentReviewCount)) {
+  if (cached && !shouldRegenerate(cached, currentReviewCount, currentInputs)) {
     return fromCache(cached);
   }
 
@@ -215,4 +265,12 @@ async function getOrGenerateSummary(cityId) {
   }
 }
 
-module.exports = { getOrGenerateSummary, generateCitySummary, shouldRegenerate, invalidateCitySummary, quoteComment, stripLinks };
+module.exports = {
+  getOrGenerateSummary,
+  generateCitySummary,
+  saveSummary,
+  shouldRegenerate,
+  invalidateCitySummary,
+  quoteComment,
+  stripLinks,
+};
