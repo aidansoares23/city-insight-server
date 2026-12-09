@@ -24,6 +24,7 @@ const {
   normalizeFlatCityMetrics,
   computeLivabilityV0,
   computeLivabilityFromNorms,
+  blendParts,
   computeLivabilityNorms,
   computeLivability,
 } = require("../src/services/cityStats");
@@ -417,13 +418,13 @@ const V4_NORMS = {
   aqiValue: { min: 10, max: 70, median: 40 },
 };
 
-test("v4: a city with no AQI is scored at the median AQI, not left out", () => {
+test("v5: a city with no AQI is scored at the median AQI, not left out", () => {
   const metrics = { safetyScore: 10, medianRent: 1000, medianIncome: 120000 };
   const missing = computeLivabilityFromNorms({ averages: {}, metrics, norms: V4_NORMS, count: 0 });
   const atMedian = computeLivabilityFromNorms({ averages: {}, metrics: { ...metrics, aqiValue: 40 }, norms: V4_NORMS, count: 0 });
-  assert.equal(missing.version, "v4");
+  assert.equal(missing.version, "v5");
   assert.equal(missing.score, atMedian.score);
-  // Before v4 the missing signal was dropped, which scored this perfect-elsewhere city 100.
+  // Before v4/v5 the missing signal was dropped, which scored this perfect-elsewhere city 100.
   assert.ok(missing.score < 100);
 });
 
@@ -453,7 +454,7 @@ test("computeLivabilityNorms records the AQI median and ignores non-positive rea
   assert.deepEqual(norms.aqiValue, { min: 10, max: 50, count: 3, median: 30 });
 });
 
-test("v4 returns the four parts, and balanced weights rebuild the score from them", () => {
+test("v5 returns the parts, and balanced weights (review weight scaled) rebuild the score", () => {
   const { BALANCED } = require("../src/lib/livabilityWeights");
   const r = computeLivabilityFromNorms({
     averages: { overall: 8.2 },
@@ -461,8 +462,22 @@ test("v4 returns the four parts, and balanced weights rebuild the score from the
     norms: V4_NORMS,
     count: 12,
   });
-  assert.deepEqual(Object.keys(r.parts), ["reviews", "safety", "affordability", "air"]);
-  const total = Object.values(BALANCED).reduce((a, b) => a + b, 0);
-  const rebuilt = Object.keys(BALANCED).reduce((s, k) => s + r.parts[k] * BALANCED[k], 0) / total;
+  assert.deepEqual(Object.keys(r.parts), ["reviews", "safety", "affordability", "air", "reviewConfidence"]);
+  const rebuilt = blendParts(r.parts, BALANCED, r.parts.reviewConfidence);
   assert.ok(Math.abs(rebuilt - r.score) <= 0.5, `rebuilt ${rebuilt} vs score ${r.score}`);
 });
+
+test("v5: reviews earn their weight, so a perfect first review nudges a strong city up", () => {
+  const metrics = { safetyScore: 9.5, medianRent: 1500, medianFamilyIncome: 120000, aqiValue: 15 };
+  const none = computeLivabilityFromNorms({ averages: { overall: null }, metrics, norms: V4_NORMS, count: 0 });
+  const one10 = computeLivabilityFromNorms({ averages: { overall: 10 }, metrics, norms: V4_NORMS, count: 1 });
+  const one1 = computeLivabilityFromNorms({ averages: { overall: 1 }, metrics, norms: V4_NORMS, count: 1 });
+  assert.ok(one10.score >= none.score, `${one10.score} vs ${none.score}`);
+  assert.ok(none.score - one1.score <= 8, `one bad review can't sink a city: ${none.score} -> ${one1.score}`); // 7.5% weight
+  assert.equal(one10.parts.reviews, 100); // the plain average, not pulled to the site mean
+  assert.equal(one10.parts.reviewConfidence, round3(1 / 6));
+  const many = computeLivabilityFromNorms({ averages: { overall: 1 }, metrics, norms: V4_NORMS, count: 95 });
+  assert.ok(many.score < one1.score - 20, "many bad reviews do count");
+});
+
+const round3 = (n) => Math.round(n * 1000) / 1000;

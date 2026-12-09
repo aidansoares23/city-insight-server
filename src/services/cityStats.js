@@ -126,15 +126,23 @@ function computeLivabilityV0({ averages, metrics }) {
  * scores nothing, a narrow one turns a 0.3-point difference into 0 vs 100. Affordability
  * blends the raw-rent score with a rent-as-share-of-income score, half each.
  *
- * v4 (norms carry `aqiValue.median`): a missing air reading counts as the median AQI.
+ * v5 (norms carry `aqiValue.median`): a missing air reading counts as the median AQI,
+ * and reviews earn their weight: the review signal's 45% is scaled by n / (n + 5), so
+ * one review carries about 7%, five about 22%, and dozens nearly the full 45%. The
+ * plain average is used (the scaling already allows for thin counts), so a good first
+ * review nudges a city up instead of swinging it down toward the site average.
  * In every version rent-to-income uses median family income when the data has it.
  *
- * @returns {{ version: "v1"|"v3"|"v4", score: number|null }}
+ * @returns {{ version: "v1"|"v3"|"v5", score: number|null, parts?: object }}
  */
 function computeLivabilityFromNorms({ averages, metrics, norms, count = null }) {
   const modern = Boolean(norms?.reviewPrior || norms?.rentToIncome);
+  const earned = modern && Number.isFinite(norms?.aqiValue?.median);
   const reviewNorm = norms?.reviewOverall;
-  const overallRating = shrunkOverall(averages?.overall, count, norms?.reviewPrior);
+  const overallRating = earned
+    ? shrunkOverall(averages?.overall, count, null) // plain average (NaN without reviews)
+    : shrunkOverall(averages?.overall, count, norms?.reviewPrior);
+  const reviewConfidence = earned ? reviewWeightShare(count) : 1;
   let reviewScore = null;
   if (Number.isFinite(overallRating)) {
     if (modern) reviewScore = rangeScore(overallRating, RATING_MIN, RATING_MAX);
@@ -180,22 +188,33 @@ function computeLivabilityFromNorms({ averages, metrics, norms, count = null }) 
     { score: aqiScore,    weight: 0.10 },
   ].filter((signal) => signal.score != null);
 
-  const version = modern ? (Number.isFinite(norms?.aqiValue?.median) ? "v4" : "v3") : "v1";
+  const version = modern ? (earned ? "v5" : "v3") : "v1";
   if (signals.length === 0) return { version, score: null };
 
-  const totalWeight = signals.reduce((sum, signal) => sum + signal.weight, 0);
-  const score = Math.round(
-    signals.reduce((sum, signal) => sum + signal.score * (signal.weight / totalWeight), 0),
-  );
+  let score;
+  if (earned) {
+    score = Math.round(
+      blendParts(
+        { reviews: reviewScore, safety: safetyScore, affordability: rentScore, air: aqiScore },
+        BALANCED_SHARES,
+        reviewConfidence,
+      ),
+    );
+  } else {
+    const totalWeight = signals.reduce((sum, signal) => sum + signal.weight, 0);
+    score = Math.round(signals.reduce((sum, signal) => sum + signal.score * (signal.weight / totalWeight), 0));
+  }
 
   // The four parts (0-100, null when missing) let the browser re-weight the score
-  // for a person's own priorities; with the weights above they give back `score`.
+  // for a person's own priorities; with the weights above, and the review weight
+  // scaled by reviewConfidence, they give back `score`.
   const round1 = (n) => (n == null ? null : Math.round(n * 10) / 10);
   const parts = {
     reviews: round1(reviewScore),
     safety: round1(safetyScore),
     affordability: round1(rentScore),
     air: round1(aqiScore),
+    reviewConfidence: Math.round(reviewConfidence * 1000) / 1000,
   };
   return { version, score, parts };
 }
@@ -206,6 +225,33 @@ const RATING_MAX = 10;
 
 /** How many site-average reviews each city's average is blended with (see shrunkOverall). */
 const REVIEW_PRIOR_WEIGHT = 5;
+
+const BALANCED_SHARES = { reviews: 0.45, safety: 0.3, affordability: 0.15, air: 0.1 };
+const PUBLIC_KEYS = ["safety", "affordability", "air"];
+
+/**
+ * v5 blend (mirrored in the client's personalFit.js): reviews take
+ * `confidence × their share of the weights`; public data takes the rest, split by
+ * its own weights over the parts it has. Null parts drop out. Returns 0-100 or null.
+ */
+function blendParts(parts, weights, confidence) {
+  const total = Object.values(weights).reduce((a, b) => a + (Number(b) || 0), 0);
+  if (!(total > 0)) return null;
+  const pub = PUBLIC_KEYS.filter((k) => parts[k] != null && Number(weights[k]) > 0);
+  const pubWeight = pub.reduce((a, k) => a + Number(weights[k]), 0);
+  const publicScore = pubWeight > 0 ? pub.reduce((a, k) => a + parts[k] * Number(weights[k]), 0) / pubWeight : null;
+  const hasReviews = parts.reviews != null && Number(weights.reviews) > 0 && confidence > 0;
+  if (publicScore == null) return hasReviews ? parts.reviews : null;
+  if (!hasReviews) return publicScore;
+  const share = confidence * (Number(weights.reviews) / total);
+  return parts.reviews * share + publicScore * (1 - share);
+}
+
+/** v5: the share of the review weight a city has earned, n / (n + 5); 0 without reviews. */
+function reviewWeightShare(count) {
+  const n = toFiniteNumber(count, 0);
+  return n > 0 ? n / (n + REVIEW_PRIOR_WEIGHT) : 0;
+}
 
 /**
  * A city's overall rating pulled toward the site-wide average, as if it had
@@ -386,6 +432,7 @@ async function recomputeCityStatsFromReviews(cityId) {
 }
 
 module.exports = {
+  blendParts,
   normalizeRatings,
   addRatings,
   subRatings,

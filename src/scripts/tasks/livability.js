@@ -76,7 +76,7 @@ async function taskLivability({
       await db
         .collection("livability_config")
         .doc("norms")
-        .set({ version: "v4", ...norms, ...updatedTimestamp() });
+        .set({ version: "v5", ...norms, ...updatedTimestamp() });
       console.log("[livability] norms stored in livability_config/norms");
     }
   }
