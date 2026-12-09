@@ -9,6 +9,7 @@ const {
   computeLivability,
 } = require("./cityStats");
 const { invalidateCityListCache, invalidateCityDetailsCache } = require("./cityService");
+const { rebuildCityIndex } = require("./cityIndex");
 
 /** Livability is scored against dataset-wide ranges; refresh them at most this often. */
 const REFRESH_EVERY_MS = 24 * 60 * 60 * 1000;
@@ -69,6 +70,7 @@ async function refreshAllLivability({ onCity } = {}) {
     if (onCity) batch.forEach((id, j) => onCity(id, results[j]));
   }
 
+  await rebuildCityIndex();
   invalidateCityListCache();
   cityIds.forEach((id) => invalidateCityDetailsCache(id));
   return { norms, cityIds };

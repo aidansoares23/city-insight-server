@@ -6,6 +6,7 @@ const { parseLimit, toNumOrNull, medianRentToAffordability10, normalizeSafetyTo1
 const { notFound } = require("../lib/errors");
 const { normalizeSlug: normalizeId } = require("../lib/slugs");
 const { createTtlCache } = require("../lib/ttlCache");
+const { loadCityRows } = require("./cityIndex");
 
 /**
  * Descending comparator that sorts `null` values to the end.
@@ -33,9 +34,9 @@ function cmpNullLastAsc(a, b) {
 // ---------------------------------------------------------------------------
 // Caches (per-process, in-memory — see lib/ttlCache.js)
 //
-// cityRows:    merged city + stats + metrics rows for every city. One miss
-//              costs ~3N Firestore reads (~300 for ~100 cities), so it is warmed
-//              on startup and shared by the list, recommend and AI tools.
+// cityRows:    list rows for every city, read from the city index (one document,
+//              see cityIndex.js), warmed on startup and shared by the list,
+//              recommend and AI tools.
 // details:     per-city detail payloads; invalidated on every review write.
 // attractions: per-city things-to-do; only changes during the weekly sync
 //              (which runs as a separate CLI process, so it expires by TTL).
@@ -71,55 +72,12 @@ function cityNotFound() {
   return notFound("City not found");
 }
 
-/** Reads every city plus its stats and metrics docs and merges them into list rows. */
-async function loadAllCityRows() {
-  const snap = await db.collection("cities").orderBy("name", "asc").get();
-
-  const baseCities = snap.docs.map((doc) => {
-    const d = doc.data() || {};
-    return {
-      id: doc.id,
-      slug: d.slug ?? doc.id,
-      name: d.name ?? null,
-      state: d.state ?? null,
-      lat: d.lat ?? null,
-      lng: d.lng ?? null,
-    };
-  });
-
-  if (baseCities.length === 0) return [];
-
-  const [statsSnaps, metricsSnaps] = await Promise.all([
-    db.getAll(...baseCities.map((c) => db.collection("city_stats").doc(c.id))),
-    db.getAll(...baseCities.map((c) => db.collection("city_metrics").doc(c.id))),
-  ]);
-
-  return baseCities.map((city, idx) => {
-    const statsDoc = statsSnaps[idx]?.exists ? statsSnaps[idx].data() || {} : {};
-    const metricsDoc = metricsSnaps[idx]?.exists ? metricsSnaps[idx].data() || {} : {};
-    const { averages } = computeAveragesFromStats(statsDoc);
-
-    return {
-      ...city,
-      reviewCount: Number(statsDoc?.count ?? 0),
-      livabilityScore: statsDoc?.livability?.score ?? null,
-      safetyScore: metricsDoc?.safetyScore ?? null,
-      medianRent: metricsDoc?.medianRent ?? null,
-      aqiValue: metricsDoc?.aqiValue ?? null,
-      population: toNumOrNull(metricsDoc?.population),
-      walkabilityAvg: averages.walkability,
-      cleanlinessAvg: averages.cleanliness,
-      overallAvg: averages.overall,
-    };
-  });
-}
-
 /**
  * Returns merged rows for all cities from the cache, loading them on a miss.
  * Concurrent misses share one Firestore read. Callers must not mutate the array.
  */
 function fetchAllCityRows() {
-  return cityRowsCache.getOrLoad(ALL_ROWS_KEY, loadAllCityRows);
+  return cityRowsCache.getOrLoad(ALL_ROWS_KEY, loadCityRows);
 }
 
 /**

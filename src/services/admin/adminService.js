@@ -24,6 +24,7 @@ const { setSuspendedLocal, SUSPENDED_COLLECTION } = require("./suspension");
 const { dayKey } = require("../ai/usage");
 const { parseLimit } = require("../../lib/numbers");
 const { isValidSlug } = require("../../lib/slugs");
+const { refreshCityIndexRow } = require("../cityIndex");
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const SERIES_DAYS = 14;
@@ -361,6 +362,7 @@ async function resyncCity({ source, cityId, dryRun = true } = {}, actor) {
 
   await upsertCityMetrics(slug, patch, { owner: spec.owner });
   const livability = await recomputeCityLivability(slug);
+  await refreshCityIndexRow(slug);
   invalidateCityListCache();
   invalidateCityDetailsCache(slug);
   await audit(actor, `data.resync.${source}`, slug, { changes });

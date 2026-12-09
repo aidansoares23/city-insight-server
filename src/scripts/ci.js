@@ -39,6 +39,19 @@ program
   .option("--dry-run", "log what would happen, write nothing", false)
   .option("--verbose", "more logs", false);
 
+// Commands that change what the city list shows. After one finishes (not a dry
+// run), rebuild the city index so the list reflects it (services/cityIndex.js).
+const CHANGES_CITY_LIST = new Set([
+  "metrics", "safety", "safety-api", "air-quality", "stats", "livability",
+  "city-upsert", "city-upsert-batch", "run", "weekly-refresh",
+]);
+program.hook("postAction", async (thisCommand, actionCommand) => {
+  if (!CHANGES_CITY_LIST.has(actionCommand.name()) || thisCommand.opts().dryRun) return;
+  const { rebuildCityIndex } = require("../services/cityIndex");
+  const rows = await rebuildCityIndex();
+  console.log(`[city_index] rebuilt (${rows.length} cities)`);
+});
+
 program
   .command("metrics")
   .description("Sync objective metrics (ACS population/rent)")
