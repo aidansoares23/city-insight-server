@@ -130,6 +130,13 @@ async function upsertCityMetrics(cityId, patch, options = {}) {
  * Fetches and normalizes the `city_metrics` document for `cityId`.
  * Returns a null-filled object (including a derived `costScore`) if the document doesn't exist.
  */
+/** The public-data fields (climate, walkability, ocean, county) for the city page; null when missing. */
+function publicFields(data = {}) {
+  return Object.fromEntries(
+    METRIC_FIELDS.filter((f) => OWNERS.publicDataSync.has(f.key)).map((f) => [f.key, f.normalize(data[f.key]) ?? null]),
+  );
+}
+
 async function getCityMetrics(cityId) {
   const snap = await db.collection("city_metrics").doc(cityId).get();
   if (!snap.exists) {
@@ -142,6 +149,7 @@ async function getCityMetrics(cityId) {
       medianFamilyIncome: null,
       safetyScore: null,
       crimeIndexPer100k: null,
+      ...publicFields(),
       meta: null,
     };
   }
@@ -159,6 +167,7 @@ async function getCityMetrics(cityId) {
     crimeIndexPer100k: toNumOrNull(metricsData.crimeIndexPer100k),
     aqiValue:          toNumOrNull(metricsData.aqiValue),
     pm25Avg:           toNumOrNull(metricsData.pm25Avg),
+    ...publicFields(metricsData),
     meta:              isPlainObject(metricsData.meta) ? metricsData.meta : null,
   };
 }

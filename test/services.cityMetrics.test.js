@@ -60,6 +60,8 @@ describe("getCityMetrics", () => {
     assert.equal(result.population, null);
     assert.equal(result.crimeIndexPer100k, null);
     assert.equal(result.costScore, null);
+    assert.equal(result.comfortableDays, null);
+    assert.equal(result.walkIndex, null);
     assert.equal(result.meta, null);
   });
 
@@ -78,6 +80,11 @@ describe("getCityMetrics", () => {
                       population: 650000,
                       safetyScore: 7,
                       crimeIndexPer100k: 1200,
+                      comfortableDays: 289,
+                      summerHighF: 79,
+                      walkIndex: "12.1",
+                      oceanMiles: 9.4,
+                      countyName: " San Luis Obispo County ",
                     };
                   },
                 };
@@ -96,6 +103,13 @@ describe("getCityMetrics", () => {
     assert.equal(result.safetyScore, 7);
     assert.equal(result.crimeIndexPer100k, 1200);
     assert.ok(result.costScore !== undefined);
+    // Public data reaches the city page (it was stored but dropped here before).
+    assert.equal(result.comfortableDays, 289);
+    assert.equal(result.summerHighF, 79);
+    assert.equal(result.walkIndex, 12.1);
+    assert.equal(result.oceanMiles, 9.4);
+    assert.equal(result.countyName, "San Luis Obispo County");
+    assert.equal(result.hotDays, null);
   });
 });
 
