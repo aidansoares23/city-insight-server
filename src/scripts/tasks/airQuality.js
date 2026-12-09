@@ -2,11 +2,11 @@ const { db } = require("../../config/firebase");
 const { fetchCityAirQuality } = require("../../services/airQualityService");
 const { upsertCityMetrics } = require("../../services/cityMetrics");
 
-const SLEEP_MS = 4000; // Respect OpenAQ rate limits
+const SLEEP_MS = 1000; // requests are paced in airQualityService; this is just a breather between cities
 
 /**
  * Syncs air quality data (PM2.5 → AQI) from OpenAQ into `city_metrics`.
- * No API key required. Run `livability --all` afterwards to propagate score changes.
+ * Needs OPENAQ_API_KEY. Run `livability --all` afterwards to propagate score changes.
  * @param {{ cities?: string[]|null, dryRun?: boolean, verbose?: boolean }} options
  */
 async function taskAirQuality({ cities, dryRun = false } = {}) {
@@ -57,8 +57,10 @@ async function taskAirQuality({ cities, dryRun = false } = {}) {
       aqiValue: result.aqiValue,
       pm25Avg: result.pm25Avg,
       meta: {
-        source: "openaq:v3",
+        source: "openaq:v3-yearly",
         syncedAtIso: new Date().toISOString(),
+        year: result.year,
+        sensors: result.sensors,
       },
     };
 
@@ -66,7 +68,7 @@ async function taskAirQuality({ cities, dryRun = false } = {}) {
       console.log(`[dry-run] would set AQI=${result.aqiValue}, PM2.5=${result.pm25Avg}`);
     } else {
       await upsertCityMetrics(city.id, patch, { owner: "airQualitySync" });
-      console.log(`AQI=${result.aqiValue}, PM2.5=${result.pm25Avg}`);
+      console.log(`AQI=${result.aqiValue}, PM2.5=${result.pm25Avg} (${result.year}, ${result.sensors} stations)`);
     }
     touchedCityIds.push(city.id);
 
