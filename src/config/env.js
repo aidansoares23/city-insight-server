@@ -91,6 +91,14 @@ if (!process.env.CLIENT_ORIGINS && NODE_ENV === "production") {
 // traffic, since a higher value lets direct callers spoof X-Forwarded-For.
 const PORT = Number(process.env.PORT) || 3000;
 
+// Shared secret the Vercel edge middleware sends as X-CI-Proxy-Secret. When set, the
+// rate limiters only believe Vercel's X-Forwarded-For on requests that carry it, so a
+// direct caller can't forge headers to rotate their rate-limit key. Unset = old behavior.
+const PROXY_SECRET = String(process.env.PROXY_SECRET || "").trim();
+if (!PROXY_SECRET && NODE_ENV === "production") {
+  console.warn("PROXY_SECRET is not set. Direct callers can forge proxy headers to dodge rate limits.");
+}
+
 const TRUST_PROXY_HOPS = Math.max(0, Number.parseInt(process.env.TRUST_PROXY_HOPS ?? "1", 10) || 0);
 
 module.exports = {
@@ -108,5 +116,6 @@ module.exports = {
   OPENAQ_API_KEY,
   CLIENT_ORIGINS,
   TRUST_PROXY_HOPS,
+  PROXY_SECRET,
   PORT,
 };

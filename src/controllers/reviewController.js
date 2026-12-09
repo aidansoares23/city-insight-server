@@ -11,6 +11,7 @@ const {
 const { badRequest, notFound } = require("../lib/errors");
 const reviewService = require("../services/reviewService");
 const reactionService = require("../services/reactionService");
+const { reviewListCache } = require("../services/reviewListCache");
 const { parseLimit } = require("../lib/numbers");
 
 // `req.params.slug` is already normalized and validated by router.param in cityRoutes.
@@ -55,31 +56,33 @@ async function createOrUpdateReviewForCity(req, res) {
   });
 }
 
+/** One page of a city's reviews with reaction counts: the same for every viewer. */
+async function loadReviewPage({ cityId, pageSize, cursor }) {
+  const docs = await reviewService.listReviewsForCity({ cityId, pageSize, cursor });
+  const countsMap = await reactionService.getReactionCountsForReviews(docs.map((doc) => doc.id));
+  return {
+    reviews: docs.map((doc) => toReview(doc.id, doc.data(), countsMap.get(doc.id) ?? EMPTY_COUNTS)),
+    nextCursor: docs.length ? buildNextCursorFromDoc(docs[docs.length - 1]) : null,
+  };
+}
+
 /** GET /api/cities/:slug/reviews — paginated; `pageSize` (1–50) plus cursor params. */
 async function listReviewsForCity(req, res) {
+  const cityId = req.params.slug;
   const pageSize = parseLimit(req.query.pageSize, { def: 10, max: 50 });
+  const cursor = parseCursorFromQuery(req.query);
 
-  const docs = await reviewService.listReviewsForCity({
-    cityId: req.params.slug,
-    pageSize,
-    cursor: parseCursorFromQuery(req.query),
-  });
+  // The first page is what every city visit loads, so it's served from memory.
+  const page = cursor
+    ? await loadReviewPage({ cityId, pageSize, cursor })
+    : await reviewListCache.getOrLoad(`${cityId}:${pageSize}`, () => loadReviewPage({ cityId, pageSize, cursor }));
 
-  const reviewIds = docs.map((doc) => doc.id);
-  const [countsMap, myReactionsMap] = await Promise.all([
-    reactionService.getReactionCountsForReviews(reviewIds),
-    req.user
-      ? reactionService.getMyReactionsForReviews({ userId: req.user.sub, reviewIds })
-      : new Map(),
-  ]);
+  const myReactionsMap = req.user
+    ? await reactionService.getMyReactionsForReviews({ userId: req.user.sub, reviewIds: page.reviews.map((r) => r.id) })
+    : new Map();
 
-  const reviews = docs.map((doc) => ({
-    ...toReview(doc.id, doc.data(), countsMap.get(doc.id) ?? EMPTY_COUNTS),
-    myReaction: myReactionsMap.get(doc.id) ?? null,
-  }));
-
-  const nextCursor = docs.length ? buildNextCursorFromDoc(docs[docs.length - 1]) : null;
-  res.json({ reviews, pageSize, nextCursor });
+  const reviews = page.reviews.map((review) => ({ ...review, myReaction: myReactionsMap.get(review.id) ?? null }));
+  res.json({ reviews, pageSize, nextCursor: page.nextCursor });
 }
 
 /** GET /api/cities/:slug/reviews/:reviewId — 404 if missing or from another city. */

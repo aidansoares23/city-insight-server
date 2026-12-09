@@ -24,14 +24,16 @@ function getAiStatus(_req, res) {
 /** Validates and cleans the raw query string from the request body. */
 function parseQuery(body) {
   const rawQuery = String(body?.query ?? "").trim();
-  if (!rawQuery) throw badRequest("query is required", "MISSING_QUERY");
   if (rawQuery.length > MAX_QUERY_LENGTH) {
     throw badRequest(`query must be <= ${MAX_QUERY_LENGTH} characters`, "QUERY_TOO_LONG");
   }
   // Strip ASCII control characters: a prompt-injection surface with no
   // legitimate use in a natural-language city question.
   // eslint-disable-next-line no-control-regex -- matching control characters is the point
-  return { rawQuery, userQuery: rawQuery.replace(/[\x00-\x1F\x7F]/g, "") };
+  const userQuery = rawQuery.replace(/[\x00-\x1F\x7F]/g, "").trim();
+  // Checked after stripping, so a query of only control characters isn't sent to the model empty.
+  if (!userQuery) throw badRequest("query is required", "MISSING_QUERY");
+  return { rawQuery, userQuery };
 }
 
 /** Returns the requested session id ("" for a new conversation), or throws 400. */

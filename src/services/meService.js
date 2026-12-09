@@ -2,6 +2,7 @@ const { db, admin } = require("../config/firebase");
 const { serverTimestamps, updatedTimestamp } = require("../lib/timestamps");
 const { tsToIso } = require("../lib/firestore");
 const { deleteMyReviewForCity } = require("./reviewService");
+const { invalidateReviewLists } = require("./reviewListCache");
 const { AppError } = require("../lib/errors");
 const { forgetUser } = require("./sessionRevocation");
 const { SUSPENDED_COLLECTION } = require("./admin/suspension");
@@ -167,6 +168,8 @@ async function deleteAccount({ userId }) {
   // Delete the user document regardless — a partially cleaned up account is
   // far better than a permanently blocked deletion.
   await userRef.delete();
+  // Their reactions are gone, so cached reaction counts are wrong now.
+  invalidateReviewLists();
   // With the doc gone, the account's session cookies are rejected everywhere.
   forgetUser(uid);
 

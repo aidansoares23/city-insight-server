@@ -1,6 +1,7 @@
 const { db } = require("../config/firebase");
 const { serverTimestamps, updatedTimestamp } = require("../lib/timestamps");
 const { AppError } = require("../lib/errors");
+const { invalidateReviewLists } = require("./reviewListCache");
 
 const COLLECTION = "review_reactions";
 
@@ -47,12 +48,14 @@ async function upsertReaction({ userId, reviewId, cityId, type }) {
       ...serverTimestamps(),
     });
   }
+  invalidateReviewLists();
 }
 
 /** Removes the authenticated user's reaction on a review, if it exists. */
 async function deleteReaction({ userId, reviewId }) {
   const docId = reactionDocId(userId, reviewId);
   await db.collection(COLLECTION).doc(docId).delete();
+  invalidateReviewLists();
 }
 
 /**

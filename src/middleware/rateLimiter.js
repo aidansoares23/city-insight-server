@@ -1,3 +1,4 @@
+const { timingSafeEqual } = require("node:crypto");
 const { rateLimit, ipKeyGenerator } = require("express-rate-limit");
 
 const { NODE_ENV } = require("../config/env");
@@ -11,22 +12,30 @@ function handler(req, res) {
   sendError(res, 429, "RATE_LIMITED", "Too many requests. Please slow down and try again later.");
 }
 
+/** Whether the request carries the Vercel edge middleware's shared secret (env read at call time so tests can vary it). */
+function fromOurProxy(req) {
+  const { PROXY_SECRET } = require("../config/env");
+  if (!PROXY_SECRET) return Boolean(req.headers?.["x-vercel-id"]); // not configured: trust the header, as before
+  const sent = Buffer.from(String(req.headers?.["x-ci-proxy-secret"] || ""));
+  const expected = Buffer.from(PROXY_SECRET);
+  return sent.length === expected.length && timingSafeEqual(sent, expected);
+}
+
 /**
  * The visitor's IP, for rate-limit keys.
  *
  * Production traffic passes through several proxies (Vercel's /api rewrite, then
  * Cloudflare and Render's load balancer), so `req.ip` with a fixed hop count lands
  * on a rotating proxy address shared by everyone. Instead:
- *  - via Vercel (`x-vercel-id` present): Vercel overwrites X-Forwarded-For with the
- *    visitor's IP, so its first entry is the visitor;
+ *  - via our Vercel proxy: Vercel overwrites X-Forwarded-For with the visitor's IP,
+ *    so its first entry is the visitor. With PROXY_SECRET set, "via our proxy" means
+ *    the request carries the secret, so direct callers can't forge their way here;
  *  - direct to Render: Cloudflare sets CF-Connecting-IP to the connecting client;
  *  - otherwise (local dev, tests): `req.ip`.
- * A direct caller can forge the Vercel headers to rotate keys, which only lets them
- * dodge this limit; the per-user AI quota below is the real cost guard.
  */
 function clientIp(req) {
   const headers = req.headers || {};
-  if (headers["x-vercel-id"]) {
+  if (fromOurProxy(req)) {
     const first = String(headers["x-forwarded-for"] || "").split(",")[0].trim();
     if (first) return first;
   }
