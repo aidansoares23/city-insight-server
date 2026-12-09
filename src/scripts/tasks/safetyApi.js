@@ -4,36 +4,38 @@ const { upsertCityMetrics } = require("../../services/cityMetrics");
 const { toNumOrNull } = require("../../lib/numbers");
 const { YEARS_TO_AVG, WEIGHT_VIOLENT, WEIGHT_PROPERTY, RATE_AT_ZERO, computeSafetyScore } = require("../lib/safetyCalibration");
 
-const FROM_YEAR = 2020;
-const TO_YEAR   = 2023;
+// The window to look in; the most recent YEARS_TO_AVG years with data inside it are used.
+const FROM_YEAR = 2021;
+const TO_YEAR   = new Date().getFullYear() - 1;
+// Fewer reported months than this (agencies switching systems leave gaps) is too
+// little to score a city on; it keeps its previous score instead.
+const MIN_MONTHS = 6;
 
-const PIPELINE_VERSION = "syncSafetyFromFbi:v1";
+const PIPELINE_VERSION = "syncSafetyFromFbi:v2";
 
 /**
- * Averages monthly per-100k rates across the most recent `n` calendar years.
- * Rates map is keyed "MM-YYYY" → number.
- * @param {Record<string, number>} ratesMap
- * @param {number} n - number of most-recent years to include
- * @param {number} toYear - most recent year
- * @returns {{ avg: number|null, yearsUsed: number[] }}
+ * Averages monthly per-100k rates over the most recent `n` years that have data,
+ * looking back from `toYear` to `fromYear`, and annualizes them. Rates map is keyed
+ * "MM-YYYY" → number (null for months the agency didn't report).
+ * @returns {{ avg: number|null, yearsUsed: number[], months: number }}
  */
-function avgAnnualRate(ratesMap, n, toYear) {
+function avgAnnualRate(ratesMap, n, fromYear, toYear) {
   const totals = [];
-  for (let yr = toYear; yr > toYear - n; yr--) {
-    const monthlyValues = Object.entries(ratesMap)
+  let months = 0;
+  for (let yr = toYear; yr >= fromYear && totals.length < n; yr--) {
+    const monthlyValues = Object.entries(ratesMap || {})
       .filter(([key]) => key.endsWith(`-${yr}`))
-      .map(([, v]) => toNumOrNull(v))
+      // Unreported months come back as null; toNumOrNull would make them 0 crimes.
+      .map(([, v]) => (v == null || v === "" ? null : toNumOrNull(v)))
       .filter((v) => v !== null);
-
     if (monthlyValues.length === 0) continue;
-    const annualAvg = monthlyValues.reduce((a, b) => a + b, 0) / monthlyValues.length;
-    totals.push({ year: yr, avg: annualAvg });
+    months += monthlyValues.length;
+    totals.push({ year: yr, avg: monthlyValues.reduce((a, b) => a + b, 0) / monthlyValues.length });
   }
-
-  if (totals.length === 0) return { avg: null, yearsUsed: [] };
+  if (totals.length === 0) return { avg: null, yearsUsed: [], months: 0 };
   const monthlyAvg = totals.reduce((a, b) => a + b.avg, 0) / totals.length;
   // Annualize: FBI rates are monthly per 100k; RATE_AT_ZERO is calibrated for annual rates.
-  return { avg: monthlyAvg * 12, yearsUsed: totals.map((t) => t.year) };
+  return { avg: monthlyAvg * 12, yearsUsed: totals.map((t) => t.year), months };
 }
 
 /**
@@ -86,6 +88,7 @@ async function taskSafetyApi({ cities, dryRun = false, verbose = false } = {}) {
   const syncedAt = new Date().toISOString();
   const touchedCityIds = [];
   const patches = [];
+  const skipped = [];
 
   for (const [stateAbbr, stateCities] of byState) {
     let agencies;
@@ -133,9 +136,14 @@ async function taskSafetyApi({ cities, dryRun = false, verbose = false } = {}) {
         continue;
       }
 
-      const violent  = avgAnnualRate(violentRates,  YEARS_TO_AVG, TO_YEAR);
-      const property = avgAnnualRate(propertyRates, YEARS_TO_AVG, TO_YEAR);
+      const violent  = avgAnnualRate(violentRates,  YEARS_TO_AVG, FROM_YEAR, TO_YEAR);
+      const property = avgAnnualRate(propertyRates, YEARS_TO_AVG, FROM_YEAR, TO_YEAR);
 
+      if (violent.months < MIN_MONTHS || property.months < MIN_MONTHS) {
+        console.log(`[safety-api] skip (only ${Math.min(violent.months, property.months)} months reported): ${city.id}`);
+        skipped.push(city.id);
+        continue;
+      }
       if (violent.avg == null || property.avg == null) {
         console.log(`[safety-api] skip (insufficient rate data): ${city.id}`);
         continue;
@@ -156,6 +164,7 @@ async function taskSafetyApi({ cities, dryRun = false, verbose = false } = {}) {
           ori:        agency.ori,
           agencyName: agency.agency_name,
           yearsUsed:  { violent: violent.yearsUsed, property: property.yearsUsed },
+          monthsUsed: { violent: violent.months, property: property.months },
           weights:    { violent: WEIGHT_VIOLENT, property: WEIGHT_PROPERTY },
           rateAtZero: RATE_AT_ZERO,
         },
@@ -176,7 +185,8 @@ async function taskSafetyApi({ cities, dryRun = false, verbose = false } = {}) {
   }
 
   console.log(`✅ safety-api done. Updated ${touchedCityIds.length}/${cityDocs.length} cities.`);
-  return { touchedCityIds, patches };
+  if (skipped.length) console.log(`[safety-api] kept previous scores (too few months): ${skipped.join(", ")}`);
+  return { touchedCityIds, patches, skipped };
 }
 
-module.exports = { taskSafetyApi };
+module.exports = { taskSafetyApi, avgAnnualRate };
