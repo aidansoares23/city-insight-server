@@ -7,6 +7,7 @@ const {
   normalizeSafetyTo10,
   rangeScore,
   rangeScoreInverted,
+  toOptionalNumOrNull,
 } = require("../lib/numbers");
 const { isPlainObject } = require("../lib/objects");
 const { REQUIRED_RATING_KEYS: RATING_KEYS } = require("../lib/reviews");
@@ -106,18 +107,17 @@ function computeLivabilityV0({ averages, metrics }) {
 }
 
 /**
- * Computes a weighted livability score (0–100) using dataset-relative (min–max) normalization.
- * Each signal is ranked within the observed range of all cities in the dataset rather than
- * against fixed absolute thresholds, ensuring the score distribution spans the full 0–100 range.
- * Missing signals are dropped and remaining weights renormalized, identical to v0.
+ * Computes a weighted livability score (0–100) from the stored norms. Public data is scored
+ * relative to the other cities (min–max: the best city on a signal gets 100, the worst 0);
+ * the resident rating is scored on its own 1–10 scale. Missing signals are dropped and the
+ * remaining weights renormalized.
  *
- *   45%  review overall      (v3: on the 1–10 rating scale itself; v1: min–max ranked across cities)
+ *   45%  review overall      (v3: shrunk average on the 1–10 scale; v1: min–max ranked across cities)
  *   30%  safety score        (min–max ranked across all cities with safety data)
- *   15%  rent affordability  (min–max ranked, inverted — lower rent = higher score)
- *   10%  air quality (AQI)   (min–max ranked, inverted — lower AQI = better air = higher score)
+ *   15%  rent affordability  (min–max ranked, inverted: lower rent and rent-to-income score higher)
+ *   10%  air quality (AQI)   (min–max ranked, inverted: lower AQI = better air = higher score)
  *
  * Norms are pre-computed by the livability pipeline and stored in `livability_config/norms`.
- * Falls back to `computeLivabilityV0` behaviour when norms are absent for a signal.
  *
  * v3 (when the norms carry `reviewPrior` / `rentToIncome`): the review average is first
  * shrunk toward the site-wide mean (see shrunkOverall), then scored on the fixed 1–10
@@ -128,7 +128,7 @@ function computeLivabilityV0({ averages, metrics }) {
  *
  * @returns {{ version: "v1"|"v3", score: number|null }}
  */
-function computeLivabilityV1({ averages, metrics, norms, count = null }) {
+function computeLivabilityFromNorms({ averages, metrics, norms, count = null }) {
   const modern = Boolean(norms?.reviewPrior || norms?.rentToIncome);
   const reviewNorm = norms?.reviewOverall;
   const overallRating = shrunkOverall(averages?.overall, count, norms?.reviewPrior);
@@ -224,7 +224,7 @@ function rentShareOfIncome(metrics) {
  * would return null for every city, so the signal is unusable).
  *
  * @param {Array<{ averages: object, metrics: object }>} cityDataList
- * @returns {{ reviewOverall: {min, max, count}|null, safetyScore: {min, max, count}|null, medianRent: {min, max, count}|null, aqiValue: {min, max, count}|null }}
+ * @returns {{ reviewOverall, safetyScore, medianRent, rentToIncome, aqiValue: ({min, max, count}|null), reviewPrior: ({mean, weight}|null) }}
  */
 function computeLivabilityNorms(cityDataList) {
   const reviewVals = [];
@@ -281,68 +281,42 @@ function computeLivabilityNorms(cityDataList) {
 }
 
 /**
- * Picks the livability formula: v1 (dataset-relative) when norms exist,
- * otherwise the v0 fixed-threshold fallback.
+ * Picks the livability formula: the norms-based one (v3, or v1 for old norms without a
+ * review prior) when norms exist, otherwise the v0 fixed-threshold fallback.
  */
 function computeLivability({ averages, metrics, norms, count = null }) {
   return norms
-    ? computeLivabilityV1({ averages, metrics, norms, count })
+    ? computeLivabilityFromNorms({ averages, metrics, norms, count })
     : computeLivabilityV0({ averages, metrics });
 }
 
-/** A finite number, or null. Unlike `Number(x)`, null and "" stay null instead of becoming 0. */
-function finiteOrNull(value) {
-  if (value == null || value === "") return null;
-  const num = Number(value);
-  return Number.isFinite(num) ? num : null;
-}
-
 /**
- * Normalizes a raw `city_metrics` document into `{ cityId, medianRent, population, safetyScore, aqiValue }`
+ * Normalizes a raw `city_metrics` document into `{ cityId, medianRent, population, medianIncome, safetyScore, aqiValue }`
  * with null-safe coercion. An AQI of 0 or less is treated as missing: a city-wide average can't be
  * zero, so it's a bad reading (and min–max scoring would make it the "best air" anchor).
  */
 function normalizeFlatCityMetrics(cityId, metricsDoc) {
   const safeDoc = isPlainObject(metricsDoc) ? metricsDoc : {};
-  const aqi = finiteOrNull(safeDoc.aqiValue);
+  const aqi = toOptionalNumOrNull(safeDoc.aqiValue);
   return {
     cityId,
-    medianRent:  finiteOrNull(safeDoc.medianRent),
-    population:  finiteOrNull(safeDoc.population),
-    medianIncome: finiteOrNull(safeDoc.medianIncome),
+    medianRent:  toOptionalNumOrNull(safeDoc.medianRent),
+    population:  toOptionalNumOrNull(safeDoc.population),
+    medianIncome: toOptionalNumOrNull(safeDoc.medianIncome),
     safetyScore: normalizeSafetyTo10(safeDoc.safetyScore),
     aqiValue:    aqi != null && aqi > 0 ? aqi : null,
   };
 }
 
-/** Recomputes and writes the livability score for a city from its current `city_stats`, `city_metrics`, and `livability_config/norms` in a transaction. */
+/** Recomputes and writes one city's livability from its `city_stats`, `city_metrics` and the stored norms. */
 async function recomputeCityLivability(cityId) {
-  const statsRef   = db.collection("city_stats").doc(cityId);
-  const metricsRef = db.collection("city_metrics").doc(cityId);
-  const normsRef   = db.collection("livability_config").doc("norms");
-
-  return db.runTransaction(async (tx) => {
-    const [statsSnap, metricsSnap, normsSnap] = await Promise.all([
-      tx.get(statsRef),
-      tx.get(metricsRef),
-      tx.get(normsRef),
-    ]);
-
-    const { count, sums } = computeAveragesFromStats(statsSnap.exists ? statsSnap.data() || {} : {});
-    const averages = computeAverages(count, sums);
-    const metrics  = normalizeFlatCityMetrics(cityId, metricsSnap.exists ? metricsSnap.data() || {} : {});
-    const norms    = normsSnap.exists ? normsSnap.data() : null;
-    const livability = computeLivability({ averages, metrics, norms, count });
-
-    tx.set(statsRef, { cityId, livability, ...updatedTimestamp() }, { merge: true });
-    return livability;
-  });
+  const normsSnap = await db.collection("livability_config").doc("norms").get();
+  return recomputeCityLivabilityWithNorms(cityId, normsSnap.exists ? normsSnap.data() : null);
 }
 
 /**
- * Like `recomputeCityLivability` but accepts pre-fetched norms, skipping the
- * `livability_config/norms` read inside the transaction. Use this when recomputing
- * many cities in a batch so norms are only read once.
+ * Recomputes one city's livability against norms the caller already has (so a batch
+ * reads the norms once), in a transaction over the city's stats and metrics.
  */
 async function recomputeCityLivabilityWithNorms(cityId, norms) {
   const statsRef   = db.collection("city_stats").doc(cityId);
@@ -394,7 +368,7 @@ module.exports = {
   normalizeFlatCityMetrics,
 
   computeLivabilityV0,
-  computeLivabilityV1,
+  computeLivabilityFromNorms,
   computeLivability,
   computeLivabilityNorms,
   recomputeCityLivability,

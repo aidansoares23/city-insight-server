@@ -2,6 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("node:path");
 const { once } = require("node:events");
+const { setMock } = require("./helpers");
 
 process.env.NODE_ENV = "development";
 process.env.DEV_AUTH_BYPASS = "true";
@@ -10,17 +11,6 @@ process.env.REVIEW_ID_SALT = "test-review-salt";
 process.env.GOOGLE_CLIENT_ID = "test-google-client-id";
 
 const projectRoot = path.resolve(__dirname, "..");
-
-function setMock(relativePath, exportsValue) {
-  const absPath = path.join(projectRoot, relativePath);
-  const resolved = require.resolve(absPath);
-  require.cache[resolved] = {
-    id: resolved,
-    filename: resolved,
-    loaded: true,
-    exports: exportsValue,
-  };
-}
 
 function fixedTs() {
   return {

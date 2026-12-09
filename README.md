@@ -20,7 +20,6 @@ REST API backend for City Insight, a platform where users discover cities, brows
 - [Running Tests](#running-tests)
 - [API Reference](#api-reference)
 - [Admin CLI](#admin-cli)
-- [Seeding Reviews](#seeding-reviews)
 - [Scoring System](#scoring-system)
 
 ---
@@ -46,7 +45,7 @@ REST API backend for City Insight, a platform where users discover cities, brows
 
 | Layer         | Technology                            |
 | ------------- | ------------------------------------- |
-| Runtime       | Node.js 18+                           |
+| Runtime       | Node.js 20+ (CI uses 22)              |
 | Framework     | Express 5                             |
 | Database      | Firestore (Firebase Admin SDK)        |
 | Auth          | Google OAuth 2.0 + JWT session cookie |
@@ -121,10 +120,10 @@ src/
 │   ├── reviews.js          # Review validation, deterministic ID (HMAC-SHA-256)
 │   ├── slugs.js            # Slug validation/normalization, Census name → slug
 │   └── ttlCache.js         # In-memory TTL cache with size cap + in-flight dedupe
-└── scripts/                # Admin CLI (`npm run admin -- <command>`) and one-off seeders
-    ├── ci.js
-    ├── devInit.js
-    ├── seedMissingReviews.js
+└── scripts/                # Admin CLI (`npm run admin -- <command>`) and the dev emulator seed
+    ├── ci.js               # The admin CLI (commander); not CI
+    ├── seedEmulator.js     # npm run dev:seed: copies production into the local emulator
+    ├── lib/                # initAdmin, safetyCalibration
     └── tasks/              # metrics, safety(-api), air-quality, stats, livability, attractions, summaries, run
 
 test/                       # Node built-in test runner; Firestore/Anthropic mocked via require.cache
@@ -225,7 +224,7 @@ Each pipeline run writes an immutable snapshot to `city_metrics/{slug}/snapshots
 
 ### Prerequisites
 
-- Node.js 18+
+- Node.js 20+ (CI uses 22)
 - A Firebase project with Firestore enabled
 - A Firebase service account JSON key
 - A Google Cloud OAuth 2.0 client ID
@@ -276,7 +275,6 @@ openssl rand -hex 32   # use once for SESSION_JWT_SECRET, once for REVIEW_ID_SAL
 | `CENSUS_API_KEY`                | Yes (metrics)    | Census API key (free at api.census.gov). Required for the `metrics` task    |
 | `OPENAQ_API_KEY`                | Yes (air quality)| OpenAQ API key. Required for the `air-quality` task                         |
 | `ADMIN_EMAILS`                  | No               | Comma-separated Google emails allowed into `/api/admin`. Empty: no admins   |
-| `FOURSQUARE_API_KEY`            | No               | Foursquare API key (currently unused; Overpass API is used instead)         |
 | `PORT`                          | No (def 3000)    | Port the server listens on                                                  |
 | `NODE_ENV`                      | No (def dev)     | `development` or `production`. Must be `production` on Render: the server refuses to start there otherwise |
 | `CLIENT_ORIGINS`                | No               | Comma-separated allowed CORS origins (def `http://localhost:5173`)          |
@@ -343,34 +341,13 @@ npm test
 
 Uses Node.js's built-in test runner — no external framework needed. All Firestore calls are mocked, so no Firebase connection is required.
 
-**327 tests** across 24 files:
+About 350 tests in `test/` (run `npm test` for the current count). `test/helpers.js` holds the two helpers every suite uses: `setMock` (put a fake module in `require.cache`) and `fresh` (re-require a module so it picks up the fakes). What they cover:
 
-| File                                      | Tests | What it covers |
-| ----------------------------------------- | ----- | -------------- |
-| `test/app.smoke.test.js`                  | 17    | HTTP routes, auth, CSRF, account deletion |
-| `test/admin.test.js`                      | 12    | Admin allowlist + guard, AI cost estimates, overview/moderation helpers |
-| `test/controllers.ai.stream.test.js`      | 8     | Streamed Ask replies, session ownership, past-chat list/delete, titles |
-| `test/lib.numbers.test.js`                | 26    | Numeric utilities including `rangeScore` / `rangeScoreInverted` |
-| `test/lib.reviews.test.js`                | 20    | Review validation + deterministic ID generation |
-| `test/lib.ttlCache.test.js`               | 5     | TTL cache expiry, size cap, in-flight dedupe |
-| `test/middleware.errorHandlers.test.js`   | 7     | Error formatting; 5xx details hidden in production |
-| `test/middleware.rateLimiter.test.js`     | 4     | Client IP behind Vercel / Render proxies |
-| `test/middleware.requireAuth.test.js`     | 16    | JWT validation, dev bypass, CSRF-lite |
-| `test/security.test.js`                   | 29    | Request ids + access log, session revocation, HS256 pin, transactional AI quota, login (400/401/cookie), sign out everywhere, favorites 404, AI logs deleted with the account, summary prompt fencing and invalidation |
-| `test/services.ai.agent.test.js`          | 16    | Ranking fast path, tool loop, refusals, upstream errors → 503 |
-| `test/services.ai.intent.test.js`         | 25    | Ranking metric / order / state detection |
-| `test/services.ai.sessionStore.test.js`   | 2     | Past-chat titles and summaries |
-| `test/services.aiQueryService.test.js`    | 26    | `rankCities`, `filterCities`, `getCity`: metric routing, state filter, name match |
-| `test/services.aiSummaryService.test.js`  | 7     | City summary caching, shared generation, stale fallback, AI-off behaviour |
-| `test/services.censusService.test.js`     | 3     | ACS "no data" codes → null, city beats a same-named CDP |
-| `test/services.cityService.test.js`       | 9     | City list: sort modes, search filter, 404s |
-| `test/services.livabilityRefresh.test.js` | 6     | Full refresh, daily trigger, single-flight, never throws |
-| `test/services.meService.test.js`         | 10    | Account deletion (partial failure recovery), profile, review list |
-| `test/services.reactionService.test.js`   | 14    | Reaction upsert/delete, counts, per-user lookup |
-| `test/services.reviewService.test.js`     | 7     | Cursor validation, review lookup |
-| `test/tasks.safety.test.js`               | 15    | Safety score formula + CSV parsing |
-| `test/utils.cityMetrics.test.js`          | 5     | Metrics upsert, null-guard, snapshot audit |
-| `test/utils.cityStats.test.js`            | 38    | Aggregation math, livability v0/v1/v3, norms, review shrinkage on the 1–10 scale, rent/income |
+- **Scoring and data:** aggregation math, livability v0/v1/v3, norms, review shrinkage, rent-to-income, safety formula, Census parsing, metrics writes, the full and daily livability refresh.
+- **Reviews:** validation and deterministic ids, the write path end to end against an in-memory Firestore (create, edit, delete keep `city_stats` exact; reactions go with a deleted review), cursors, reactions.
+- **Auth and security:** JWT validation and the HS256 pin, CSRF, session revocation (including cache races), suspension (survives account deletion), login, sign out everywhere, account deletion, `/api/me` field allowlist, request ids, id and limit validation, error formatting, client IP behind the proxies, the Render production guard.
+- **AI:** Ask streaming, session ownership, past chats, ranking intent, the tool loop, refusals, the transactional quota, city summaries (caching, comment fencing, link stripping).
+- **HTTP:** a smoke test of the routes through the real app.
 
 CI runs `npm test` on every push and pull request to `main` via GitHub Actions.
 
@@ -736,10 +713,10 @@ node src/scripts/ci.js city-upsert \
 ### `city-upsert-batch` — Seed cities from a JSON file
 
 ```bash
-node src/scripts/ci.js city-upsert-batch --file src/data/cities-ca-batch.json
+node src/scripts/ci.js city-upsert-batch --file path/to/cities.json
 ```
 
-The file must be a JSON array of city objects with the same fields as `city-upsert`. `src/data/cities-ca-batch.json` contains the full set of California cities. Use `--dry-run` to preview writes without committing.
+The file must be a JSON array of city objects with the same fields as `city-upsert`. Use `--dry-run` to preview writes without committing.
 
 ---
 
@@ -852,22 +829,6 @@ Runs: metrics → safety-api → air-quality → stats → livability for all ci
 node src/scripts/ci.js weekly-refresh
 node src/scripts/ci.js --dry-run weekly-refresh
 ```
-
----
-
-## Seeding Reviews
-
-`src/scripts/seedMissingReviews.js` seeds fake reviews for any city that has no reviews yet (`city_stats.count === 0`). It writes 5 synthetic reviews per unreviewed city using deterministic seed users, then recomputes `city_stats` for all affected cities. Already-reviewed cities are left untouched.
-
-```bash
-# Preview which cities would be seeded (no writes)
-node src/scripts/seedMissingReviews.js --dry-run
-
-# Seed reviews
-node src/scripts/seedMissingReviews.js
-```
-
-Requires `REVIEW_ID_SALT` and a valid `FIREBASE_SERVICE_ACCOUNT_PATH` in `.env`.
 
 ---
 

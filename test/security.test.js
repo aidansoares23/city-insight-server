@@ -5,19 +5,9 @@ const { describe, it, beforeEach } = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("node:path");
 const jwt = require("jsonwebtoken");
+const { setMock, fresh } = require("./helpers");
 
 const SECRET = "test-jwt-secret";
-
-function setMock(relPath, exports) {
-  const resolved = require.resolve(path.resolve(__dirname, "..", relPath));
-  require.cache[resolved] = { id: resolved, filename: resolved, loaded: true, exports };
-}
-
-function fresh(relPath) {
-  const resolved = require.resolve(path.resolve(__dirname, "..", relPath));
-  delete require.cache[resolved];
-  return require(resolved);
-}
 
 function fakeRes() {
   const r = {

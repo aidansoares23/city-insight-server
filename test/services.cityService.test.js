@@ -1,12 +1,7 @@
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("node:path");
-
-function setMock(relPath, exports) {
-  const abs = path.resolve(__dirname, "..", relPath);
-  const resolved = require.resolve(abs);
-  require.cache[resolved] = { id: resolved, filename: resolved, loaded: true, exports };
-}
+const { setMock } = require("./helpers");
 
 function makeCityDoc(id, fields = {}) {
   return {
@@ -103,7 +98,6 @@ function loadCityService(cityDocs, statsSnaps, metricsSnaps) {
   });
   setMock("src/utils/cityStats.js", {
     computeAveragesFromStats: () => ({ count: 0, averages: {} }),
-    computeLivabilityV0: () => ({ score: null }),
   });
   setMock("src/lib/firestore.js", {
     tsToIso: () => null,

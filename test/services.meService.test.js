@@ -1,12 +1,7 @@
 const { describe, it, beforeEach } = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("node:path");
-
-function setMock(relPath, exports) {
-  const abs = path.resolve(__dirname, "..", relPath);
-  const resolved = require.resolve(abs);
-  require.cache[resolved] = { id: resolved, filename: resolved, loaded: true, exports };
-}
+const { setMock } = require("./helpers");
 
 function makeFakeTs() {
   return { toDate() { return new Date("2026-01-01T00:00:00.000Z"); } };

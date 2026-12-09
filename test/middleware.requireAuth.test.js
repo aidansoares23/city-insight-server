@@ -2,14 +2,9 @@ const { describe, it, before } = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("node:path");
 const jwt = require("jsonwebtoken");
+const { setMock } = require("./helpers");
 
 const TEST_SECRET = "test-jwt-secret";
-
-function setMock(relPath, exports) {
-  const abs = path.resolve(__dirname, "..", relPath);
-  const resolved = require.resolve(abs);
-  require.cache[resolved] = { id: resolved, filename: resolved, loaded: true, exports };
-}
 
 function loadRequireAuth({ NODE_ENV = "development", DEV_AUTH_BYPASS = false, SESSION_JWT_SECRET = TEST_SECRET } = {}) {
   const p = require.resolve("../src/middleware/requireAuth");

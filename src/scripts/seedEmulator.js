@@ -23,6 +23,7 @@ const admin = require("firebase-admin");
 
 const COLLECTIONS = [
   "cities",
+  "city_attractions",
   "city_metrics",
   "city_stats",
   "city_summaries",

@@ -5,10 +5,15 @@ node_modules
 
 # Credentials (service account keys etc.)
 secrets/
-*.json
-# ...except Firestore index config, which belongs in version control
-!firestore.indexes.json
-!firebase.json
+*serviceAccount*.json
+*firebase-adminsdk*.json
+# JSON at the repo root is assumed private (a dropped key file) except the project's own config.
+# Data files under src/ are tracked normally.
+/*.json
+!/package.json
+!/package-lock.json
+!/firebase.json
+!/firestore.indexes.json
 .DS_STORE
 .DS_Store
 

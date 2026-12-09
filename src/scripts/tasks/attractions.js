@@ -1,5 +1,5 @@
 const { db, admin } = require("../../config/firebase");
-const { fetchAllCategoryPlaces } = require("../../services/foursquareService");
+const { fetchAllCategoryPlaces } = require("../../services/overpassService");
 
 const SLEEP_MS = 5000; // 5s between cities — Overpass is a shared free service, be polite
 
