@@ -33,7 +33,7 @@ describe("city index", () => {
     store = {
       cities: { b: { name: "Bravo" }, a: { name: "Alpha" } },
       city_stats: { a: { count: 2, livability: { score: 70 } } },
-      city_metrics: { a: { medianRent: 2000, population: "5000" }, b: { safetyScore: 6 } },
+      city_metrics: { a: { medianRent: 2000, population: "5000", walkIndex: 14.5, oceanMiles: 3.2, countyName: "Ventura County", comfortableDays: 220 }, b: { safetyScore: 6 } },
     };
     setMock("src/config/firebase.js", { db: fakeDb(store), admin: {} });
     idx = fresh("src/services/cityIndex.js");
@@ -45,6 +45,11 @@ describe("city index", () => {
     assert.equal(rows[0].livabilityScore, 70);
     assert.equal(rows[0].population, 5000);
     assert.equal(rows[1].safetyScore, 6);
+    assert.equal(rows[0].walkIndex, 14.5);
+    assert.equal(rows[0].oceanMiles, 3.2);
+    assert.equal(rows[0].countyName, "Ventura County");
+    assert.equal(rows[0].comfortableDays, 220);
+    assert.equal(rows[1].walkIndex, null);
     assert.equal(store.city_index.rows.rows.length, 2);
   });
 

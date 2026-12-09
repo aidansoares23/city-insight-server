@@ -207,3 +207,25 @@ describe("upsertCityMetrics", () => {
     assert.equal(snapshots.length, 0);
   });
 });
+
+describe("upsertCityMetrics publicDataSync", () => {
+  it("writes only the public-data fields, keeping county as text", async () => {
+    let written = null;
+    const ref = {
+      async get() { return { exists: true, data: () => ({ medianRent: 2000 }) }; },
+      async set(data) { written = written ?? data; },
+      async update() {},
+      collection: () => historyCol(),
+    };
+    const { upsertCityMetrics } = loadCityMetrics({ collection: () => ({ doc: () => ref }) });
+    await upsertCityMetrics(
+      "x",
+      { walkIndex: "12.5", countyName: " Kern County ", medianRent: 999, comfortableDays: 200 },
+      { owner: "publicDataSync" },
+    );
+    assert.equal(written.walkIndex, 12.5);
+    assert.equal(written.countyName, "Kern County");
+    assert.equal(written.comfortableDays, 200);
+    assert.equal("medianRent" in written, false);
+  });
+});

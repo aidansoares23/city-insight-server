@@ -1,0 +1,652 @@
+{
+ "meta": {
+  "source": "EPA National Walkability Index (2021, Census 2019 block groups) within Census 2020 incorporated-place boundaries (TIGERweb)",
+  "method": "Population-weighted mean of NatWalkInd (1–20) over block groups intersecting the city limits",
+  "url": "https://www.epa.gov/smartgrowth/smart-location-mapping",
+  "fetchedAt": "2026-10-30T01:54:38.222Z"
+ },
+ "cities": {
+  "alhambra-ca": {
+   "walkIndex": 14.5,
+   "blockGroups": 75,
+   "censusGeoid": "0600884",
+   "census2020Pop": 82868
+  },
+  "anaheim-ca": {
+   "walkIndex": 13.1,
+   "blockGroups": 247,
+   "censusGeoid": "0602000",
+   "census2020Pop": 346824
+  },
+  "antioch-ca": {
+   "walkIndex": 8.5,
+   "blockGroups": 62,
+   "censusGeoid": "0602252",
+   "census2020Pop": 115291
+  },
+  "bakersfield-ca": {
+   "walkIndex": 11.1,
+   "blockGroups": 247,
+   "censusGeoid": "0603526",
+   "census2020Pop": 403455
+  },
+  "baldwin-park-ca": {
+   "walkIndex": 13.4,
+   "blockGroups": 53,
+   "censusGeoid": "0603666",
+   "census2020Pop": 72176
+  },
+  "berkeley-ca": {
+   "walkIndex": 15.5,
+   "blockGroups": 115,
+   "censusGeoid": "0606000",
+   "census2020Pop": 124321
+  },
+  "buena-park-ca": {
+   "walkIndex": 14.2,
+   "blockGroups": 65,
+   "censusGeoid": "0608786",
+   "census2020Pop": 84034
+  },
+  "burbank-ca": {
+   "walkIndex": 13.6,
+   "blockGroups": 92,
+   "censusGeoid": "0608954",
+   "census2020Pop": 107337
+  },
+  "camarillo-ca": {
+   "walkIndex": 8.8,
+   "blockGroups": 33,
+   "censusGeoid": "0610046",
+   "census2020Pop": 70741
+  },
+  "carlsbad-ca": {
+   "walkIndex": 10.3,
+   "blockGroups": 78,
+   "censusGeoid": "0611194",
+   "census2020Pop": 114746
+  },
+  "carson-ca": {
+   "walkIndex": 13,
+   "blockGroups": 80,
+   "censusGeoid": "0611530",
+   "census2020Pop": 95558
+  },
+  "chico-ca": {
+   "walkIndex": 8.3,
+   "blockGroups": 88,
+   "censusGeoid": "0613014",
+   "census2020Pop": 101475
+  },
+  "chula-vista-ca": {
+   "walkIndex": 12.3,
+   "blockGroups": 126,
+   "censusGeoid": "0613392",
+   "census2020Pop": 275487
+  },
+  "citrus-heights-ca": {
+   "walkIndex": 12.1,
+   "blockGroups": 72,
+   "censusGeoid": "0613588",
+   "census2020Pop": 87583
+  },
+  "clovis-ca": {
+   "walkIndex": 10.6,
+   "blockGroups": 85,
+   "censusGeoid": "0614218",
+   "census2020Pop": 120124
+  },
+  "compton-ca": {
+   "walkIndex": 13.5,
+   "blockGroups": 114,
+   "censusGeoid": "0615044",
+   "census2020Pop": 95740
+  },
+  "concord-ca": {
+   "walkIndex": 12.3,
+   "blockGroups": 102,
+   "censusGeoid": "0616000",
+   "census2020Pop": 125410
+  },
+  "corona-ca": {
+   "walkIndex": 10.6,
+   "blockGroups": 99,
+   "censusGeoid": "0616350",
+   "census2020Pop": 157136
+  },
+  "costa-mesa-ca": {
+   "walkIndex": 14.3,
+   "blockGroups": 92,
+   "censusGeoid": "0616532",
+   "census2020Pop": 111918
+  },
+  "daly-city-ca": {
+   "walkIndex": 10.9,
+   "blockGroups": 84,
+   "censusGeoid": "0617918",
+   "census2020Pop": 104901
+  },
+  "downey-ca": {
+   "walkIndex": 13.8,
+   "blockGroups": 106,
+   "censusGeoid": "0619766",
+   "census2020Pop": 114355
+  },
+  "el-cajon-ca": {
+   "walkIndex": 12.5,
+   "blockGroups": 79,
+   "censusGeoid": "0621712",
+   "census2020Pop": 106215
+  },
+  "el-monte-ca": {
+   "walkIndex": 13.3,
+   "blockGroups": 86,
+   "censusGeoid": "0622230",
+   "census2020Pop": 109450
+  },
+  "elk-grove-ca": {
+   "walkIndex": 11,
+   "blockGroups": 91,
+   "censusGeoid": "0622020",
+   "census2020Pop": 176124
+  },
+  "escondido-ca": {
+   "walkIndex": 11.1,
+   "blockGroups": 97,
+   "censusGeoid": "0622804",
+   "census2020Pop": 151038
+  },
+  "fairfield-ca": {
+   "walkIndex": 10.7,
+   "blockGroups": 75,
+   "censusGeoid": "0623182",
+   "census2020Pop": 119881
+  },
+  "folsom-ca": {
+   "walkIndex": 11.4,
+   "blockGroups": 52,
+   "censusGeoid": "0624638",
+   "census2020Pop": 80454
+  },
+  "fontana-ca": {
+   "walkIndex": 11.1,
+   "blockGroups": 119,
+   "censusGeoid": "0624680",
+   "census2020Pop": 208393
+  },
+  "fremont-ca": {
+   "walkIndex": 13,
+   "blockGroups": 144,
+   "censusGeoid": "0626000",
+   "census2020Pop": 230504
+  },
+  "fresno-ca": {
+   "walkIndex": 12.2,
+   "blockGroups": 354,
+   "censusGeoid": "0627000",
+   "census2020Pop": 542107
+  },
+  "fullerton-ca": {
+   "walkIndex": 13.9,
+   "blockGroups": 132,
+   "censusGeoid": "0628000",
+   "census2020Pop": 143617
+  },
+  "garden-grove-ca": {
+   "walkIndex": 14.3,
+   "blockGroups": 132,
+   "censusGeoid": "0629000",
+   "census2020Pop": 171949
+  },
+  "glendale-ca": {
+   "walkIndex": 13.2,
+   "blockGroups": 168,
+   "censusGeoid": "0630000",
+   "census2020Pop": 196543
+  },
+  "hawthorne-ca": {
+   "walkIndex": 13.7,
+   "blockGroups": 87,
+   "censusGeoid": "0632548",
+   "census2020Pop": 88083
+  },
+  "hayward-ca": {
+   "walkIndex": 12.9,
+   "blockGroups": 122,
+   "censusGeoid": "0633000",
+   "census2020Pop": 162954
+  },
+  "hemet-ca": {
+   "walkIndex": 10.8,
+   "blockGroups": 58,
+   "censusGeoid": "0633182",
+   "census2020Pop": 89833
+  },
+  "hesperia-ca": {
+   "walkIndex": 9.7,
+   "blockGroups": 49,
+   "censusGeoid": "0633434",
+   "census2020Pop": 99818
+  },
+  "huntington-beach-ca": {
+   "walkIndex": 14.3,
+   "blockGroups": 151,
+   "censusGeoid": "0636000",
+   "census2020Pop": 198711
+  },
+  "indio-ca": {
+   "walkIndex": 10.6,
+   "blockGroups": 52,
+   "censusGeoid": "0636448",
+   "census2020Pop": 89137
+  },
+  "inglewood-ca": {
+   "walkIndex": 13.9,
+   "blockGroups": 100,
+   "censusGeoid": "0636546",
+   "census2020Pop": 107762
+  },
+  "irvine-ca": {
+   "walkIndex": 12.8,
+   "blockGroups": 139,
+   "censusGeoid": "0636770",
+   "census2020Pop": 307670
+  },
+  "jurupa-valley-ca": {
+   "walkIndex": 10.4,
+   "blockGroups": 63,
+   "censusGeoid": "0637692",
+   "census2020Pop": 105053
+  },
+  "lakewood-ca": {
+   "walkIndex": 11.3,
+   "blockGroups": 93,
+   "censusGeoid": "0639892",
+   "census2020Pop": 82496
+  },
+  "lancaster-ca": {
+   "walkIndex": 7.7,
+   "blockGroups": 84,
+   "censusGeoid": "0640130",
+   "census2020Pop": 173516
+  },
+  "livermore-ca": {
+   "walkIndex": 13.6,
+   "blockGroups": 51,
+   "censusGeoid": "0641992",
+   "census2020Pop": 87955
+  },
+  "long-beach-ca": {
+   "walkIndex": 11.7,
+   "blockGroups": 375,
+   "censusGeoid": "0643000",
+   "census2020Pop": 466742
+  },
+  "los-angeles-ca": {
+   "walkIndex": 14.5,
+   "blockGroups": 2780,
+   "censusGeoid": "0644000",
+   "census2020Pop": 3898747
+  },
+  "menifee-ca": {
+   "walkIndex": 8.9,
+   "blockGroups": 44,
+   "censusGeoid": "0646842",
+   "census2020Pop": 102527
+  },
+  "mission-viejo-ca": {
+   "walkIndex": 12,
+   "blockGroups": 78,
+   "censusGeoid": "0648256",
+   "census2020Pop": 93653
+  },
+  "modesto-ca": {
+   "walkIndex": 13.2,
+   "blockGroups": 157,
+   "censusGeoid": "0648354",
+   "census2020Pop": 218464
+  },
+  "moreno-valley-ca": {
+   "walkIndex": 11.1,
+   "blockGroups": 90,
+   "censusGeoid": "0649270",
+   "census2020Pop": 208634
+  },
+  "murrieta-ca": {
+   "walkIndex": 10.6,
+   "blockGroups": 63,
+   "censusGeoid": "0650076",
+   "census2020Pop": 110949
+  },
+  "newport-beach-ca": {
+   "walkIndex": 13,
+   "blockGroups": 82,
+   "censusGeoid": "0651182",
+   "census2020Pop": 85239
+  },
+  "norwalk-ca": {
+   "walkIndex": 13.7,
+   "blockGroups": 94,
+   "censusGeoid": "0652526",
+   "census2020Pop": 102773
+  },
+  "oakland-ca": {
+   "walkIndex": 14.5,
+   "blockGroups": 384,
+   "censusGeoid": "0653000",
+   "census2020Pop": 440646
+  },
+  "oceanside-ca": {
+   "walkIndex": 10.8,
+   "blockGroups": 118,
+   "censusGeoid": "0653322",
+   "census2020Pop": 174068
+  },
+  "ontario-ca": {
+   "walkIndex": 11.5,
+   "blockGroups": 116,
+   "censusGeoid": "0653896",
+   "census2020Pop": 175265
+  },
+  "orange-ca": {
+   "walkIndex": 12.8,
+   "blockGroups": 123,
+   "censusGeoid": "0653980",
+   "census2020Pop": 139911
+  },
+  "oxnard-ca": {
+   "walkIndex": 14,
+   "blockGroups": 99,
+   "censusGeoid": "0654652",
+   "census2020Pop": 202063
+  },
+  "palmdale-ca": {
+   "walkIndex": 7.7,
+   "blockGroups": 77,
+   "censusGeoid": "0655156",
+   "census2020Pop": 169450
+  },
+  "pasadena-ca": {
+   "walkIndex": 13.8,
+   "blockGroups": 151,
+   "censusGeoid": "0656000",
+   "census2020Pop": 138699
+  },
+  "petaluma-ca": {
+   "walkIndex": 14,
+   "blockGroups": 54,
+   "censusGeoid": "0656784",
+   "census2020Pop": 59776
+  },
+  "pomona-ca": {
+   "walkIndex": 13,
+   "blockGroups": 111,
+   "censusGeoid": "0658072",
+   "census2020Pop": 151713
+  },
+  "rancho-cucamonga-ca": {
+   "walkIndex": 12.1,
+   "blockGroups": 78,
+   "censusGeoid": "0659451",
+   "census2020Pop": 174453
+  },
+  "redding-ca": {
+   "walkIndex": 10.3,
+   "blockGroups": 77,
+   "censusGeoid": "0659920",
+   "census2020Pop": 93611
+  },
+  "redlands-ca": {
+   "walkIndex": 11.1,
+   "blockGroups": 59,
+   "censusGeoid": "0659962",
+   "census2020Pop": 73168
+  },
+  "rialto-ca": {
+   "walkIndex": 11.9,
+   "blockGroups": 76,
+   "censusGeoid": "0660466",
+   "census2020Pop": 104026
+  },
+  "richmond-ca": {
+   "walkIndex": 14.1,
+   "blockGroups": 115,
+   "censusGeoid": "0660620",
+   "census2020Pop": 116448
+  },
+  "riverside-ca": {
+   "walkIndex": 12.2,
+   "blockGroups": 212,
+   "censusGeoid": "0662000",
+   "census2020Pop": 314998
+  },
+  "rocklin-ca": {
+   "walkIndex": 11.3,
+   "blockGroups": 36,
+   "censusGeoid": "0662364",
+   "census2020Pop": 71601
+  },
+  "rosemead-ca": {
+   "walkIndex": 13.7,
+   "blockGroups": 47,
+   "censusGeoid": "0662896",
+   "census2020Pop": 51185
+  },
+  "roseville-ca": {
+   "walkIndex": 11.7,
+   "blockGroups": 90,
+   "censusGeoid": "0662938",
+   "census2020Pop": 147773
+  },
+  "sacramento-ca": {
+   "walkIndex": 13.6,
+   "blockGroups": 380,
+   "censusGeoid": "0664000",
+   "census2020Pop": 524943
+  },
+  "salinas-ca": {
+   "walkIndex": 13.8,
+   "blockGroups": 76,
+   "censusGeoid": "0664224",
+   "census2020Pop": 163542
+  },
+  "san-bernardino-ca": {
+   "walkIndex": 11.9,
+   "blockGroups": 196,
+   "censusGeoid": "0665000",
+   "census2020Pop": 222101
+  },
+  "san-diego-ca": {
+   "walkIndex": 12.3,
+   "blockGroups": 917,
+   "censusGeoid": "0666000",
+   "census2020Pop": 1386932
+  },
+  "san-francisco-ca": {
+   "walkIndex": 15.9,
+   "blockGroups": 598,
+   "censusGeoid": "0667000",
+   "census2020Pop": 873965
+  },
+  "san-jose-ca": {
+   "walkIndex": 13.7,
+   "blockGroups": 633,
+   "censusGeoid": "0668000",
+   "census2020Pop": 1013240
+  },
+  "san-leandro-ca": {
+   "walkIndex": 13.8,
+   "blockGroups": 85,
+   "censusGeoid": "0668084",
+   "census2020Pop": 91008
+  },
+  "san-luis-obispo-ca": {
+   "walkIndex": 12.1,
+   "blockGroups": 33,
+   "censusGeoid": "0668154",
+   "census2020Pop": 47063
+  },
+  "san-marcos-ca": {
+   "walkIndex": 10,
+   "blockGroups": 49,
+   "censusGeoid": "0668196",
+   "census2020Pop": 94833
+  },
+  "san-mateo-ca": {
+   "walkIndex": 11.3,
+   "blockGroups": 86,
+   "censusGeoid": "0668252",
+   "census2020Pop": 105661
+  },
+  "santa-ana-ca": {
+   "walkIndex": 14.3,
+   "blockGroups": 174,
+   "censusGeoid": "0669000",
+   "census2020Pop": 310227
+  },
+  "santa-barbara-ca": {
+   "walkIndex": 10.4,
+   "blockGroups": 93,
+   "censusGeoid": "0669070",
+   "census2020Pop": 88665
+  },
+  "santa-clara-ca": {
+   "walkIndex": 14.4,
+   "blockGroups": 91,
+   "censusGeoid": "0669084",
+   "census2020Pop": 127647
+  },
+  "santa-clarita-ca": {
+   "walkIndex": 8.2,
+   "blockGroups": 120,
+   "censusGeoid": "0669088",
+   "census2020Pop": 228673
+  },
+  "santa-maria-ca": {
+   "walkIndex": 13.1,
+   "blockGroups": 68,
+   "censusGeoid": "0669196",
+   "census2020Pop": 109707
+  },
+  "santa-monica-ca": {
+   "walkIndex": 16.4,
+   "blockGroups": 90,
+   "censusGeoid": "0670000",
+   "census2020Pop": 93076
+  },
+  "santa-rosa-ca": {
+   "walkIndex": 10.2,
+   "blockGroups": 148,
+   "censusGeoid": "0670098",
+   "census2020Pop": 178127
+  },
+  "simi-valley-ca": {
+   "walkIndex": 11.3,
+   "blockGroups": 81,
+   "censusGeoid": "0672016",
+   "census2020Pop": 126356
+  },
+  "south-gate-ca": {
+   "walkIndex": 13.3,
+   "blockGroups": 92,
+   "censusGeoid": "0673080",
+   "census2020Pop": 92726
+  },
+  "south-san-francisco-ca": {
+   "walkIndex": 10.2,
+   "blockGroups": 45,
+   "censusGeoid": "0673262",
+   "census2020Pop": 66105
+  },
+  "stockton-ca": {
+   "walkIndex": 12.7,
+   "blockGroups": 209,
+   "censusGeoid": "0675000",
+   "census2020Pop": 320804
+  },
+  "sunnyvale-ca": {
+   "walkIndex": 14.4,
+   "blockGroups": 111,
+   "censusGeoid": "0677000",
+   "census2020Pop": 155805
+  },
+  "temecula-ca": {
+   "walkIndex": 9.7,
+   "blockGroups": 55,
+   "censusGeoid": "0678120",
+   "census2020Pop": 110003
+  },
+  "thousand-oaks-ca": {
+   "walkIndex": 11.6,
+   "blockGroups": 88,
+   "censusGeoid": "0678582",
+   "census2020Pop": 126966
+  },
+  "torrance-ca": {
+   "walkIndex": 14.3,
+   "blockGroups": 141,
+   "censusGeoid": "0680000",
+   "census2020Pop": 147067
+  },
+  "vacaville-ca": {
+   "walkIndex": 12.2,
+   "blockGroups": 74,
+   "censusGeoid": "0681554",
+   "census2020Pop": 102386
+  },
+  "vallejo-ca": {
+   "walkIndex": 12.7,
+   "blockGroups": 89,
+   "censusGeoid": "0681666",
+   "census2020Pop": 126090
+  },
+  "ventura-ca": {
+   "walkIndex": 13,
+   "blockGroups": 74,
+   "censusGeoid": "0665042",
+   "census2020Pop": 110763
+  },
+  "victorville-ca": {
+   "walkIndex": 10.7,
+   "blockGroups": 58,
+   "censusGeoid": "0682590",
+   "census2020Pop": 134810
+  },
+  "visalia-ca": {
+   "walkIndex": 8.7,
+   "blockGroups": 77,
+   "censusGeoid": "0682954",
+   "census2020Pop": 141384
+  },
+  "vista-ca": {
+   "walkIndex": 11.8,
+   "blockGroups": 69,
+   "censusGeoid": "0682996",
+   "census2020Pop": 98381
+  },
+  "west-covina-ca": {
+   "walkIndex": 13.6,
+   "blockGroups": 103,
+   "censusGeoid": "0684200",
+   "census2020Pop": 109501
+  },
+  "west-sacramento-ca": {
+   "walkIndex": 13.3,
+   "blockGroups": 42,
+   "censusGeoid": "0684816",
+   "census2020Pop": 53915
+  },
+  "westminster-ca": {
+   "walkIndex": 14.9,
+   "blockGroups": 80,
+   "censusGeoid": "0684550",
+   "census2020Pop": 90911
+  },
+  "whittier-ca": {
+   "walkIndex": 12.9,
+   "blockGroups": 94,
+   "censusGeoid": "0685292",
+   "census2020Pop": 87306
+  }
+ }
+}

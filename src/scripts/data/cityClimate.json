@@ -1,0 +1,983 @@
+{
+ "meta": {
+  "source": "Open-Meteo Historical Weather API (ERA5 reanalysis), city-center coordinates",
+  "period": "2020-01-01 to 2024-12-31",
+  "definitions": {
+   "summerHighF": "Average daily high, July–August",
+   "winterLowF": "Average daily low, December–January",
+   "comfortableDays": "Days per year with a high of 60–85°F and under 0.1 in of rain",
+   "hotDays": "Days per year with a high of 95°F or more",
+   "warmDays": "Days per year with a high of 80°F or more",
+   "rainyDays": "Days per year with at least 0.04 in (1 mm) of rain",
+   "annualRainIn": "Average yearly precipitation, inches"
+  },
+  "url": "https://open-meteo.com/en/docs/historical-weather-api",
+  "license": "CC BY 4.0 (Open-Meteo); non-commercial free tier",
+  "fetchedAt": "2026-10-30T01:55:19.844Z"
+ },
+ "cities": {
+  "alhambra-ca": {
+   "summerHighF": 89.8,
+   "winterLowF": 46.4,
+   "comfortableDays": 224,
+   "hotDays": 21,
+   "warmDays": 155,
+   "rainyDays": 35,
+   "annualRainIn": 19.5
+  },
+  "anaheim-ca": {
+   "summerHighF": 86.3,
+   "winterLowF": 47.8,
+   "comfortableDays": 259,
+   "hotDays": 13,
+   "warmDays": 129,
+   "rainyDays": 34,
+   "annualRainIn": 17.3
+  },
+  "antioch-ca": {
+   "summerHighF": 90.8,
+   "winterLowF": 42.9,
+   "comfortableDays": 163,
+   "hotDays": 30,
+   "warmDays": 136,
+   "rainyDays": 48,
+   "annualRainIn": 19.5
+  },
+  "bakersfield-ca": {
+   "summerHighF": 105.1,
+   "winterLowF": 41.5,
+   "comfortableDays": 141,
+   "hotDays": 112,
+   "warmDays": 189,
+   "rainyDays": 33,
+   "annualRainIn": 10.6
+  },
+  "baldwin-park-ca": {
+   "summerHighF": 93.1,
+   "winterLowF": 43.7,
+   "comfortableDays": 191,
+   "hotDays": 43,
+   "warmDays": 159,
+   "rainyDays": 57,
+   "annualRainIn": 28
+  },
+  "berkeley-ca": {
+   "summerHighF": 74.6,
+   "winterLowF": 43.1,
+   "comfortableDays": 228,
+   "hotDays": 4,
+   "warmDays": 42,
+   "rainyDays": 55,
+   "annualRainIn": 22.9
+  },
+  "buena-park-ca": {
+   "summerHighF": 86,
+   "winterLowF": 47.8,
+   "comfortableDays": 262,
+   "hotDays": 13,
+   "warmDays": 127,
+   "rainyDays": 36,
+   "annualRainIn": 15.9
+  },
+  "burbank-ca": {
+   "summerHighF": 91.6,
+   "winterLowF": 47.8,
+   "comfortableDays": 212,
+   "hotDays": 34,
+   "warmDays": 154,
+   "rainyDays": 45,
+   "annualRainIn": 22.7
+  },
+  "camarillo-ca": {
+   "summerHighF": 79.2,
+   "winterLowF": 46.4,
+   "comfortableDays": 300,
+   "hotDays": 4,
+   "warmDays": 67,
+   "rainyDays": 32,
+   "annualRainIn": 16.3
+  },
+  "carlsbad-ca": {
+   "summerHighF": 74.8,
+   "winterLowF": 48.6,
+   "comfortableDays": 300,
+   "hotDays": 0,
+   "warmDays": 12,
+   "rainyDays": 43,
+   "annualRainIn": 16.1
+  },
+  "carson-ca": {
+   "summerHighF": 83.4,
+   "winterLowF": 44.6,
+   "comfortableDays": 279,
+   "hotDays": 7,
+   "warmDays": 103,
+   "rainyDays": 30,
+   "annualRainIn": 14.4
+  },
+  "chico-ca": {
+   "summerHighF": 101.1,
+   "winterLowF": 40,
+   "comfortableDays": 119,
+   "hotDays": 87,
+   "warmDays": 161,
+   "rainyDays": 62,
+   "annualRainIn": 30.8
+  },
+  "chula-vista-ca": {
+   "summerHighF": 76.9,
+   "winterLowF": 47.9,
+   "comfortableDays": 318,
+   "hotDays": 0,
+   "warmDays": 30,
+   "rainyDays": 40,
+   "annualRainIn": 14.8
+  },
+  "citrus-heights-ca": {
+   "summerHighF": 98.2,
+   "winterLowF": 40.3,
+   "comfortableDays": 129,
+   "hotDays": 71,
+   "warmDays": 157,
+   "rainyDays": 59,
+   "annualRainIn": 26.5
+  },
+  "clovis-ca": {
+   "summerHighF": 103.6,
+   "winterLowF": 38.6,
+   "comfortableDays": 137,
+   "hotDays": 99,
+   "warmDays": 176,
+   "rainyDays": 36,
+   "annualRainIn": 13.9
+  },
+  "compton-ca": {
+   "summerHighF": 83.4,
+   "winterLowF": 44.6,
+   "comfortableDays": 279,
+   "hotDays": 7,
+   "warmDays": 103,
+   "rainyDays": 30,
+   "annualRainIn": 14.4
+  },
+  "concord-ca": {
+   "summerHighF": 84.9,
+   "winterLowF": 42.6,
+   "comfortableDays": 196,
+   "hotDays": 18,
+   "warmDays": 99,
+   "rainyDays": 51,
+   "annualRainIn": 19.7
+  },
+  "corona-ca": {
+   "summerHighF": 93.7,
+   "winterLowF": 46.2,
+   "comfortableDays": 201,
+   "hotDays": 51,
+   "warmDays": 173,
+   "rainyDays": 32,
+   "annualRainIn": 15
+  },
+  "costa-mesa-ca": {
+   "summerHighF": 75.2,
+   "winterLowF": 48.7,
+   "comfortableDays": 304,
+   "hotDays": 1,
+   "warmDays": 15,
+   "rainyDays": 40,
+   "annualRainIn": 16.9
+  },
+  "daly-city-ca": {
+   "summerHighF": 64,
+   "winterLowF": 46.7,
+   "comfortableDays": 174,
+   "hotDays": 0,
+   "warmDays": 4,
+   "rainyDays": 55,
+   "annualRainIn": 22.4
+  },
+  "downey-ca": {
+   "summerHighF": 87.4,
+   "winterLowF": 45.8,
+   "comfortableDays": 246,
+   "hotDays": 16,
+   "warmDays": 142,
+   "rainyDays": 35,
+   "annualRainIn": 16.4
+  },
+  "el-cajon-ca": {
+   "summerHighF": 86.2,
+   "winterLowF": 46.5,
+   "comfortableDays": 252,
+   "hotDays": 11,
+   "warmDays": 123,
+   "rainyDays": 49,
+   "annualRainIn": 17
+  },
+  "el-monte-ca": {
+   "summerHighF": 91.5,
+   "winterLowF": 44.4,
+   "comfortableDays": 214,
+   "hotDays": 33,
+   "warmDays": 164,
+   "rainyDays": 36,
+   "annualRainIn": 19.6
+  },
+  "elk-grove-ca": {
+   "summerHighF": 95.6,
+   "winterLowF": 39.9,
+   "comfortableDays": 141,
+   "hotDays": 54,
+   "warmDays": 153,
+   "rainyDays": 54,
+   "annualRainIn": 24.5
+  },
+  "escondido-ca": {
+   "summerHighF": 84.8,
+   "winterLowF": 42.8,
+   "comfortableDays": 254,
+   "hotDays": 5,
+   "warmDays": 110,
+   "rainyDays": 46,
+   "annualRainIn": 18.5
+  },
+  "fairfield-ca": {
+   "summerHighF": 85.8,
+   "winterLowF": 41.9,
+   "comfortableDays": 199,
+   "hotDays": 17,
+   "warmDays": 108,
+   "rainyDays": 51,
+   "annualRainIn": 22.9
+  },
+  "folsom-ca": {
+   "summerHighF": 96.1,
+   "winterLowF": 40.6,
+   "comfortableDays": 128,
+   "hotDays": 55,
+   "warmDays": 147,
+   "rainyDays": 60,
+   "annualRainIn": 29.1
+  },
+  "fontana-ca": {
+   "summerHighF": 96.5,
+   "winterLowF": 45,
+   "comfortableDays": 181,
+   "hotDays": 66,
+   "warmDays": 167,
+   "rainyDays": 44,
+   "annualRainIn": 20.7
+  },
+  "fremont-ca": {
+   "summerHighF": 79.2,
+   "winterLowF": 44,
+   "comfortableDays": 243,
+   "hotDays": 3,
+   "warmDays": 56,
+   "rainyDays": 56,
+   "annualRainIn": 22
+  },
+  "fresno-ca": {
+   "summerHighF": 103.8,
+   "winterLowF": 39.4,
+   "comfortableDays": 136,
+   "hotDays": 101,
+   "warmDays": 178,
+   "rainyDays": 38,
+   "annualRainIn": 15.1
+  },
+  "fullerton-ca": {
+   "summerHighF": 86.3,
+   "winterLowF": 47.8,
+   "comfortableDays": 259,
+   "hotDays": 13,
+   "warmDays": 129,
+   "rainyDays": 34,
+   "annualRainIn": 17.3
+  },
+  "garden-grove-ca": {
+   "summerHighF": 82.3,
+   "winterLowF": 47.9,
+   "comfortableDays": 292,
+   "hotDays": 5,
+   "warmDays": 88,
+   "rainyDays": 31,
+   "annualRainIn": 14.2
+  },
+  "glendale-ca": {
+   "summerHighF": 90.1,
+   "winterLowF": 46.9,
+   "comfortableDays": 222,
+   "hotDays": 25,
+   "warmDays": 149,
+   "rainyDays": 42,
+   "annualRainIn": 21.7
+  },
+  "hawthorne-ca": {
+   "summerHighF": 75.7,
+   "winterLowF": 47,
+   "comfortableDays": 307,
+   "hotDays": 1,
+   "warmDays": 26,
+   "rainyDays": 32,
+   "annualRainIn": 15.2
+  },
+  "hayward-ca": {
+   "summerHighF": 72.7,
+   "winterLowF": 43.2,
+   "comfortableDays": 232,
+   "hotDays": 1,
+   "warmDays": 18,
+   "rainyDays": 57,
+   "annualRainIn": 24.2
+  },
+  "hemet-ca": {
+   "summerHighF": 97.8,
+   "winterLowF": 44.3,
+   "comfortableDays": 171,
+   "hotDays": 72,
+   "warmDays": 166,
+   "rainyDays": 56,
+   "annualRainIn": 23
+  },
+  "hesperia-ca": {
+   "summerHighF": 93.6,
+   "winterLowF": 39.1,
+   "comfortableDays": 151,
+   "hotDays": 38,
+   "warmDays": 139,
+   "rainyDays": 29,
+   "annualRainIn": 11.5
+  },
+  "huntington-beach-ca": {
+   "summerHighF": 77.8,
+   "winterLowF": 47.5,
+   "comfortableDays": 311,
+   "hotDays": 2,
+   "warmDays": 41,
+   "rainyDays": 33,
+   "annualRainIn": 14.5
+  },
+  "indio-ca": {
+   "summerHighF": 108.6,
+   "winterLowF": 52.3,
+   "comfortableDays": 156,
+   "hotDays": 149,
+   "warmDays": 227,
+   "rainyDays": 11,
+   "annualRainIn": 3
+  },
+  "inglewood-ca": {
+   "summerHighF": 83.7,
+   "winterLowF": 45,
+   "comfortableDays": 272,
+   "hotDays": 6,
+   "warmDays": 105,
+   "rainyDays": 32,
+   "annualRainIn": 16.5
+  },
+  "irvine-ca": {
+   "summerHighF": 83.9,
+   "winterLowF": 47.5,
+   "comfortableDays": 279,
+   "hotDays": 6,
+   "warmDays": 109,
+   "rainyDays": 37,
+   "annualRainIn": 14.7
+  },
+  "jurupa-valley-ca": {
+   "summerHighF": 96.4,
+   "winterLowF": 45,
+   "comfortableDays": 188,
+   "hotDays": 68,
+   "warmDays": 187,
+   "rainyDays": 35,
+   "annualRainIn": 14.8
+  },
+  "lakewood-ca": {
+   "summerHighF": 85.6,
+   "winterLowF": 46.2,
+   "comfortableDays": 266,
+   "hotDays": 10,
+   "warmDays": 124,
+   "rainyDays": 35,
+   "annualRainIn": 15.3
+  },
+  "lancaster-ca": {
+   "summerHighF": 97.6,
+   "winterLowF": 37.7,
+   "comfortableDays": 155,
+   "hotDays": 68,
+   "warmDays": 162,
+   "rainyDays": 22,
+   "annualRainIn": 8.5
+  },
+  "livermore-ca": {
+   "summerHighF": 86,
+   "winterLowF": 40.8,
+   "comfortableDays": 189,
+   "hotDays": 20,
+   "warmDays": 104,
+   "rainyDays": 49,
+   "annualRainIn": 17.9
+  },
+  "long-beach-ca": {
+   "summerHighF": 79,
+   "winterLowF": 46.4,
+   "comfortableDays": 300,
+   "hotDays": 2,
+   "warmDays": 55,
+   "rainyDays": 30,
+   "annualRainIn": 14.6
+  },
+  "los-angeles-ca": {
+   "summerHighF": 88.7,
+   "winterLowF": 46.2,
+   "comfortableDays": 235,
+   "hotDays": 18,
+   "warmDays": 148,
+   "rainyDays": 36,
+   "annualRainIn": 19
+  },
+  "menifee-ca": {
+   "summerHighF": 97.9,
+   "winterLowF": 42.8,
+   "comfortableDays": 177,
+   "hotDays": 76,
+   "warmDays": 177,
+   "rainyDays": 33,
+   "annualRainIn": 11.2
+  },
+  "mission-viejo-ca": {
+   "summerHighF": 83.1,
+   "winterLowF": 47.9,
+   "comfortableDays": 273,
+   "hotDays": 6,
+   "warmDays": 95,
+   "rainyDays": 44,
+   "annualRainIn": 18.8
+  },
+  "modesto-ca": {
+   "summerHighF": 101.1,
+   "winterLowF": 40.4,
+   "comfortableDays": 138,
+   "hotDays": 88,
+   "warmDays": 172,
+   "rainyDays": 47,
+   "annualRainIn": 17.3
+  },
+  "moreno-valley-ca": {
+   "summerHighF": 94.3,
+   "winterLowF": 43,
+   "comfortableDays": 185,
+   "hotDays": 50,
+   "warmDays": 157,
+   "rainyDays": 40,
+   "annualRainIn": 15.9
+  },
+  "murrieta-ca": {
+   "summerHighF": 94.6,
+   "winterLowF": 44.2,
+   "comfortableDays": 192,
+   "hotDays": 51,
+   "warmDays": 167,
+   "rainyDays": 42,
+   "annualRainIn": 16.6
+  },
+  "newport-beach-ca": {
+   "summerHighF": 75.2,
+   "winterLowF": 48.7,
+   "comfortableDays": 304,
+   "hotDays": 1,
+   "warmDays": 15,
+   "rainyDays": 40,
+   "annualRainIn": 16.9
+  },
+  "norwalk-ca": {
+   "summerHighF": 88.3,
+   "winterLowF": 47,
+   "comfortableDays": 239,
+   "hotDays": 18,
+   "warmDays": 144,
+   "rainyDays": 38,
+   "annualRainIn": 19.2
+  },
+  "oakland-ca": {
+   "summerHighF": 74.3,
+   "winterLowF": 44.2,
+   "comfortableDays": 246,
+   "hotDays": 4,
+   "warmDays": 38,
+   "rainyDays": 58,
+   "annualRainIn": 24.8
+  },
+  "oceanside-ca": {
+   "summerHighF": 74.6,
+   "winterLowF": 48.5,
+   "comfortableDays": 299,
+   "hotDays": 0,
+   "warmDays": 11,
+   "rainyDays": 43,
+   "annualRainIn": 16.1
+  },
+  "ontario-ca": {
+   "summerHighF": 93.8,
+   "winterLowF": 45.4,
+   "comfortableDays": 191,
+   "hotDays": 47,
+   "warmDays": 163,
+   "rainyDays": 44,
+   "annualRainIn": 20.7
+  },
+  "orange-ca": {
+   "summerHighF": 85.2,
+   "winterLowF": 47.9,
+   "comfortableDays": 269,
+   "hotDays": 10,
+   "warmDays": 121,
+   "rainyDays": 33,
+   "annualRainIn": 14.1
+  },
+  "oxnard-ca": {
+   "summerHighF": 73.3,
+   "winterLowF": 46.6,
+   "comfortableDays": 302,
+   "hotDays": 0,
+   "warmDays": 17,
+   "rainyDays": 31,
+   "annualRainIn": 16.4
+  },
+  "palmdale-ca": {
+   "summerHighF": 94.7,
+   "winterLowF": 40.1,
+   "comfortableDays": 155,
+   "hotDays": 46,
+   "warmDays": 146,
+   "rainyDays": 26,
+   "annualRainIn": 11.1
+  },
+  "pasadena-ca": {
+   "summerHighF": 89.9,
+   "winterLowF": 46,
+   "comfortableDays": 216,
+   "hotDays": 21,
+   "warmDays": 145,
+   "rainyDays": 44,
+   "annualRainIn": 23.6
+  },
+  "petaluma-ca": {
+   "summerHighF": 81.6,
+   "winterLowF": 42.6,
+   "comfortableDays": 224,
+   "hotDays": 8,
+   "warmDays": 77,
+   "rainyDays": 56,
+   "annualRainIn": 24.3
+  },
+  "pomona-ca": {
+   "summerHighF": 93.4,
+   "winterLowF": 45.9,
+   "comfortableDays": 196,
+   "hotDays": 44,
+   "warmDays": 164,
+   "rainyDays": 42,
+   "annualRainIn": 19.9
+  },
+  "rancho-cucamonga-ca": {
+   "summerHighF": 93.9,
+   "winterLowF": 44.9,
+   "comfortableDays": 190,
+   "hotDays": 48,
+   "warmDays": 159,
+   "rainyDays": 44,
+   "annualRainIn": 19.7
+  },
+  "redding-ca": {
+   "summerHighF": 103.6,
+   "winterLowF": 40.7,
+   "comfortableDays": 124,
+   "hotDays": 95,
+   "warmDays": 162,
+   "rainyDays": 68,
+   "annualRainIn": 36
+  },
+  "redlands-ca": {
+   "summerHighF": 97,
+   "winterLowF": 43.4,
+   "comfortableDays": 178,
+   "hotDays": 67,
+   "warmDays": 171,
+   "rainyDays": 50,
+   "annualRainIn": 17.9
+  },
+  "rialto-ca": {
+   "summerHighF": 96.2,
+   "winterLowF": 44.7,
+   "comfortableDays": 181,
+   "hotDays": 62,
+   "warmDays": 165,
+   "rainyDays": 44,
+   "annualRainIn": 20.7
+  },
+  "richmond-ca": {
+   "summerHighF": 74.1,
+   "winterLowF": 44.9,
+   "comfortableDays": 228,
+   "hotDays": 4,
+   "warmDays": 41,
+   "rainyDays": 52,
+   "annualRainIn": 22.1
+  },
+  "riverside-ca": {
+   "summerHighF": 96.2,
+   "winterLowF": 44.1,
+   "comfortableDays": 186,
+   "hotDays": 64,
+   "warmDays": 182,
+   "rainyDays": 36,
+   "annualRainIn": 15.1
+  },
+  "rocklin-ca": {
+   "summerHighF": 98.2,
+   "winterLowF": 40,
+   "comfortableDays": 127,
+   "hotDays": 68,
+   "warmDays": 154,
+   "rainyDays": 62,
+   "annualRainIn": 29.9
+  },
+  "rosemead-ca": {
+   "summerHighF": 89.6,
+   "winterLowF": 46.2,
+   "comfortableDays": 225,
+   "hotDays": 20,
+   "warmDays": 153,
+   "rainyDays": 35,
+   "annualRainIn": 19.5
+  },
+  "roseville-ca": {
+   "summerHighF": 98.8,
+   "winterLowF": 39.5,
+   "comfortableDays": 128,
+   "hotDays": 74,
+   "warmDays": 159,
+   "rainyDays": 61,
+   "annualRainIn": 27.5
+  },
+  "sacramento-ca": {
+   "summerHighF": 98.6,
+   "winterLowF": 39.9,
+   "comfortableDays": 135,
+   "hotDays": 75,
+   "warmDays": 166,
+   "rainyDays": 52,
+   "annualRainIn": 23.1
+  },
+  "salinas-ca": {
+   "summerHighF": 73.8,
+   "winterLowF": 42.4,
+   "comfortableDays": 260,
+   "hotDays": 4,
+   "warmDays": 30,
+   "rainyDays": 51,
+   "annualRainIn": 20
+  },
+  "san-bernardino-ca": {
+   "summerHighF": 96.6,
+   "winterLowF": 43.1,
+   "comfortableDays": 181,
+   "hotDays": 68,
+   "warmDays": 178,
+   "rainyDays": 39,
+   "annualRainIn": 15.5
+  },
+  "san-diego-ca": {
+   "summerHighF": 76.7,
+   "winterLowF": 47.2,
+   "comfortableDays": 315,
+   "hotDays": 0,
+   "warmDays": 31,
+   "rainyDays": 39,
+   "annualRainIn": 13.3
+  },
+  "san-francisco-ca": {
+   "summerHighF": 66.7,
+   "winterLowF": 46.2,
+   "comfortableDays": 211,
+   "hotDays": 1,
+   "warmDays": 8,
+   "rainyDays": 54,
+   "annualRainIn": 23
+  },
+  "san-jose-ca": {
+   "summerHighF": 85.3,
+   "winterLowF": 43.8,
+   "comfortableDays": 218,
+   "hotDays": 13,
+   "warmDays": 109,
+   "rainyDays": 50,
+   "annualRainIn": 20.1
+  },
+  "san-leandro-ca": {
+   "summerHighF": 71.8,
+   "winterLowF": 43.5,
+   "comfortableDays": 229,
+   "hotDays": 1,
+   "warmDays": 19,
+   "rainyDays": 59,
+   "annualRainIn": 26.1
+  },
+  "san-luis-obispo-ca": {
+   "summerHighF": 79.1,
+   "winterLowF": 43.8,
+   "comfortableDays": 272,
+   "hotDays": 7,
+   "warmDays": 64,
+   "rainyDays": 40,
+   "annualRainIn": 22.7
+  },
+  "san-marcos-ca": {
+   "summerHighF": 83.6,
+   "winterLowF": 43.7,
+   "comfortableDays": 266,
+   "hotDays": 4,
+   "warmDays": 100,
+   "rainyDays": 44,
+   "annualRainIn": 17.2
+  },
+  "san-mateo-ca": {
+   "summerHighF": 72.8,
+   "winterLowF": 46,
+   "comfortableDays": 228,
+   "hotDays": 1,
+   "warmDays": 19,
+   "rainyDays": 52,
+   "annualRainIn": 20.3
+  },
+  "santa-ana-ca": {
+   "summerHighF": 85.2,
+   "winterLowF": 47.9,
+   "comfortableDays": 269,
+   "hotDays": 10,
+   "warmDays": 121,
+   "rainyDays": 33,
+   "annualRainIn": 14.1
+  },
+  "santa-barbara-ca": {
+   "summerHighF": 85.3,
+   "winterLowF": 47,
+   "comfortableDays": 262,
+   "hotDays": 11,
+   "warmDays": 110,
+   "rainyDays": 37,
+   "annualRainIn": 22.1
+  },
+  "santa-clara-ca": {
+   "summerHighF": 85.3,
+   "winterLowF": 43.8,
+   "comfortableDays": 218,
+   "hotDays": 13,
+   "warmDays": 109,
+   "rainyDays": 50,
+   "annualRainIn": 20.1
+  },
+  "santa-clarita-ca": {
+   "summerHighF": 95.2,
+   "winterLowF": 43.8,
+   "comfortableDays": 183,
+   "hotDays": 57,
+   "warmDays": 160,
+   "rainyDays": 38,
+   "annualRainIn": 18
+  },
+  "santa-maria-ca": {
+   "summerHighF": 79.5,
+   "winterLowF": 43.4,
+   "comfortableDays": 277,
+   "hotDays": 7,
+   "warmDays": 70,
+   "rainyDays": 38,
+   "annualRainIn": 16.3
+  },
+  "santa-monica-ca": {
+   "summerHighF": 82.5,
+   "winterLowF": 45.7,
+   "comfortableDays": 279,
+   "hotDays": 4,
+   "warmDays": 90,
+   "rainyDays": 35,
+   "annualRainIn": 17.8
+  },
+  "santa-rosa-ca": {
+   "summerHighF": 86.5,
+   "winterLowF": 42.3,
+   "comfortableDays": 203,
+   "hotDays": 17,
+   "warmDays": 117,
+   "rainyDays": 57,
+   "annualRainIn": 27.5
+  },
+  "simi-valley-ca": {
+   "summerHighF": 91.4,
+   "winterLowF": 47.7,
+   "comfortableDays": 210,
+   "hotDays": 35,
+   "warmDays": 155,
+   "rainyDays": 36,
+   "annualRainIn": 16.5
+  },
+  "south-gate-ca": {
+   "summerHighF": 87.7,
+   "winterLowF": 45.8,
+   "comfortableDays": 245,
+   "hotDays": 14,
+   "warmDays": 145,
+   "rainyDays": 34,
+   "annualRainIn": 17.2
+  },
+  "south-san-francisco-ca": {
+   "summerHighF": 67.4,
+   "winterLowF": 45.3,
+   "comfortableDays": 208,
+   "hotDays": 0,
+   "warmDays": 8,
+   "rainyDays": 54,
+   "annualRainIn": 21.8
+  },
+  "stockton-ca": {
+   "summerHighF": 97.7,
+   "winterLowF": 40.9,
+   "comfortableDays": 138,
+   "hotDays": 68,
+   "warmDays": 162,
+   "rainyDays": 51,
+   "annualRainIn": 20.1
+  },
+  "sunnyvale-ca": {
+   "summerHighF": 86,
+   "winterLowF": 44.2,
+   "comfortableDays": 208,
+   "hotDays": 9,
+   "warmDays": 115,
+   "rainyDays": 52,
+   "annualRainIn": 19.7
+  },
+  "temecula-ca": {
+   "summerHighF": 91,
+   "winterLowF": 43.9,
+   "comfortableDays": 208,
+   "hotDays": 30,
+   "warmDays": 147,
+   "rainyDays": 47,
+   "annualRainIn": 18.9
+  },
+  "thousand-oaks-ca": {
+   "summerHighF": 87.5,
+   "winterLowF": 46.8,
+   "comfortableDays": 231,
+   "hotDays": 18,
+   "warmDays": 121,
+   "rainyDays": 33,
+   "annualRainIn": 18
+  },
+  "torrance-ca": {
+   "summerHighF": 77.2,
+   "winterLowF": 47,
+   "comfortableDays": 312,
+   "hotDays": 1,
+   "warmDays": 40,
+   "rainyDays": 31,
+   "annualRainIn": 14.7
+  },
+  "vacaville-ca": {
+   "summerHighF": 90.6,
+   "winterLowF": 41.8,
+   "comfortableDays": 168,
+   "hotDays": 31,
+   "warmDays": 138,
+   "rainyDays": 52,
+   "annualRainIn": 24.2
+  },
+  "vallejo-ca": {
+   "summerHighF": 80.1,
+   "winterLowF": 43.3,
+   "comfortableDays": 220,
+   "hotDays": 5,
+   "warmDays": 70,
+   "rainyDays": 52,
+   "annualRainIn": 23
+  },
+  "ventura-ca": {
+   "summerHighF": 74.6,
+   "winterLowF": 45.4,
+   "comfortableDays": 301,
+   "hotDays": 1,
+   "warmDays": 22,
+   "rainyDays": 33,
+   "annualRainIn": 18.3
+  },
+  "victorville-ca": {
+   "summerHighF": 97.2,
+   "winterLowF": 39.2,
+   "comfortableDays": 150,
+   "hotDays": 65,
+   "warmDays": 160,
+   "rainyDays": 23,
+   "annualRainIn": 7.9
+  },
+  "visalia-ca": {
+   "summerHighF": 105.9,
+   "winterLowF": 39.5,
+   "comfortableDays": 135,
+   "hotDays": 111,
+   "warmDays": 182,
+   "rainyDays": 43,
+   "annualRainIn": 17.9
+  },
+  "vista-ca": {
+   "summerHighF": 79.4,
+   "winterLowF": 45.4,
+   "comfortableDays": 304,
+   "hotDays": 2,
+   "warmDays": 56,
+   "rainyDays": 41,
+   "annualRainIn": 16.7
+  },
+  "west-covina-ca": {
+   "summerHighF": 93.3,
+   "winterLowF": 44.4,
+   "comfortableDays": 201,
+   "hotDays": 44,
+   "warmDays": 171,
+   "rainyDays": 42,
+   "annualRainIn": 20.6
+  },
+  "west-sacramento-ca": {
+   "summerHighF": 97.7,
+   "winterLowF": 40.1,
+   "comfortableDays": 135,
+   "hotDays": 70,
+   "warmDays": 165,
+   "rainyDays": 51,
+   "annualRainIn": 22.7
+  },
+  "westminster-ca": {
+   "summerHighF": 82.3,
+   "winterLowF": 47.9,
+   "comfortableDays": 292,
+   "hotDays": 5,
+   "warmDays": 88,
+   "rainyDays": 31,
+   "annualRainIn": 14.2
+  },
+  "whittier-ca": {
+   "summerHighF": 90.1,
+   "winterLowF": 45.6,
+   "comfortableDays": 222,
+   "hotDays": 24,
+   "warmDays": 155,
+   "rainyDays": 35,
+   "annualRainIn": 19.3
+  }
+ }
+}

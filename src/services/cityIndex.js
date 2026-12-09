@@ -14,7 +14,7 @@ const { toNumOrNull } = require("../lib/numbers");
  * If the document is missing, the next list load rebuilds it.
  */
 const INDEX_REF = () => db.collection("city_index").doc("rows");
-const INDEX_VERSION = 1;
+const INDEX_VERSION = 2; // 2: City Match fields (walkIndex, oceanMiles, climate, county)
 
 /** One list row from a city's three documents. */
 function buildCityRow(id, cityDoc = {}, statsDoc = {}, metricsDoc = {}) {
@@ -33,6 +33,15 @@ function buildCityRow(id, cityDoc = {}, statsDoc = {}, metricsDoc = {}) {
     medianRent: metricsDoc?.medianRent ?? null,
     aqiValue: metricsDoc?.aqiValue ?? null,
     population: toNumOrNull(metricsDoc?.population),
+    // What a place is like (City Match): from the public-data task.
+    walkIndex: toNumOrNull(metricsDoc?.walkIndex),
+    oceanMiles: toNumOrNull(metricsDoc?.oceanMiles),
+    countyName: metricsDoc?.countyName ?? null,
+    summerHighF: toNumOrNull(metricsDoc?.summerHighF),
+    winterLowF: toNumOrNull(metricsDoc?.winterLowF),
+    comfortableDays: toNumOrNull(metricsDoc?.comfortableDays),
+    warmDays: toNumOrNull(metricsDoc?.warmDays),
+    hotDays: toNumOrNull(metricsDoc?.hotDays),
     walkabilityAvg: averages.walkability ?? null,
     cleanlinessAvg: averages.cleanliness ?? null,
     overallAvg: averages.overall ?? null,

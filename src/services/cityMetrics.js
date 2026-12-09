@@ -15,7 +15,14 @@ const OWNERS = {
   metricsSync:     new Set(["population", "medianRent", "medianIncome", "medianFamilyIncome"]),
   safetySync:      new Set(["safetyScore", "crimeIndexPer100k"]),
   airQualitySync:  new Set(["aqiValue", "pm25Avg"]),
+  publicDataSync:  new Set([
+    "walkIndex", "oceanMiles", "countyName",
+    "summerHighF", "winterLowF", "comfortableDays", "warmDays", "hotDays", "rainyDays",
+  ]),
 };
+
+/** A trimmed non-empty string, or null. */
+const toTextOrNull = (v) => (typeof v === "string" && v.trim() ? v.trim() : null);
 
 // toOptionalNumOrNull keeps a missing value null, so the null-guard below can protect existing data.
 const METRIC_FIELDS = [
@@ -27,6 +34,15 @@ const METRIC_FIELDS = [
   { key: "crimeIndexPer100k",  normalize: toOptionalNumOrNull },
   { key: "aqiValue",           normalize: toOptionalNumOrNull },
   { key: "pm25Avg",            normalize: toOptionalNumOrNull },
+  { key: "walkIndex",          normalize: toOptionalNumOrNull },
+  { key: "oceanMiles",         normalize: toOptionalNumOrNull },
+  { key: "countyName",         normalize: toTextOrNull },
+  { key: "summerHighF",        normalize: toOptionalNumOrNull },
+  { key: "winterLowF",         normalize: toOptionalNumOrNull },
+  { key: "comfortableDays",    normalize: toOptionalNumOrNull },
+  { key: "warmDays",           normalize: toOptionalNumOrNull },
+  { key: "hotDays",            normalize: toOptionalNumOrNull },
+  { key: "rainyDays",          normalize: toOptionalNumOrNull },
 ];
 
 /** Filters `patch` to only include fields in `allowedSet`, plus `meta` if present (always passed through). */

@@ -12,6 +12,7 @@ const { taskCityUpsert, taskCityUpsertBatch } = require("./tasks/cities");
 const { taskAttractions } = require("./tasks/attractions");
 const { taskSummaries } = require("./tasks/summaries");
 const { taskAirQuality } = require("./tasks/airQuality");
+const { taskPublicData } = require("./tasks/publicData");
 const { taskRun } = require("./tasks/run");
 const { taskHistory } = require("./tasks/history");
 
@@ -43,7 +44,7 @@ program
 // Commands that change what the city list shows. After one finishes (not a dry
 // run), rebuild the city index so the list reflects it (services/cityIndex.js).
 const CHANGES_CITY_LIST = new Set([
-  "metrics", "safety", "safety-api", "air-quality", "stats", "livability",
+  "metrics", "safety", "safety-api", "air-quality", "public-data", "stats", "livability",
   "city-upsert", "city-upsert-batch", "run", "weekly-refresh",
 ]);
 program.hook("postAction", async (thisCommand, actionCommand) => {
@@ -224,6 +225,19 @@ program
         cities: parseCities(opts.cities),
         dryRun: cmd.parent.opts().dryRun,
         verbose: cmd.parent.opts().verbose,
+      }),
+    ),
+  );
+
+program
+  .command("public-data")
+  .description("Write climate, walkability, distance to the ocean and county (committed fixtures) into city_metrics")
+  .option("--cities <slugs>", "comma-separated city ids")
+  .action((opts, cmd) =>
+    withAdmin(() =>
+      taskPublicData({
+        cities: parseCities(opts.cities),
+        dryRun: cmd.parent.opts().dryRun,
       }),
     ),
   );
