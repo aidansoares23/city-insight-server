@@ -160,6 +160,7 @@ async function getOverview({ now = Date.now() } = {}) {
     normsSnap,
     errorsSnap,
     actionsSnap,
+    feedbackSnap,
   ] = await Promise.all([
     Promise.all(["users", "reviews", "ai_logs", "hidden_reviews"].map(countOf)),
     datesSince("users", since),
@@ -170,6 +171,7 @@ async function getOverview({ now = Date.now() } = {}) {
     db.collection("livability_config").doc("norms").get(),
     db.collection("error_logs").orderBy("createdAt", "desc").limit(20).get(),
     db.collection("admin_actions").orderBy("at", "desc").limit(10).get(),
+    db.collection("feedback").orderBy("createdAt", "desc").limit(20).get(),
   ]);
 
   const usageDays = usageSnap.docs.map((d) => d.data());
@@ -209,6 +211,10 @@ async function getOverview({ now = Date.now() } = {}) {
     recentErrors: errorsSnap.docs.map((d) => {
       const e = d.data();
       return { id: d.id, method: e.method, path: e.path, status: e.status, code: e.code, message: e.message, at: tsToIso(e.createdAt) };
+    }),
+    recentFeedback: feedbackSnap.docs.map((d) => {
+      const f = d.data();
+      return { id: d.id, message: f.message, page: f.page, contact: f.contact, signedIn: Boolean(f.userId), at: tsToIso(f.createdAt) };
     }),
     recentActions: actionsSnap.docs.map((d) => {
       const a = d.data();
