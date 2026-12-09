@@ -819,11 +819,21 @@ node src/scripts/ci.js --dry-run weekly-refresh
 
 ---
 
+### `history` — Recent data changes (read-only)
+
+```bash
+node src/scripts/ci.js history --city redding-ca
+```
+
+Each city keeps a short, timestamped history: the last 5 real metric changes (`city_metrics/{id}/snapshots`, before → after, per pipeline), the last 5 livability changes from recomputes (`city_stats/{id}/history`), and the previous version of its things to do (`city_attractions.previous`) and AI summary (`city_summaries.previous`). Older entries are deleted as new ones arrive.
+
+---
+
 ## Scoring System
 
 ### Safety Score (0–10)
 
-Derived from the [FBI Crime Data Explorer API](https://api.usa.gov/crime/fbi/cde). For each city, the matching law enforcement agency is looked up by name; monthly violent and property crime rates per 100k residents are fetched for the most recent available years (typically 2020–2023), annualized, and averaged. A weighted average is then mapped to a 0–10 scale:
+Derived from the [FBI Crime Data Explorer API](https://api.usa.gov/crime/fbi/cde). For each city, the matching law enforcement agency is looked up by name; monthly violent and property crime rates per 100k residents are fetched for the three most recent years the agency reported (currently 2023–2025), counting only reported months, annualized, and averaged. Agencies with under 6 reported months keep their previous score. A weighted average is then mapped to a 0–10 scale:
 
 ```
 weightedAvg       = (violent × 3 + property × 1) / 4   ← annual per-100k rate, averaged over available years

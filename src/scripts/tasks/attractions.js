@@ -53,11 +53,16 @@ async function taskAttractions({ cities, dryRun = false, verbose = false } = {})
       console.log(`[attractions] ${city.id}: ${counts}`);
     }
 
+    // Keep the version this replaces (one back), so a bad sync can be compared or undone.
+    const ref = db.collection("city_attractions").doc(city.id);
+    const prior = dryRun ? null : await ref.get();
+    const prev = prior?.exists ? prior.data() : null;
     const doc = {
       cityId:      city.id,
       syncedAtIso,
-      source:      "overpass:v1",
+      source:      "overpass:v2",
       categories,
+      previous:    prev?.categories ? { syncedAtIso: prev.syncedAtIso ?? null, source: prev.source ?? null, categories: prev.categories } : null,
       updatedAt:   admin.firestore.FieldValue.serverTimestamp(),
     };
 
@@ -67,7 +72,7 @@ async function taskAttractions({ cities, dryRun = false, verbose = false } = {})
         .join(" ");
       console.log(`[dry-run][attractions] would write ${city.id}: ${counts}`);
     } else {
-      await db.collection("city_attractions").doc(city.id).set(doc);
+      await ref.set(doc);
     }
 
     touchedCityIds.push(city.id);

@@ -1,4 +1,4 @@
-const { db, admin } = require("../config/firebase");
+const { db } = require("../config/firebase");
 const { updatedTimestamp } = require("../lib/timestamps");
 const {
   toNumOrNull,
@@ -8,6 +8,7 @@ const {
 } = require("../lib/numbers");
 const { isPlainObject } = require("../lib/objects");
 const { buildNamespacedMetaUpdate } = require("../lib/meta");
+const { recordChange } = require("../lib/history");
 
 // Each pipeline owns a specific set of fields — prevents cross-pipeline overwrites.
 const OWNERS = {
@@ -89,16 +90,21 @@ async function upsertCityMetrics(cityId, patch, options = {}) {
     await ref.set({ meta: ownedOnly.meta }, { merge: true });
   }
 
-  if (owner && Object.keys(newValues).length > 0) {
-    const changed = Object.keys(newValues).some((key) => newValues[key] !== prevValues[key]);
-    await ref.collection("snapshots").add({
-      pipeline: owner,
-      syncedAt: admin.firestore.FieldValue.serverTimestamp(),
-      prevValues,
-      newValues,
-      changed,
-      ...(isPlainObject(ownedOnly.meta) ? { meta: ownedOnly.meta } : {}),
-    });
+  // Only real changes go in the history (the last few per city, see lib/history);
+  // when a sync last ran is in meta.
+  const changed = owner && Object.keys(newValues).some((key) => newValues[key] !== prevValues[key]);
+  if (changed) {
+    await recordChange(
+      ref,
+      {
+        pipeline: owner,
+        prevValues,
+        newValues,
+        changed: true,
+        ...(isPlainObject(ownedOnly.meta) ? { meta: ownedOnly.meta } : {}),
+      },
+      { name: "snapshots" },
+    );
   }
 
   return docPatch;

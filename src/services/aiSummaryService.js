@@ -28,14 +28,21 @@ function summaryInputs({ livability, safety, rent, population }) {
   return { livability: n(livability), safety: n(safety), rent: n(rent), population: n(population) };
 }
 
-/** Saves a summary with what it was written from, so staleness can be checked later. */
-async function saveSummary(cityId, { summary, reviewCount, inputs = null }) {
+/**
+ * Saves a summary with what it was written from, so staleness can be checked later,
+ * and the one it replaces (`previous`), so a rewrite can be compared.
+ */
+async function saveSummary(cityId, { summary, reviewCount, inputs = null }, replaced = null) {
+  const previous = replaced?.summary
+    ? { summary: replaced.summary, generatedAt: replaced.generatedAt ?? null, inputs: replaced.inputs ?? null }
+    : null;
   await db.collection("city_summaries").doc(cityId).set(
     {
       cityId,
       summary,
       reviewCountAtGeneration: reviewCount,
       inputs,
+      previous,
       generatedAt: admin.firestore.FieldValue.serverTimestamp(),
       model: AI_MODEL,
     },
@@ -204,12 +211,12 @@ async function generateCitySummary(cityId) {
 }
 
 /** Generates and saves a summary, sharing the work between concurrent callers. */
-function generateAndSave(cityId) {
+function generateAndSave(cityId, cached = null) {
   if (inflightGenerations.has(cityId)) return inflightGenerations.get(cityId);
 
   const promise = (async () => {
     const result = await generateCitySummary(cityId);
-    await saveSummary(cityId, result);
+    await saveSummary(cityId, result, cached);
     return result;
   })().finally(() => inflightGenerations.delete(cityId));
 
@@ -256,7 +263,7 @@ async function getOrGenerateSummary(cityId) {
   }
 
   try {
-    const { summary } = await generateAndSave(cityId);
+    const { summary } = await generateAndSave(cityId, cached);
     return { summary, generatedAt: new Date().toISOString(), fresh: true };
   } catch (err) {
     if (!cached) throw err;

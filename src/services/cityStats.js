@@ -11,6 +11,7 @@ const {
 } = require("../lib/numbers");
 const { isPlainObject } = require("../lib/objects");
 const { REQUIRED_RATING_KEYS: RATING_KEYS } = require("../lib/reviews");
+const { recordChange } = require("../lib/history");
 
 /** Coerces all rating keys to finite numbers; missing or non-numeric values become `0` (safe for aggregation). */
 function normalizeRatings(ratings) {
@@ -406,8 +407,19 @@ async function recomputeCityLivabilityWithNorms(cityId, norms) {
     const averages = computeAverages(count, sums);
     const metrics  = normalizeFlatCityMetrics(cityId, metricsSnap.exists ? metricsSnap.data() || {} : {});
     const livability = computeLivability({ averages, metrics, norms, count });
+    const before = statsSnap.exists ? statsSnap.data()?.livability ?? null : null;
 
     tx.set(statsRef, { cityId, livability, ...updatedTimestamp() }, { merge: true });
+    return { livability, before };
+  }).then(async ({ livability, before }) => {
+    // Recomputes are the bulk changes worth a history; review writes are their own record.
+    if (before?.score !== livability.score || before?.version !== livability.version) {
+      await recordChange(statsRef, {
+        pipeline: "livability",
+        prevValues: { score: before?.score ?? null, version: before?.version ?? null },
+        newValues: { score: livability.score ?? null, version: livability.version },
+      });
+    }
     return livability;
   });
 }

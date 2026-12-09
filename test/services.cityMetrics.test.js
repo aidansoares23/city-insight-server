@@ -2,6 +2,14 @@ const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const { setMock } = require("./helpers");
 
+/** A history subcollection mock: add() records, and pruning finds nothing to delete. */
+function historyCol(added = []) {
+  return {
+    async add(data) { added.push(data); },
+    orderBy() { return { offset() { return { async get() { return { empty: true, docs: [] }; } }; } }; },
+  };
+}
+
 function loadCityMetrics(dbMock) {
   const adminMock = {
     firestore: {
@@ -131,7 +139,7 @@ describe("upsertCityMetrics", () => {
                 };
               },
               async set(data) { written.push({ ...data }); },
-              collection() { return { async add() {} }; },
+              collection() { return historyCol(); },
             };
           },
         };
@@ -160,11 +168,7 @@ describe("upsertCityMetrics", () => {
                 return { exists: true, data() { return { medianRent: 1800 }; } };
               },
               async set() {},
-              collection() {
-                return {
-                  async add(data) { snapshots.push(data); },
-                };
-              },
+              collection() { return historyCol(snapshots); },
             };
           },
         };
@@ -181,5 +185,25 @@ describe("upsertCityMetrics", () => {
     assert.equal(snapshots[0].changed, true);
     assert.equal(snapshots[0].newValues.medianRent, 2000);
     assert.equal(snapshots[0].prevValues.medianRent, 1800);
+  });
+
+  it("records nothing when a sync changes nothing", async () => {
+    const snapshots = [];
+    const dbMock = {
+      collection() {
+        return {
+          doc() {
+            return {
+              async get() { return { exists: true, data() { return { medianRent: 2000 }; } }; },
+              async set() {},
+              collection() { return historyCol(snapshots); },
+            };
+          },
+        };
+      },
+    };
+    const { upsertCityMetrics } = loadCityMetrics(dbMock);
+    await upsertCityMetrics("portland-or", { medianRent: 2000 }, { owner: "metricsSync" });
+    assert.equal(snapshots.length, 0);
   });
 });

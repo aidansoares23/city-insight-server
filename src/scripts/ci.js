@@ -13,6 +13,7 @@ const { taskAttractions } = require("./tasks/attractions");
 const { taskSummaries } = require("./tasks/summaries");
 const { taskAirQuality } = require("./tasks/airQuality");
 const { taskRun } = require("./tasks/run");
+const { taskHistory } = require("./tasks/history");
 
 /** Parses a comma-separated city slug string into a lowercase array, or `null` if empty. */
 function parseCities(val) {
@@ -186,6 +187,12 @@ program
       }),
     ),
   );
+
+program
+  .command("history")
+  .description("Show a city's recent data changes (read-only)")
+  .requiredOption("--city <slug>", "city id, e.g. redding-ca")
+  .action((opts) => withAdmin(() => taskHistory({ city: opts.city })));
 
 program
   .command("summaries")
