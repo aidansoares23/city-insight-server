@@ -41,6 +41,11 @@ async function listMyFavorites(req, res) {
   res.json({ favorites });
 }
 
+/** GET /api/me/favorites/:slug — { favorited } for one city. */
+async function getFavorite(req, res) {
+  res.json(await meService.isFavorite({ userId: req.user.sub, citySlug: req.params.slug }));
+}
+
 /** PUT /api/me/favorites/:slug (idempotent) */
 async function addFavorite(req, res) {
   const favorite = await meService.addFavorite({ userId: req.user.sub, citySlug: req.params.slug });
@@ -72,6 +77,7 @@ module.exports = {
   listMyReviews,
   deleteAccount,
   listMyFavorites,
+  getFavorite,
   addFavorite,
   removeFavorite,
   updateProfile,

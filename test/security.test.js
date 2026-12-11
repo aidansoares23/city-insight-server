@@ -389,6 +389,30 @@ describe("meService.addFavorite", () => {
   });
 });
 
+describe("meService.isFavorite", () => {
+  it("reads only the one favorite doc, under the signed-in user", async () => {
+    const paths = [];
+    const db = {
+      collection: (c) => ({
+        doc: (u) => ({
+          collection: (sub) => ({
+            doc: (slug) => ({
+              async get() {
+                paths.push(`${c}/${u}/${sub}/${slug}`);
+                return { exists: slug === "fresno-ca" };
+              },
+            }),
+          }),
+        }),
+      }),
+    };
+    const { isFavorite } = loadMeService(db);
+    assert.deepEqual(await isFavorite({ userId: "u1", citySlug: "fresno-ca" }), { cityId: "fresno-ca", favorited: true });
+    assert.deepEqual(await isFavorite({ userId: "u1", citySlug: "chico-ca" }), { cityId: "chico-ca", favorited: false });
+    assert.deepEqual(paths, ["users/u1/favorites/fresno-ca", "users/u1/favorites/chico-ca"]);
+  });
+});
+
 describe("meService.deleteAccount", () => {
   it("also deletes the user's AI logs", async () => {
     const queried = [];

@@ -200,6 +200,19 @@ async function listMyFavorites({ userId }) {
 }
 
 /**
+ * Whether one city is in the user's favorites: a single read, for the city page.
+ * @param {{ userId: string, citySlug: string }} options
+ * @returns {Promise<{ cityId: string, favorited: boolean }>}
+ */
+async function isFavorite({ userId, citySlug }) {
+  const uid = String(userId || "").trim();
+  const slug = String(citySlug || "").trim();
+  if (!uid) throw new AppError("Missing user identity", { status: 401, code: "UNAUTHENTICATED" });
+  const snap = await db.collection("users").doc(uid).collection("favorites").doc(slug).get();
+  return { cityId: slug, favorited: snap.exists };
+}
+
+/**
  * Adds a city to the user's favorites (idempotent).
  * @param {{ userId: string, citySlug: string }} options
  * @returns {Promise<{ cityId: string }>}
@@ -291,6 +304,7 @@ module.exports = {
   listMyReviews,
   deleteAccount,
   listMyFavorites,
+  isFavorite,
   addFavorite,
   removeFavorite,
   updateProfile,

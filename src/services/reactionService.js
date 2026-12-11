@@ -48,14 +48,16 @@ async function upsertReaction({ userId, reviewId, cityId, type }) {
       ...serverTimestamps(),
     });
   }
-  invalidateReviewLists();
+  invalidateReviewLists(cityId);
 }
 
 /** Removes the authenticated user's reaction on a review, if it exists. */
 async function deleteReaction({ userId, reviewId }) {
-  const docId = reactionDocId(userId, reviewId);
-  await db.collection(COLLECTION).doc(docId).delete();
-  invalidateReviewLists();
+  const ref = db.collection(COLLECTION).doc(reactionDocId(userId, reviewId));
+  const snap = await ref.get();
+  if (!snap.exists) return;
+  await ref.delete();
+  invalidateReviewLists(snap.data()?.cityId);
 }
 
 /**
@@ -86,23 +88,21 @@ async function getReactionCountsForReviews(reviewIds) {
 }
 
 /**
- * Batch-fetches the current user's reactions for a list of review IDs.
- * Returns a Map<reviewId, type|null>.
- * Uses `db.getAll()` — a single RPC regardless of list length.
+ * The user's reactions to the given reviews of one city, as reviewId → type.
+ * One query on (userId, cityId) costs a read per reaction the user has left in
+ * that city (at least one), instead of a read per review shown.
+ * @param {{ userId: string, cityId: string, reviewIds: string[] }} options
+ * @returns {Promise<Map<string, string>>}
  */
-async function getMyReactionsForReviews({ userId, reviewIds }) {
+async function getMyReactionsForReviews({ userId, cityId, reviewIds }) {
   if (!reviewIds.length) return new Map();
+  const wanted = new Set(reviewIds);
 
-  const refs = reviewIds.map((reviewId) =>
-    db.collection(COLLECTION).doc(reactionDocId(userId, reviewId)),
-  );
-
-  const snaps = await db.getAll(...refs);
+  const snap = await db.collection(COLLECTION).where("userId", "==", userId).where("cityId", "==", cityId).get();
   const result = new Map();
-  snaps.forEach((snap) => {
-    if (!snap.exists) return;
-    const { reviewId, type } = snap.data();
-    result.set(reviewId, type);
+  snap.forEach((doc) => {
+    const { reviewId, type } = doc.data();
+    if (wanted.has(reviewId)) result.set(reviewId, type);
   });
   return result;
 }

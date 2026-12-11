@@ -12,7 +12,7 @@ function snap(data) {
  */
 function load({ docs = {}, aiEnabled = true, modelImpl, rows = [] } = {}) {
   const writes = [];
-  const calls = { model: 0 };
+  const calls = { model: 0, reads: {} };
 
   setMock("src/config/firebase.js", {
     admin: { firestore: { FieldValue: { serverTimestamp: () => "server-ts" } } },
@@ -21,7 +21,10 @@ function load({ docs = {}, aiEnabled = true, modelImpl, rows = [] } = {}) {
         return {
           doc(id) {
             return {
-              async get() { return snap(docs[`${name}/${id}`] ?? null); },
+              async get() {
+                calls.reads[name] = (calls.reads[name] ?? 0) + 1;
+                return snap(docs[`${name}/${id}`] ?? null);
+              },
               async set(data) { writes.push({ path: `${name}/${id}`, data }); },
             };
           },
@@ -41,7 +44,9 @@ function load({ docs = {}, aiEnabled = true, modelImpl, rows = [] } = {}) {
       return { text: " A fine city. " };
     },
   });
-  setMock("src/services/cityService.js", { fetchAllCityRows: async () => rows });
+  // Real list rows carry each city's review count; take it from the test's city_stats doc.
+  const withCounts = rows.map((r) => ({ reviewCount: docs[`city_stats/${r.id}`]?.count ?? 0, ...r }));
+  setMock("src/services/cityService.js", { fetchAllCityRows: async () => withCounts });
   setMock("src/services/ai/queryService.js", {
     async getCity(name) {
       // Fuzzy, like the real thing: "sa" would match San Jose.
@@ -94,6 +99,30 @@ describe("aiSummaryService.getOrGenerateSummary", () => {
     assert.equal(result.summary, "Cached.");
     assert.equal(result.fresh, false);
     assert.equal(calls.model, 0);
+  });
+
+  it("serves repeat visits from memory: no reads for a city in the list", async () => {
+    const { svc } = load();
+    const inputs = svc.summaryInputs(SJ_ROW, ROWS);
+    const { svc: svc2, calls } = load({
+      docs: {
+        "cities/san-jose-ca": { name: "San Jose" },
+        "city_summaries/san-jose-ca": { summary: "Cached.", reviewCountAtGeneration: 10, inputs, generatedAt: at(30 * DAY) },
+        "city_stats/san-jose-ca": { count: 10 },
+      },
+      rows: ROWS,
+    });
+    await svc2.getOrGenerateSummary("san-jose-ca");
+    await svc2.getOrGenerateSummary("san-jose-ca");
+    assert.deepEqual(calls.reads, { city_summaries: 1 });
+  });
+
+  it("reads the saved summary again after a rewrite or a drop", async () => {
+    const { svc, calls } = load({ docs: { "cities/san-jose-ca": {} }, rows: ROWS });
+    await svc.getOrGenerateSummary("san-jose-ca");
+    assert.equal(calls.reads.city_summaries, 1);
+    await svc.getOrGenerateSummary("san-jose-ca");
+    assert.equal(calls.reads.city_summaries, 2, "a save clears the cached doc");
   });
 
   it("replaces a summary written in the old number-quoting style once", async () => {

@@ -4,6 +4,21 @@ const { notFound, serviceUnavailable } = require("../lib/errors");
 const { createMessage, firstText, isRefusal, AI_MODEL } = require("./ai/model");
 const { getCity, aggregateReviews } = require("./ai/queryService");
 const { fetchAllCityRows } = require("./cityService");
+const { createTtlCache } = require("../lib/ttlCache");
+
+/**
+ * Saved summary docs (or null for none), so a city visit doesn't read one each time.
+ * Every save and drop goes through this module and clears its entry, so the long
+ * TTL only matters for summaries changed by scripts outside this process.
+ */
+const summaryDocs = createTtlCache({ ttlMs: 6 * 60 * 60 * 1000, maxEntries: 500 });
+
+function loadSummaryDoc(cityId) {
+  return summaryDocs.getOrLoad(cityId, async () => {
+    const snap = await db.collection("city_summaries").doc(cityId).get();
+    return snap.exists ? snap.data() : null;
+  });
+}
 
 /** New reviews that make a summary stale (or the count doubling, whichever comes first). */
 const REGENERATE_REVIEW_THRESHOLD = 5;
@@ -98,6 +113,7 @@ async function saveSummary(cityId, { summary, reviewCount, inputs = null }, repl
     },
     { merge: true },
   );
+  summaryDocs.delete(cityId);
 }
 
 function generatedAtMs(cached) {
@@ -140,6 +156,7 @@ async function invalidateCitySummary(cityId) {
   if (!cityId) return;
   try {
     await db.collection("city_summaries").doc(cityId).delete();
+    summaryDocs.delete(cityId);
   } catch (err) {
     console.error(`[aiSummaryService] could not drop summary for ${cityId}:`, err.message);
   }
@@ -256,6 +273,16 @@ async function generateCitySummary(cityId) {
   return { summary, reviewCount, inputs };
 }
 
+/** Review count for a city not in the cached list; 404 when the city doesn't exist. */
+async function readReviewCount(cityId) {
+  const [citySnap, statsSnap] = await Promise.all([
+    db.collection("cities").doc(cityId).get(),
+    db.collection("city_stats").doc(cityId).get(),
+  ]);
+  if (!citySnap.exists) throw notFound("City not found");
+  return statsSnap.exists ? (statsSnap.data()?.count ?? 0) : 0;
+}
+
 /** Generates and saves a summary, sharing the work between concurrent callers. */
 function generateAndSave(cityId, cached = null) {
   if (inflightGenerations.has(cityId)) return inflightGenerations.get(cityId);
@@ -283,19 +310,12 @@ function generateAndSave(cityId, cached = null) {
  * @returns {Promise<{ summary: string, generatedAt: string|null, fresh: boolean, stale?: boolean }>}
  */
 async function getOrGenerateSummary(cityId) {
-  const [citySnap, cachedSnap, statsSnap] = await Promise.all([
-    db.collection("cities").doc(cityId).get(),
-    db.collection("city_summaries").doc(cityId).get(),
-    db.collection("city_stats").doc(cityId).get(),
-  ]);
-
-  if (!citySnap.exists) throw notFound("City not found");
-
-  const cached = cachedSnap.exists ? cachedSnap.data() : null;
-  const currentReviewCount = statsSnap.exists ? (statsSnap.data()?.count ?? 0) : 0;
-  // From the cached city list (no extra reads); unknown if the list can't load.
+  // The cached city list says whether the city exists and how many reviews it has,
+  // and stays current on review writes. Only a city missing from it costs reads.
   const rows = await fetchAllCityRows().catch(() => null);
   const row = rows?.find((r) => r.id === cityId);
+  const currentReviewCount = row ? row.reviewCount : await readReviewCount(cityId);
+  const cached = await loadSummaryDoc(cityId);
   const currentInputs = row ? summaryInputs(row, rows) : null;
 
   if (cached && !shouldRegenerate(cached, currentReviewCount, currentInputs)) {
