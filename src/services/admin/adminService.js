@@ -130,6 +130,8 @@ function reviewRow(id, data, names, users, extra = {}) {
     comment: data.comment || "",
     answers: data.answers || null,
     connection: data.connection || null,
+    tags: data.tags || [],
+    lifeStage: data.lifeStage || null,
     createdAt: tsToIso(data.createdAt),
     isEdited: data.isEdited === true,
     ...extra,

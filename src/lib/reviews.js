@@ -18,6 +18,20 @@ const MAX_ANSWER_LEN = 300;
 const CONNECTIONS = ["live", "lived", "visited"];
 const MAX_YEARS = 80;
 
+// Short facts a writer can tick, counted per city ("12 locals say you need a car").
+// A fixed list so the counts mean something and nothing needs moderating. Keys are
+// stored on reviews and as city_stats.tagCounts fields: rename a label freely, never a key.
+const TAG_KEYS = [
+  "carNeeded", "walkable", "goodTransit", "bikeFriendly",
+  "nearBeach", "greatOutdoors", "greatFood", "nightlife", "quietNights", "artsAndMusic",
+  "goodForFamilies", "goodForRemoteWork", "collegeTown", "goodJobMarket",
+  "friendlyPeople", "feelsSafe", "goodValue", "expensive",
+  "hotSummers", "mildWeather", "foggy", "smokySeasons", "badTraffic",
+];
+const MAX_TAGS = 6;
+// Who is writing, self-reported and optional; lets readers find people like them.
+const LIFE_STAGES = ["student", "youngProfessional", "family", "retired", "remoteWorker"];
+
 /**
  * Generates a deterministic 32-char review document ID from `userId` and `cityId`
  * using SHA-256 HMAC with `REVIEW_ID_SALT`. Ensures one review per user per city.
@@ -58,7 +72,8 @@ function validateRatings(ratings) {
 
 /**
  * Validates the full review request body: ratings (via `validateRatings`), optional comment
- * (≤ 800 chars), optional short answers (≤ 300 each) and optional connection to the city.
+ * (≤ 800 chars), optional short answers (≤ 300 each), optional connection to the city,
+ * optional tags (known keys, at most MAX_TAGS) and optional life stage.
  * @returns {{ ok: boolean, errors: string[] }}
  */
 function validateReviewBody(body) {
@@ -105,6 +120,19 @@ function validateReviewBody(body) {
     }
   }
 
+  if (body.tags != null) {
+    if (!Array.isArray(body.tags)) errors.push("tags must be an array or null");
+    else {
+      const unknown = body.tags.filter((t) => !TAG_KEYS.includes(t));
+      if (unknown.length) errors.push(`tags has unknown values: ${unknown.slice(0, 3).join(", ")}`);
+      if (new Set(body.tags).size > MAX_TAGS) errors.push(`pick at most ${MAX_TAGS} tags`);
+    }
+  }
+
+  if (body.lifeStage != null && !LIFE_STAGES.includes(body.lifeStage)) {
+    errors.push(`lifeStage must be one of ${LIFE_STAGES.join(", ")}`);
+  }
+
   return { ok: errors.length === 0, errors };
 }
 
@@ -144,8 +172,25 @@ function normalizeIncomingConnection(connection) {
   return { kind: connection.kind, years };
 }
 
+/** Known tags, de-duplicated, in the list's order; `[]` for anything else. Assumes the body was validated. */
+function normalizeIncomingTags(tags) {
+  if (!Array.isArray(tags)) return [];
+  const picked = new Set(tags);
+  return TAG_KEYS.filter((t) => picked.has(t));
+}
+
+/** A known life stage, or `null`. */
+function normalizeIncomingLifeStage(lifeStage) {
+  return LIFE_STAGES.includes(lifeStage) ? lifeStage : null;
+}
+
 module.exports = {
   ANSWER_KEYS,
+  LIFE_STAGES,
+  MAX_TAGS,
+  TAG_KEYS,
+  normalizeIncomingLifeStage,
+  normalizeIncomingTags,
   CONNECTIONS,
   normalizeIncomingAnswers,
   normalizeIncomingConnection,

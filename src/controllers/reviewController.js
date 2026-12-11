@@ -9,6 +9,8 @@ const {
   normalizeIncomingComment,
   normalizeIncomingAnswers,
   normalizeIncomingConnection,
+  normalizeIncomingTags,
+  normalizeIncomingLifeStage,
 } = require("../lib/reviews");
 const { badRequest, notFound } = require("../lib/errors");
 const reviewService = require("../services/reviewService");
@@ -29,6 +31,8 @@ function toReview(docId, data, reactions = null) {
     comment: data.comment ?? null,
     answers: data.answers ?? null,
     connection: data.connection ?? null,
+    tags: data.tags ?? [],
+    lifeStage: data.lifeStage ?? null,
     isEdited: data.isEdited ?? false,
     createdAt: data.createdAt,
     updatedAt: data.updatedAt,
@@ -53,6 +57,8 @@ async function createOrUpdateReviewForCity(req, res) {
     comment: normalizeIncomingComment(req.body.comment),
     answers: normalizeIncomingAnswers(req.body.answers),
     connection: normalizeIncomingConnection(req.body.connection),
+    tags: normalizeIncomingTags(req.body.tags),
+    lifeStage: normalizeIncomingLifeStage(req.body.lifeStage),
   });
 
   res.status(result.created ? 201 : 200).json({

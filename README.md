@@ -152,7 +152,7 @@ test/                       # Node built-in test runner; Firestore/Anthropic moc
 | Collection                      | Key                                      | Contents                                                                                                       |
 | ------------------------------- | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
 | `cities`                        | slug                                     | Name, state, lat/lng, tagline, description, highlights                                                         |
-| `city_stats`                    | slug                                     | Review count, rating sums, livability score and its parts; subcollection `history` keeps the last 5 livability changes |
+| `city_stats`                    | slug                                     | Review count, rating sums, tag counts, livability score and its parts; subcollection `history` keeps the last 5 livability changes |
 | `city_metrics`                  | slug                                     | Census (population, median rent, household and family income), safety, air (AQI, PM2.5), public data (walk index, miles to the ocean, county, NOAA climate: summer high, winter low, comfortable/warm/hot/rainy days). Each field belongs to one pipeline (`OWNERS` in `services/cityMetrics.js`) |
 | `city_metrics/{slug}/snapshots` | auto-id                                  | Immutable audit log written by each pipeline run: pipeline name, syncedAt, prevValues, newValues, changed flag |
 | `city_attractions`              | slug                                     | Things-to-do data per city: attractions, restaurants, outdoors, nightlife; written by `attractions` task       |
@@ -167,7 +167,7 @@ test/                       # Node built-in test runner; Firestore/Anthropic moc
 | `data_runs`                     | auto                                     | One document per data sync run listing what it changed (last 20 kept) |
 | `aiQuota`                       | Google `sub`                             | Ask questions used today, for the per-user daily limit |
 | `ai_usage_daily`                | `YYYY-MM-DD` (UTC)                       | Claude calls, tokens and estimated cost per day, split by feature (`ask`, `summary`)                          |
-| `reviews`                       | HMAC-SHA-256(key=salt, msg=userId:cityId) | Ratings, comment, timestamps                                                                                   |
+| `reviews`                       | HMAC-SHA-256(key=salt, msg=userId:cityId) | Ratings, comment, optional answers, connection, tags and life stage, timestamps                                |
 | `review_reactions`              | `{userId}:{reviewId}`                    | Reaction type (helpful/agree/disagree), reviewer and review IDs, timestamps                                    |
 | `review_reports`                | `{userId}:{reviewId}`                    | A report on a review: reason, optional note, reporter, review and city IDs. Cleared when an admin hides, deletes or dismisses, or the author deletes the review; deleted with the reporter's account |
 | `suspended_users`               | Google `sub`                             | `{ suspendedAt, suspendedBy }` for each suspended account. Kept when the account is deleted, so deleting and signing up again doesn't lift a suspension |
@@ -563,11 +563,20 @@ Cache-Control: `public, max-age=300, stale-while-revalidate=600`.
     "walkability": 5,
     "cleanliness": 9
   },
-  "comment": "Optional. Max 800 characters."
+  "comment": "Optional. Max 800 characters.",
+  "answers": { "hiddenGem": "Optional, max 300", "surprise": "…", "goodFor": "…" },
+  "connection": { "kind": "live", "years": 6 },
+  "tags": ["carNeeded", "foggy"],
+  "lifeStage": "family"
 }
 ```
 
-All five rating fields (`overall`, `safety`, `affordability`, `walkability`, `cleanliness`) are required integers from **1–10**.
+All five rating fields (`overall`, `safety`, `affordability`, `walkability`, `cleanliness`) are required integers from **1–10**. Everything else is optional:
+
+- `answers`: the three short questions (`hiddenGem`, `surprise`, `goodFor`), up to 300 characters each.
+- `connection`: `kind` is `live`, `lived` or `visited`; `years` (0–80) only for `live` and `lived`.
+- `tags`: up to 6 from the fixed list in `src/lib/reviews.js` (`TAG_KEYS`). Each city keeps a count per tag on `city_stats.tagCounts`, moved in the same transaction as the review; city details return `stats.topTags` (tags at least 2 reviewers picked, most picked first). Never rename a key: labels live in the client.
+- `lifeStage`: `student`, `youngProfessional`, `family`, `retired` or `remoteWorker`.
 
 When authenticated, the review list response includes a `myReaction` field on each review (`"helpful"`, `"agree"`, `"disagree"`, or `null`).
 

@@ -571,3 +571,23 @@ test("computeLivabilityNorms ranges comfortable days", () => {
     assert.equal(computeLivabilityFromNorms({ ...city(), norms: n }).version, "v6");
   });
 }
+
+test.describe("tag counts", () => {
+  const { normalizeTagCounts, applyTagDelta, topTags } = require("../src/services/cityStats");
+
+  test.it("never go negative and ignore unknown tags", () => {
+    const c = applyTagDelta({ carNeeded: 1, dragons: 9 }, ["foggy", "dragons"], ["carNeeded", "carNeeded"]);
+    assert.equal(c.carNeeded, 0);
+    assert.equal(c.foggy, 1);
+    assert.equal("dragons" in c, false);
+    assert.equal(normalizeTagCounts({ foggy: -3 }).foggy, 0);
+  });
+
+  test.it("topTags keeps tags at or over the minimum, most picked first", () => {
+    assert.deepEqual(topTags({ foggy: 2, carNeeded: 5, greatFood: 1 }, { min: 2 }), [
+      { tag: "carNeeded", count: 5 },
+      { tag: "foggy", count: 2 },
+    ]);
+    assert.deepEqual(topTags(undefined, { min: 2 }), []);
+  });
+});
