@@ -351,3 +351,23 @@ test("disallowed origins get a 403 CORS error", async () => {
   assert.equal(response.status, 403);
   assert.equal(payload.error.code, "CORS");
 });
+
+test("POST /api/client-errors: CSRF header required, 400 without a message, 204 otherwise", async () => {
+  const body = { message: "boom", page: "/cities/x" };
+  const noHeader = await fetch(`${baseUrl}/api/client-errors`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  assert.equal(noHeader.status, 403);
+
+  const bad = await requestJson("/api/client-errors", { method: "POST", headers: { "X-Requested-With": "XMLHttpRequest" }, body: {} });
+  assert.equal(bad.response.status, 400);
+
+  const ok = await fetch(`${baseUrl}/api/client-errors`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest" },
+    body: JSON.stringify(body),
+  });
+  assert.equal(ok.status, 204);
+});
