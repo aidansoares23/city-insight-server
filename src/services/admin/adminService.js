@@ -12,6 +12,7 @@ const { invalidateReviewLists } = require("../reviewListCache");
 const { badRequest, notFound, forbidden, serviceUnavailable } = require("../../lib/errors");
 const { tsToIso } = require("../../lib/firestore");
 const { deleteReviewById, restoreReview, deleteReactionsForReview } = require("../reviewService");
+const { deleteReportsForReview, listReportsByReview } = require("../reportService");
 const { previewAllLivability, refreshAllLivability } = require("../livabilityRefresh");
 const { invalidateCityListCache, invalidateCityDetailsCache, invalidateCityAttractionsCache, clearAllCityCaches } = require("../cityService");
 const { upsertCityMetrics } = require("../cityMetrics");
@@ -130,6 +131,8 @@ function reviewRow(id, data, names, users, extra = {}) {
     comment: data.comment || "",
     answers: data.answers || null,
     connection: data.connection || null,
+    tags: data.tags || [],
+    lifeStage: data.lifeStage || null,
     createdAt: tsToIso(data.createdAt),
     isEdited: data.isEdited === true,
     ...extra,
@@ -168,7 +171,7 @@ async function getOverview({ now = Date.now() } = {}) {
     actionsSnap,
     feedbackSnap,
   ] = await Promise.all([
-    Promise.all(["users", "reviews", "ai_logs", "hidden_reviews"].map(countOf)),
+    Promise.all(["users", "reviews", "ai_logs", "hidden_reviews", "review_reports"].map(countOf)),
     datesSince("users", since),
     datesSince("reviews", since),
     datesSince("ai_logs", since),
@@ -194,7 +197,7 @@ async function getOverview({ now = Date.now() } = {}) {
   const today = usageDays.find((d) => d.day === dayKey(new Date(now)));
 
   return {
-    totals: { users: totals[0], reviews: totals[1], asks: totals[2], hiddenReviews: totals[3] },
+    totals: { users: totals[0], reviews: totals[1], asks: totals[2], hiddenReviews: totals[3], reports: totals[4] },
     perDay: {
       users: bucketByDay(userDates, SERIES_DAYS, now),
       reviews: bucketByDay(reviewDates, SERIES_DAYS, now),
@@ -285,6 +288,8 @@ async function hideReview(reviewId, actor) {
     await hiddenRef.delete().catch(() => {});
     throw err;
   }
+  // Handled: its reports are done with.
+  await deleteReportsForReview(reviewId);
   // The city's summary may quote this review: write a new one on the next visit.
   await invalidateCitySummary(data.cityId);
   await audit(actor, "review.hide", reviewId, { cityId: data.cityId, userId: data.userId });
@@ -313,9 +318,48 @@ async function deleteReview(reviewId, actor) {
   if (liveSnap.exists) await deleteReviewById(reviewId);
   if (hiddenSnap.exists) await hiddenSnap.ref.delete();
   await deleteReactionsForReview(reviewId);
+  await deleteReportsForReview(reviewId);
   await invalidateCitySummary(data.cityId);
   await audit(actor, "review.delete", reviewId, { cityId: data.cityId, userId: data.userId });
   return { deleted: true };
+}
+
+/**
+ * Reported reviews, most reported first, each with the review as it stands (live or
+ * already hidden) or `review: null` when its author deleted it since.
+ */
+async function listReports() {
+  const groups = await listReportsByReview();
+  if (!groups.length) return { reports: [] };
+  const ids = groups.map((g) => g.reviewId);
+  const [liveSnaps, hiddenSnaps, names] = await Promise.all([
+    db.getAll(...ids.map((id) => db.collection("reviews").doc(id))),
+    db.getAll(...ids.map((id) => db.collection("hidden_reviews").doc(id))),
+    cityNames(),
+  ]);
+  const users = await usersById([...liveSnaps, ...hiddenSnaps].filter((s) => s.exists).map((s) => s.get("userId")));
+  const reports = groups.map((g, i) => {
+    const snap = liveSnaps[i].exists ? liveSnaps[i] : hiddenSnaps[i].exists ? hiddenSnaps[i] : null;
+    return {
+      reviewId: g.reviewId,
+      cityId: g.cityId,
+      cityName: names.get(g.cityId) || g.cityId,
+      count: g.count,
+      reasons: g.reasons,
+      notes: g.notes,
+      lastAt: g.lastAt != null ? new Date(g.lastAt).toISOString() : null,
+      hidden: !liveSnaps[i].exists && hiddenSnaps[i].exists,
+      review: snap ? reviewRow(snap.id, snap.data(), names, users) : null,
+    };
+  });
+  return { reports };
+}
+
+/** Clears a review's reports without changing the review ("looked at it, it's fine"). */
+async function dismissReports(reviewId, actor) {
+  const cleared = await deleteReportsForReview(reviewId);
+  await audit(actor, "reports.dismiss", reviewId, { cleared });
+  return { dismissed: true, cleared };
 }
 
 // ─── Data tools ─────────────────────────────────────────────────────────────
@@ -587,6 +631,8 @@ module.exports = {
   hideReview,
   unhideReview,
   deleteReview,
+  listReports,
+  dismissReports,
   runLivability,
   resyncCity,
   regenerateSummary,
