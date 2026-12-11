@@ -20,6 +20,7 @@ router.post("/reviews/:reviewId/unhide", c.unhideReview);
 router.delete("/reviews/:reviewId", c.deleteReview);
 
 router.post("/data/livability", c.runLivability);
+router.post("/data/reload", c.reloadData);
 router.post("/data/resync", c.resyncCity);
 router.post("/data/summary", c.regenerateSummary);
 router.post("/data/attractions", c.refreshAttractions);

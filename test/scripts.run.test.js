@@ -189,3 +189,40 @@ describe("safety-api (FBI)", () => {
     assert.deepEqual(result.unmatched, ["fresno-ca"]);
   });
 });
+
+describe("user-counts", () => {
+  function load(reviews, users) {
+    const updates = [];
+    const doc = (id, data) => ({ id, get: (k) => data[k], ref: { update: async (p) => updates.push({ id, ...p }) } });
+    setMock("src/config/firebase.js", {
+      admin: {},
+      db: {
+        collection: (name) => ({
+          select: () => ({
+            async get() {
+              const list = name === "reviews" ? reviews.map((r, i) => doc(`r${i}`, r)) : Object.entries(users).map(([id, d]) => doc(id, d));
+              return { docs: list, size: list.length };
+            },
+          }),
+        }),
+      },
+    });
+    return { updates, ...fresh("src/scripts/tasks/userCounts.js") };
+  }
+
+  it("writes only users whose count is wrong, and never creates user docs", async () => {
+    const { taskUserCounts, updates } = load(
+      [{ userId: "a" }, { userId: "a" }, { userId: "b" }, { userId: "deleted" }],
+      { a: { reviewCount: 2 }, b: {}, c: { reviewCount: 4 } },
+    );
+    const { changed } = await taskUserCounts({});
+    assert.deepEqual(changed, ["b", "c"]);
+    assert.deepEqual(updates, [{ id: "b", reviewCount: 1 }, { id: "c", reviewCount: 0 }]);
+  });
+
+  it("dry run writes nothing", async () => {
+    const { taskUserCounts, updates } = load([{ userId: "a" }], { a: {} });
+    assert.deepEqual((await taskUserCounts({ dryRun: true })).changed, ["a"]);
+    assert.equal(updates.length, 0);
+  });
+});

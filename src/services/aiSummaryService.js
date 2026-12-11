@@ -337,7 +337,13 @@ async function getOrGenerateSummary(cityId) {
   }
 }
 
+/** Forgets every cached summary doc, so the next visit reads each from Firestore. */
+function clearSummaryCache() {
+  summaryDocs.clear();
+}
+
 module.exports = {
+  clearSummaryCache,
   getOrGenerateSummary,
   generateCitySummary,
   saveSummary,
