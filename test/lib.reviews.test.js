@@ -1,5 +1,6 @@
 // test/lib.reviews.test.js
 const test = require("node:test");
+const { describe, it } = test;
 const assert = require("node:assert/strict");
 
 process.env.REVIEW_ID_SALT = "test-review-salt";
@@ -131,4 +132,40 @@ test("normalizeIncomingComment: returns null for empty/whitespace/null", () => {
   assert.equal(norm(null), null);
   assert.equal(norm(""), null);
   assert.equal(norm("   "), null);
+});
+
+describe("review answers and connection", () => {
+  const { validateReviewBody, normalizeIncomingAnswers, normalizeIncomingConnection } = require("../src/lib/reviews");
+  const ratings = { safety: 5, affordability: 5, walkability: 5, cleanliness: 5, overall: 5 };
+
+  it("accepts the optional answers and connection", () => {
+    const r = validateReviewBody({
+      ratings,
+      answers: { surprise: "The fog", hiddenGem: "Bishop Peak at sunrise", goodFor: null },
+      connection: { kind: "live", years: 6 },
+    });
+    assert.deepEqual(r.errors, []);
+    assert.equal(validateReviewBody({ ratings, connection: { kind: "visited" } }).ok, true);
+  });
+
+  it("rejects unknown questions, long answers and bad connections", () => {
+    const errs = (body) => validateReviewBody({ ratings, ...body }).errors;
+    assert.match(errs({ answers: { favoriteColor: "x" } })[0], /not a known question/);
+    assert.match(errs({ answers: { surprise: "x".repeat(301) } })[0], /<= 300/);
+    assert.match(errs({ answers: { surprise: 4 } })[0], /string/);
+    assert.match(errs({ answers: "hi" })[0], /object/);
+    assert.match(errs({ connection: { kind: "owner" } })[0], /one of/);
+    assert.match(errs({ connection: { kind: "live", years: 2.5 } })[0], /whole number/);
+    assert.match(errs({ connection: { kind: "live", years: 200 } })[0], /whole number/);
+    assert.match(errs({ connection: { kind: "visited", years: 2 } })[0], /only applies/);
+  });
+
+  it("normalizes: trims, drops empty answers, null when nothing is left", () => {
+    assert.deepEqual(normalizeIncomingAnswers({ surprise: "  fog  ", hiddenGem: "   " }), { surprise: "fog" });
+    assert.equal(normalizeIncomingAnswers({ surprise: " " }), null);
+    assert.equal(normalizeIncomingAnswers(undefined), null);
+    assert.deepEqual(normalizeIncomingConnection({ kind: "lived", years: 3 }), { kind: "lived", years: 3 });
+    assert.deepEqual(normalizeIncomingConnection({ kind: "live" }), { kind: "live", years: null });
+    assert.equal(normalizeIncomingConnection(null), null);
+  });
 });

@@ -125,6 +125,27 @@ describe("review writes keep city_stats exact", () => {
   });
 });
 
+describe("answers and connection", () => {
+  it("are stored, returned, cleared on edit, and survive hide + unhide", async () => {
+    const answers = { hiddenGem: "Bishop Peak" };
+    const connection = { kind: "live", years: 6 };
+    const r = await svc.upsertMyReviewForCity({ cityId: "fresno-ca", userId: "u1", ratings: ALL(8), comment: null, answers, connection });
+    assert.deepEqual(r.review.answers, answers);
+    const [path] = [...db.docs.keys()].filter((p) => p.startsWith("reviews/"));
+    assert.deepEqual(db.docs.get(path).connection, connection);
+
+    const reviewId = path.split("/")[1];
+    const data = db.docs.get(path);
+    await svc.deleteReviewById(reviewId);
+    await svc.restoreReview(reviewId, data);
+    assert.deepEqual(db.docs.get(path).answers, answers);
+    assert.deepEqual(db.docs.get(path).connection, connection);
+
+    await svc.upsertMyReviewForCity({ cityId: "fresno-ca", userId: "u1", ratings: ALL(8), comment: null });
+    assert.equal(db.docs.get(path).answers, null, "an edit without answers clears them");
+  });
+});
+
 describe("each user's reviewCount (admin Users tab)", () => {
   const count = (uid) => db.docs.get(`users/${uid}`)?.reviewCount;
 

@@ -151,6 +151,10 @@ async function aggregateReviews(cityName) {
         cleanliness: data?.ratings?.cleanliness ?? null,
       },
       comment: data.comment ? String(data.comment).slice(0, 600) : null,
+      answers: data.answers
+        ? Object.fromEntries(Object.entries(data.answers).map(([k, v]) => [k, String(v).slice(0, 300)]))
+        : null,
+      connection: data.connection ?? null,
       createdAt: tsToIso(data.createdAt),
     };
   });

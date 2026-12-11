@@ -229,10 +229,12 @@ async function generateCitySummary(cityId) {
 
   let excerptBlock = "";
   if (reviewResult.found && reviewResult.city?.slug === cityId && Array.isArray(reviewResult.recentReviews)) {
+    // A review's words: its comment, else its answers (what surprised them, a spot people miss).
+    const reviewText = (r) => r.comment || [r.answers?.surprise, r.answers?.hiddenGem].filter(Boolean).join(" ");
     const excerpts = reviewResult.recentReviews
-      .filter((r) => r.comment)
+      .filter((r) => reviewText(r))
       .slice(0, 4)
-      .map((r) => `- "${quoteComment(r.comment)}"`)
+      .map((r) => `- "${quoteComment(reviewText(r))}"`)
       .join("\n");
     if (excerpts) excerptBlock = `\n\n<resident_comments>\n${excerpts}\n</resident_comments>`;
   }

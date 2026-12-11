@@ -92,7 +92,7 @@ function metricDiff(before, patch, fields) {
 function matchesReviewQuery(row, q) {
   const needle = String(q || "").trim().toLowerCase();
   if (!needle) return true;
-  return [row.comment, row.cityName, row.cityId, row.author?.name, row.author?.email]
+  return [row.comment, ...Object.values(row.answers || {}), row.cityName, row.cityId, row.author?.name, row.author?.email]
     .some((v) => String(v || "").toLowerCase().includes(needle));
 }
 
@@ -127,6 +127,8 @@ function reviewRow(id, data, names, users, extra = {}) {
     author: user ? { name: user.displayName || null, email: user.email || null, suspended: user.suspended === true } : null,
     ratings: data.ratings || {},
     comment: data.comment || "",
+    answers: data.answers || null,
+    connection: data.connection || null,
     createdAt: tsToIso(data.createdAt),
     isEdited: data.isEdited === true,
     ...extra,

@@ -7,6 +7,8 @@ const {
   validateReviewBody,
   normalizeIncomingRatings,
   normalizeIncomingComment,
+  normalizeIncomingAnswers,
+  normalizeIncomingConnection,
 } = require("../lib/reviews");
 const { badRequest, notFound } = require("../lib/errors");
 const reviewService = require("../services/reviewService");
@@ -25,6 +27,8 @@ function toReview(docId, data, reactions = null) {
     cityId: data.cityId,
     ratings: data.ratings,
     comment: data.comment ?? null,
+    answers: data.answers ?? null,
+    connection: data.connection ?? null,
     isEdited: data.isEdited ?? false,
     createdAt: data.createdAt,
     updatedAt: data.updatedAt,
@@ -47,6 +51,8 @@ async function createOrUpdateReviewForCity(req, res) {
     userId: req.user.sub,
     ratings: normalizeIncomingRatings(req.body.ratings),
     comment: normalizeIncomingComment(req.body.comment),
+    answers: normalizeIncomingAnswers(req.body.answers),
+    connection: normalizeIncomingConnection(req.body.connection),
   });
 
   res.status(result.created ? 201 : 200).json({
