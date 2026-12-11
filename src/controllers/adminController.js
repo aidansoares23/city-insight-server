@@ -50,6 +50,16 @@ async function resyncCity(req, res) {
   res.json(await adminService.resyncCity({ source, cityId, dryRun: isDryRun(req.body) }, req.user));
 }
 
+/** POST /api/admin/data/summary  body { cityId } */
+async function regenerateSummary(req, res) {
+  res.json(await adminService.regenerateSummary({ cityId: req.body?.cityId }, req.user));
+}
+
+/** POST /api/admin/data/attractions  body { cityId } */
+async function refreshAttractions(req, res) {
+  res.json(await adminService.refreshAttractions({ cityId: req.body?.cityId }, req.user));
+}
+
 /** GET /api/admin/data/runs — the last sync runs and what each changed. */
 async function listDataRuns(_req, res) {
   res.json({ runs: await dataHistory.listDataRuns() });
@@ -84,6 +94,8 @@ module.exports = {
   deleteReview,
   runLivability,
   resyncCity,
+  regenerateSummary,
+  refreshAttractions,
   listDataRuns,
   getCityHistory,
   listUsers,

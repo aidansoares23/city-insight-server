@@ -3,15 +3,15 @@
  * Every change an admin makes is recorded in `admin_actions`.
  */
 const { db, admin } = require("../../config/firebase");
-const { ADMIN_EMAILS } = require("../../config/env");
+const { ADMIN_EMAILS, AI_ENABLED } = require("../../config/env");
 const { isAdminUser } = require("../../lib/adminAccess");
 const { revokeSessions } = require("../sessionRevocation");
-const { invalidateCitySummary } = require("../aiSummaryService");
-const { badRequest, notFound, forbidden } = require("../../lib/errors");
+const { invalidateCitySummary, generateCitySummary, saveSummary } = require("../aiSummaryService");
+const { badRequest, notFound, forbidden, serviceUnavailable } = require("../../lib/errors");
 const { tsToIso } = require("../../lib/firestore");
 const { deleteReviewById, restoreReview, deleteReactionsForReview } = require("../reviewService");
 const { previewAllLivability, refreshAllLivability } = require("../livabilityRefresh");
-const { invalidateCityListCache, invalidateCityDetailsCache } = require("../cityService");
+const { invalidateCityListCache, invalidateCityDetailsCache, invalidateCityAttractionsCache } = require("../cityService");
 const { upsertCityMetrics } = require("../cityMetrics");
 const {
   recomputeCityLivability,
@@ -325,7 +325,33 @@ const RESYNC = {
     owner: "safetySync",
     fields: ["safetyScore", "crimeIndexPer100k"],
   },
+  air: {
+    load: () => airQualityPatches,
+    owner: "airQualitySync",
+    fields: ["aqiValue", "pm25Avg"],
+  },
 };
+
+/** Same `{ patches }` shape as the Census/FBI tasks' dry runs, for one city's OpenAQ air quality. */
+async function airQualityPatches({ cities }) {
+  const { fetchCityAirQuality } = require("../airQualityService");
+  const patches = [];
+  for (const cityId of cities) {
+    const city = (await db.collection("cities").doc(cityId).get()).data() || {};
+    if (!Number.isFinite(city.lat) || !Number.isFinite(city.lng)) continue;
+    const result = await fetchCityAirQuality(city.lat, city.lng);
+    if (!result) continue;
+    patches.push({
+      cityId,
+      patch: {
+        aqiValue: result.aqiValue,
+        pm25Avg: result.pm25Avg,
+        meta: { source: "openaq:v3-yearly", syncedAtIso: new Date().toISOString(), year: result.year, sensors: result.sensors },
+      },
+    });
+  }
+  return { patches };
+}
 
 /** Livability for a city if its metrics were `metricsDoc` (current stats and ranges). */
 async function scoreWith(cityId, metricsDoc) {
@@ -342,15 +368,21 @@ async function scoreWith(cityId, metricsDoc) {
   }).score ?? null;
 }
 
+/** The trimmed slug if that city exists; otherwise 404. */
+async function existingCitySlug(cityId) {
+  const slug = String(cityId || "").trim();
+  if (!isValidSlug(slug) || !(await db.collection("cities").doc(slug).get()).exists) throw notFound("City not found");
+  return slug;
+}
+
 /**
  * Re-fetches one city from Census or the FBI. A dry run shows the changes and the
  * livability score they'd produce; otherwise writes them and rescores the city.
  */
 async function resyncCity({ source, cityId, dryRun = true } = {}, actor) {
   const spec = RESYNC[source];
-  if (!spec) throw badRequest("source must be census or fbi", "BAD_SOURCE");
-  const slug = String(cityId || "").trim();
-  if (!isValidSlug(slug) || !(await db.collection("cities").doc(slug).get()).exists) throw notFound("City not found");
+  if (!spec) throw badRequest("source must be census, fbi or air", "BAD_SOURCE");
+  const slug = await existingCitySlug(cityId);
 
   const metricsRef = db.collection("city_metrics").doc(slug);
   const current = (await metricsRef.get()).data() || {};
@@ -375,6 +407,34 @@ async function resyncCity({ source, cityId, dryRun = true } = {}, actor) {
   invalidateCityDetailsCache(slug);
   await audit(actor, `data.resync.${source}`, slug, { changes });
   return { source, cityId: slug, found: true, dryRun: false, changes, livability: { before, after: livability?.score ?? null } };
+}
+
+/**
+ * Rewrites one city's AI snapshot now (one model call), keeping the old one as
+ * `previous`. Returns both texts so the admin can compare.
+ */
+async function regenerateSummary({ cityId } = {}, actor) {
+  const slug = await existingCitySlug(cityId);
+  if (!AI_ENABLED) throw serviceUnavailable("AI summaries are currently disabled.", "AI_DISABLED");
+  const cachedSnap = await db.collection("city_summaries").doc(slug).get();
+  const cached = cachedSnap.exists ? cachedSnap.data() : null;
+  const result = await generateCitySummary(slug);
+  await saveSummary(slug, result, cached);
+  await audit(actor, "data.summary", slug);
+  return { cityId: slug, before: cached?.summary ?? null, after: result.summary };
+}
+
+/** Re-fetches one city's things to do from OpenStreetMap and saves them. Returns per-category counts. */
+async function refreshAttractions({ cityId } = {}, actor) {
+  const slug = await existingCitySlug(cityId);
+  const { syncCityAttractions } = require("../../scripts/tasks/attractions");
+  const city = (await db.collection("cities").doc(slug).get()).data() || {};
+  const { skipped, before, after } = await syncCityAttractions({ id: slug, lat: city.lat ?? null, lng: city.lng ?? null });
+  if (skipped) throw badRequest("This city has no coordinates to search around.", "NO_COORDINATES");
+  await flushRun("admin attractions");
+  invalidateCityAttractionsCache(slug);
+  await audit(actor, "data.attractions", slug, { before, after });
+  return { cityId: slug, before, after };
 }
 
 // ─── Users ──────────────────────────────────────────────────────────────────
@@ -479,6 +539,8 @@ module.exports = {
   deleteReview,
   runLivability,
   resyncCity,
+  regenerateSummary,
+  refreshAttractions,
   listUsers,
   resetAskQuota,
   setSuspended,
