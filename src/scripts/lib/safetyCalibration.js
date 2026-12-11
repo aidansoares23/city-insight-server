@@ -1,7 +1,7 @@
 /**
  * Shared safety-score calibration constants and formula.
- * Used by both the CSV-based (safety.js) and FBI API-based (safetyApi.js) pipelines
- * to ensure consistent score output regardless of data source.
+ * Used by the FBI API pipeline (safetyApi.js). The scale is fixed: a city's score
+ * depends only on its own crime rates, never on other cities'.
  */
 
 const { clamp0to10 } = require("../../lib/numbers");
