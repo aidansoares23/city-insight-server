@@ -72,6 +72,9 @@ const aiLimiter = perIpLimiter(20);
 // City summaries can trigger a paid AI generation on a cache miss.
 const summaryLimiter = perIpLimiter(60);
 
+// Browser error reports: the client sends at most five per page load.
+const clientErrorLimiter = perIpLimiter(10);
+
 /**
  * Express middleware: enforces a per-user daily AI query quota.
  * Must be placed after requireAuth so req.user is populated.
@@ -102,4 +105,4 @@ async function userAiQuotaMiddleware(req, res, next) {
   }
 }
 
-module.exports = { apiLimiter, authLimiter, aiLimiter, summaryLimiter, feedbackLimiter, userAiQuotaMiddleware, clientIp };
+module.exports = { clientErrorLimiter, apiLimiter, authLimiter, aiLimiter, summaryLimiter, feedbackLimiter, userAiQuotaMiddleware, clientIp };

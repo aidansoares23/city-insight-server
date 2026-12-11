@@ -160,6 +160,7 @@ async function getOverview({ now = Date.now() } = {}) {
     metricsSnap,
     normsSnap,
     errorsSnap,
+    clientErrorsSnap,
     actionsSnap,
     feedbackSnap,
   ] = await Promise.all([
@@ -171,6 +172,7 @@ async function getOverview({ now = Date.now() } = {}) {
     db.collection("city_metrics").select("meta").get(),
     db.collection("livability_config").doc("norms").get(),
     db.collection("error_logs").orderBy("createdAt", "desc").limit(20).get(),
+    db.collection("client_errors").orderBy("createdAt", "desc").limit(20).get(),
     db.collection("admin_actions").orderBy("at", "desc").limit(10).get(),
     db.collection("feedback").orderBy("createdAt", "desc").limit(20).get(),
   ]);
@@ -212,6 +214,10 @@ async function getOverview({ now = Date.now() } = {}) {
     recentErrors: errorsSnap.docs.map((d) => {
       const e = d.data();
       return { id: d.id, method: e.method, path: e.path, status: e.status, code: e.code, message: e.message, at: tsToIso(e.createdAt) };
+    }),
+    recentClientErrors: clientErrorsSnap.docs.map((d) => {
+      const e = d.data();
+      return { id: d.id, page: e.page, message: e.message, stack: e.stack ?? null, source: e.source, build: e.build, at: tsToIso(e.createdAt) };
     }),
     recentFeedback: feedbackSnap.docs.map((d) => {
       const f = d.data();

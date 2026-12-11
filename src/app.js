@@ -13,11 +13,12 @@ const { getNorms } = require("./controllers/livabilityController");
 
 const { notFoundHandler, errorHandler } = require("./middleware/errorHandlers");
 const { requestId, accessLog } = require("./middleware/requestContext");
-const { apiLimiter, authLimiter, aiLimiter, feedbackLimiter } = require("./middleware/rateLimiter");
+const { apiLimiter, authLimiter, aiLimiter, feedbackLimiter, clientErrorLimiter } = require("./middleware/rateLimiter");
 const { warmCityListCache } = require("./services/cityService");
 const { requireCsrfHeader } = require("./middleware/csrf");
 const { optionalAuth } = require("./middleware/optionalAuth");
 const { submitFeedback } = require("./controllers/feedbackController");
+const { reportClientError } = require("./controllers/clientErrorController");
 
 const app = express();
 const startedAt = Date.now();
@@ -71,6 +72,7 @@ app.get("/api/health", health);
 app.use("/api/auth/login", authLimiter);
 app.use("/api/ai", aiLimiter);
 app.use("/api/feedback", feedbackLimiter);
+app.use("/api/client-errors", clientErrorLimiter);
 app.use("/api", apiLimiter);
 
 // ── Routes ───────────────────────────────────────────────────────────────────
@@ -81,6 +83,8 @@ app.use("/api/ai", aiRoutes);
 app.use("/api/admin", adminRoutes);
 app.get("/api/livability/norms", getNorms);
 app.post("/api/feedback", requireCsrfHeader, optionalAuth, submitFeedback);
+// No auth on purpose: reports are kept without an account or IP.
+app.post("/api/client-errors", requireCsrfHeader, reportClientError);
 
 app.use(notFoundHandler);
 app.use(errorHandler);
