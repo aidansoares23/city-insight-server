@@ -309,6 +309,21 @@ test("GET /api/health is reachable through the /api prefix and never cached", as
   assert.equal(response.headers.get("cache-control"), "no-store");
 });
 
+test("public city data may be shared by Vercel's CDN; per-viewer and error responses may not", async () => {
+  const details = await requestJson("/api/cities/san-francisco-ca/details");
+  assert.equal(details.response.status, 200);
+  assert.match(details.response.headers.get("vercel-cdn-cache-control") ?? "", /max-age=\d+/);
+  assert.equal(details.response.headers.get("set-cookie"), null);
+
+  // Includes the signed-in viewer's own reactions, so never shared.
+  const reviews = await requestJson("/api/cities/san-francisco-ca/reviews");
+  assert.equal(reviews.response.headers.get("vercel-cdn-cache-control"), null);
+
+  const missing = await requestJson("/api/cities/x/summary");
+  assert.equal(missing.response.status, 404);
+  assert.equal(missing.response.headers.get("vercel-cdn-cache-control"), null);
+});
+
 test("malformed city slugs 404 before reaching services", async () => {
   for (const slug of ["x", "a".repeat(60), "bad_slug!"]) {
     const { response, payload } = await requestJson(`/api/cities/${encodeURIComponent(slug)}/summary`);
