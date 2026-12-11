@@ -10,7 +10,7 @@ const {
   toOptionalNumOrNull,
 } = require("../lib/numbers");
 const { isPlainObject } = require("../lib/objects");
-const { REQUIRED_RATING_KEYS: RATING_KEYS } = require("../lib/reviews");
+const { REQUIRED_RATING_KEYS: RATING_KEYS, TAG_KEYS } = require("../lib/reviews");
 const { recordChange } = require("../lib/history");
 const { BALANCED } = require("../lib/livabilityWeights");
 
@@ -55,6 +55,36 @@ function computeAveragesFromStats(statsDoc) {
   const count = toFiniteNumber(statsDoc?.count, 0);
   const sums = normalizeRatings(statsDoc?.sums);
   return { count, sums, averages: computeAverages(count, sums) };
+}
+
+/**
+ * Every known tag with its count (0 when absent). Always writing all keys matters:
+ * city_stats is written with merge, which would otherwise keep a stale count for a
+ * tag that was left out.
+ */
+function normalizeTagCounts(raw) {
+  const out = {};
+  for (const key of TAG_KEYS) {
+    const n = Math.round(toFiniteNumber(raw?.[key], 0));
+    out[key] = n > 0 ? n : 0;
+  }
+  return out;
+}
+
+/** Counts after a review's tags change from `removed` to `added` (either may be empty). */
+function applyTagDelta(counts, added = [], removed = []) {
+  const next = normalizeTagCounts(counts);
+  for (const t of removed) if (t in next) next[t] = Math.max(0, next[t] - 1);
+  for (const t of added) if (t in next) next[t] += 1;
+  return next;
+}
+
+/** Tags at least `min` reviewers picked, most picked first: `[{ tag, count }]`. */
+function topTags(counts, { min = 1 } = {}) {
+  const normalized = normalizeTagCounts(counts);
+  return TAG_KEYS.filter((t) => normalized[t] >= min)
+    .map((tag) => ({ tag, count: normalized[tag] }))
+    .sort((a, b) => b.count - a.count);
 }
 
 /**
@@ -481,14 +511,16 @@ async function recomputeCityStatsFromReviews(cityId) {
 
   let count = 0;
   let sums = normalizeRatings({});
+  let tagCounts = normalizeTagCounts({});
   for (const doc of snap.docs) {
     sums = addRatings(sums, normalizeRatings(doc.data()?.ratings));
+    tagCounts = applyTagDelta(tagCounts, doc.data()?.tags ?? []);
     count += 1;
   }
 
   assertSumsNonNegative({ cityId, sums });
 
-  const statsDoc = { cityId, count, sums, ...updatedTimestamp() };
+  const statsDoc = { cityId, count, sums, tagCounts, ...updatedTimestamp() };
   await db.collection("city_stats").doc(cityId).set(statsDoc, { merge: true });
   await recomputeCityLivability(cityId);
   return statsDoc;
@@ -501,6 +533,9 @@ module.exports = {
   subRatings,
 
   assertSumsNonNegative,
+  normalizeTagCounts,
+  applyTagDelta,
+  topTags,
   computeAverages,
   computeAveragesFromStats,
   normalizeFlatCityMetrics,

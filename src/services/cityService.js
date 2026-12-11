@@ -1,5 +1,5 @@
 const { db } = require("../config/firebase");
-const { computeAveragesFromStats } = require("./cityStats");
+const { computeAveragesFromStats, topTags } = require("./cityStats");
 const { getCityMetrics } = require("./cityMetrics");
 const { tsToIso } = require("../lib/firestore");
 const { parseLimit, toNumOrNull } = require("../lib/numbers");
@@ -200,7 +200,8 @@ async function loadCityDetails(cityId) {
         livability: { score: null, version: "uncomputed" },
       };
 
-  const stats = computeAveragesFromStats(statsDoc);
+  // Tags show once two reviewers agree, so one review can't put a claim on the page.
+  const stats = { ...computeAveragesFromStats(statsDoc), topTags: topTags(statsDoc.tagCounts, { min: 2 }) };
 
   const livability =
     statsDoc?.livability && typeof statsDoc.livability === "object"

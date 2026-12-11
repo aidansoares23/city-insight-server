@@ -169,3 +169,30 @@ describe("review answers and connection", () => {
     assert.equal(normalizeIncomingConnection(null), null);
   });
 });
+
+describe("review tags and life stage", () => {
+  const {
+    validateReviewBody, normalizeIncomingTags, normalizeIncomingLifeStage, MAX_TAGS, TAG_KEYS,
+  } = require("../src/lib/reviews");
+  const errs = (body) => validateReviewBody({ ratings: VALID_RATINGS, ...body }).errors;
+
+  it("accepts known tags and life stages, and leaves both optional", () => {
+    assert.deepEqual(errs({ tags: ["carNeeded", "foggy"], lifeStage: "family" }), []);
+    assert.deepEqual(errs({ tags: null, lifeStage: null }), []);
+    assert.deepEqual(errs({}), []);
+  });
+
+  it("rejects unknown tags, too many tags, non-arrays and unknown life stages", () => {
+    assert.match(errs({ tags: ["carNeeded", "dragons"] })[0], /unknown values: dragons/);
+    assert.match(errs({ tags: TAG_KEYS.slice(0, MAX_TAGS + 1) })[0], /at most/);
+    assert.match(errs({ tags: "carNeeded" })[0], /array/);
+    assert.match(errs({ lifeStage: "wizard" })[0], /lifeStage must be one of/);
+  });
+
+  it("normalizes tags to the list's order without repeats", () => {
+    assert.deepEqual(normalizeIncomingTags(["foggy", "carNeeded", "foggy"]), ["carNeeded", "foggy"]);
+    assert.deepEqual(normalizeIncomingTags(undefined), []);
+    assert.equal(normalizeIncomingLifeStage("retired"), "retired");
+    assert.equal(normalizeIncomingLifeStage("x"), null);
+  });
+});
