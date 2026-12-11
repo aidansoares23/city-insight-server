@@ -5,7 +5,7 @@ const { recomputeCityStatsFromReviews } = require("../../services/cityStats");
  * Recomputes `city_stats` from the reviews collection for one or all cities.
  * Requires `--all` or `--city`; passing both is an error.
  * @param {{ all?: boolean, city?: string|null, dryRun?: boolean }} [options]
- * @returns {Promise<{ touchedCityIds: string[], ok?: number, fail?: number }>}
+ * @returns {Promise<{ touchedCityIds: string[], ok?: number, failed?: string[] }>}
  */
 async function taskStats({ all = false, city = null, dryRun = false } = {}) {
   if (!all && !city) throw new Error("stats requires --all or --city <slug>");
@@ -21,7 +21,7 @@ async function taskStats({ all = false, city = null, dryRun = false } = {}) {
   }
 
   let ok = 0;
-  let fail = 0;
+  const failed = [];
 
   for (const cityId of cityIds) {
     try {
@@ -30,11 +30,11 @@ async function taskStats({ all = false, city = null, dryRun = false } = {}) {
       ok += 1;
     } catch (e) {
       console.error(`❌ ${cityId}:`, e?.message || e);
-      fail += 1;
+      failed.push(cityId);
     }
   }
 
-  return { touchedCityIds: cityIds, ok, fail };
+  return { touchedCityIds: cityIds, ok, failed };
 }
 
 module.exports = { taskStats };

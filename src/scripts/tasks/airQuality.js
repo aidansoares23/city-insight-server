@@ -7,7 +7,8 @@ const SLEEP_MS = 1000; // requests are paced in airQualityService; this is just 
 /**
  * Syncs air quality data (PM2.5 → AQI) from OpenAQ into `city_metrics`.
  * Needs OPENAQ_API_KEY. Run `livability --all` afterwards to propagate score changes.
- * @param {{ cities?: string[]|null, dryRun?: boolean, verbose?: boolean }} options
+ * @param {{ cities?: string[]|null, dryRun?: boolean }} options
+ * @returns {Promise<{ touchedCityIds: string[], failed: string[] }>}
  */
 async function taskAirQuality({ cities, dryRun = false } = {}) {
   console.log("=== air-quality (OpenAQ v3) ===");
@@ -27,6 +28,7 @@ async function taskAirQuality({ cities, dryRun = false } = {}) {
   console.log(`Processing ${cityDocs.length} cities…`);
 
   const touchedCityIds = [];
+  const failed = []; // OpenAQ couldn't be reached; "no data" is not a failure
   let skipped = 0;
 
   for (const city of cityDocs) {
@@ -41,7 +43,7 @@ async function taskAirQuality({ cities, dryRun = false } = {}) {
       result = await fetchCityAirQuality(city.lat, city.lng);
     } catch (err) {
       console.log(`ERROR: ${err.message}`);
-      skipped++;
+      failed.push(city.id);
       await new Promise((r) => setTimeout(r, SLEEP_MS));
       continue;
     }
@@ -76,9 +78,9 @@ async function taskAirQuality({ cities, dryRun = false } = {}) {
   }
 
   console.log(
-    `✅ air-quality done. Updated: ${touchedCityIds.length}, Skipped/failed: ${skipped} / ${cityDocs.length} cities.`,
+    `✅ air-quality done. Updated: ${touchedCityIds.length}, no data: ${skipped}, failed: ${failed.length} / ${cityDocs.length} cities.`,
   );
-  return { touchedCityIds };
+  return { touchedCityIds, failed };
 }
 
 module.exports = { taskAirQuality };

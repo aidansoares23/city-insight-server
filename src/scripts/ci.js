@@ -4,7 +4,6 @@ const { initAdmin } = require("./lib/initAdmin");
 
 // Tasks
 const { taskMetrics } = require("./tasks/metrics");
-const { taskSafety } = require("./tasks/safety");
 const { taskSafetyApi } = require("./tasks/safetyApi");
 const { taskStats } = require("./tasks/stats");
 const { taskLivability } = require("./tasks/livability");
@@ -13,7 +12,7 @@ const { taskAttractions } = require("./tasks/attractions");
 const { taskSummaries } = require("./tasks/summaries");
 const { taskAirQuality } = require("./tasks/airQuality");
 const { taskPublicData } = require("./tasks/publicData");
-const { taskRun } = require("./tasks/run");
+const { taskRun, WEEKLY_STEPS } = require("./tasks/run");
 const { taskHistory } = require("./tasks/history");
 
 /** Parses a comma-separated city slug string into a lowercase array, or `null` if empty. */
@@ -25,10 +24,20 @@ function parseCities(val) {
     .filter(Boolean);
 }
 
-/** Initializes Firebase Admin then runs `fn()`; used to wrap each CLI command action. */
+/**
+ * Initializes Firebase Admin then runs `fn()`; used to wrap each CLI command action.
+ * Any city a task reports in `failed` (a source it couldn't reach) makes the CLI exit
+ * non-zero, so a scheduled run can't fail quietly.
+ */
 async function withAdmin(fn) {
   initAdmin();
-  return await fn();
+  const result = await fn();
+  const failed = result?.failed ?? [];
+  if (failed.length || result?.fail > 0) {
+    process.exitCode = 1;
+    if (failed.length) console.error(`❌ ${failed.length} failed: ${failed.join(", ")}`);
+  }
+  return result;
 }
 
 const program = new Command();
@@ -44,15 +53,22 @@ program
 // Commands that change what the city list shows. After one finishes (not a dry
 // run), rebuild the city index so the list reflects it (services/cityIndex.js).
 const CHANGES_CITY_LIST = new Set([
-  "metrics", "safety", "safety-api", "air-quality", "public-data", "stats", "livability",
+  "metrics", "safety-api", "air-quality", "public-data", "stats", "livability",
   "city-upsert", "city-upsert-batch", "run", "weekly-refresh",
 ]);
+let commandStartedAt = 0;
+program.hook("preAction", () => {
+  commandStartedAt = Date.now();
+});
+
 program.hook("postAction", async (thisCommand, actionCommand) => {
   // Whatever the command changed becomes one entry in the admin's data history.
   const { flushRun } = require("../lib/history");
   await flushRun(`cli: ${actionCommand.name()}`);
   if (!CHANGES_CITY_LIST.has(actionCommand.name()) || thisCommand.opts().dryRun) return;
-  const { rebuildCityIndex } = require("../services/cityIndex");
+  const { rebuildCityIndex, lastRebuiltAt } = require("../services/cityIndex");
+  // A full livability run already rebuilt it after its last write; don't pay ~320 reads twice.
+  if (lastRebuiltAt() >= commandStartedAt) return;
   const rows = await rebuildCityIndex();
   console.log(`[city_index] rebuilt (${rows.length} cities)`);
 });
@@ -86,35 +102,20 @@ program
   );
 
 program
-  .command("safety")
-  .description("Sync safety from per-city CSV files (legacy)")
-  .option("--dir <path>", "directory containing CSV files", null)
-  .action((opts, cmd) =>
-    withAdmin(() =>
-      taskSafety({
-        dir: opts.dir ?? null,
-        dryRun: cmd.parent.opts().dryRun,
-        verbose: cmd.parent.opts().verbose,
-      }),
-    ),
-  );
-
-program
   .command("stats")
   .description("Recompute city_stats from reviews (source of truth)")
   .option("--all", "recompute for all cities", false)
   .option("--city <slug>", "single city id")
-  .action(async (opts, cmd) => {
-    const result = await withAdmin(() =>
+  .action((opts, cmd) =>
+    withAdmin(() =>
       taskStats({
         all: !!opts.all,
         city: opts.city ? String(opts.city).trim().toLowerCase() : null,
         dryRun: cmd.parent.opts().dryRun,
         verbose: cmd.parent.opts().verbose,
       }),
-    );
-    if (result?.fail) process.exitCode = 1;
-  });
+    ),
+  );
 
 program
   .command("livability")
@@ -284,7 +285,7 @@ program
   .action((opts, cmd) =>
     withAdmin(() =>
       taskRun({
-        steps: ["metrics", "safety-api", "air-quality", "stats", "livability"],
+        steps: WEEKLY_STEPS,
         all: true,
         dryRun: cmd.parent.opts().dryRun,
         verbose: cmd.parent.opts().verbose,

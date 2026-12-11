@@ -3,13 +3,15 @@ const { db } = require("../../config/firebase");
 const { fetchAcsPlacesByState, indexPlacesBySlug, ACS_YEAR } = require("../../services/censusService");
 
 /**
- * Syncs population and median rent from the Census ACS API into `city_metrics`.
+ * Syncs population, median rent and median household/family income from the Census
+ * ACS 5-year API into `city_metrics`.
  * Groups cities by state and issues one ACS request per unique state.
  * Matches ACS place names to city slugs via `censusNameToStateSlug`; unmatched cities are skipped.
  * Upserts within each state are written in parallel. Run `livability --all` afterwards to
  * propagate score changes (the server's daily refresh only runs after review writes).
  * @param {{ cities?: string[]|null, dryRun?: boolean, verbose?: boolean }} [options]
- * @returns {Promise<{ touchedCityIds: string[] }>}
+ * @returns {Promise<{ touchedCityIds: string[], patches: object[], failed: string[] }>}
+ *   `failed`: cities whose state's ACS request failed (the CLI exits non-zero).
  */
 async function taskMetrics({ cities, dryRun = false, verbose = false } = {}) {
   console.log(`=== metrics (ACS ${ACS_YEAR}) ===`);
@@ -41,6 +43,7 @@ async function taskMetrics({ cities, dryRun = false, verbose = false } = {}) {
 
   const touchedCityIds = [];
   const patches = [];
+  const failed = [];
 
   let first = true;
   for (const [stateAbbr, stateCities] of byState) {
@@ -52,6 +55,7 @@ async function taskMetrics({ cities, dryRun = false, verbose = false } = {}) {
       acsRows = await fetchAcsPlacesByState(stateAbbr);
     } catch (err) {
       console.error(`[metrics] ACS fetch failed for ${stateAbbr}:`, err.message);
+      failed.push(...stateCities.map((c) => c.id));
       continue;
     }
 
@@ -98,7 +102,7 @@ async function taskMetrics({ cities, dryRun = false, verbose = false } = {}) {
   }
 
   console.log(`✅ metrics done. Updated ${touchedCityIds.length}/${cityDocs.length} cities.`);
-  return { touchedCityIds, patches };
+  return { touchedCityIds, patches, failed };
 }
 
 module.exports = { taskMetrics };

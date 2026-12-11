@@ -56,7 +56,9 @@ function cityNameFromAgency(agencyName) {
  * Matches cities to FBI "City" type agencies by extracting the city name from agency_name.
  * Run the `metrics` task first to ensure population data exists (used only for logging here).
  * @param {{ cities?: string[]|null, dryRun?: boolean, verbose?: boolean }} [options]
- * @returns {Promise<{ touchedCityIds: string[] }>}
+ * @returns {Promise<{ touchedCityIds: string[], patches: object[], skipped: string[], unmatched: string[], failed: string[] }>}
+ *   `failed`: the FBI API couldn't be reached for these cities (the CLI exits non-zero).
+ *   `skipped` / `unmatched` keep their previous score and aren't failures.
  */
 async function taskSafetyApi({ cities, dryRun = false, verbose = false } = {}) {
   console.log(`=== safety-api (FBI CDE ${FROM_YEAR}–${TO_YEAR}) ===`);
@@ -89,6 +91,8 @@ async function taskSafetyApi({ cities, dryRun = false, verbose = false } = {}) {
   const touchedCityIds = [];
   const patches = [];
   const skipped = [];
+  const unmatched = [];
+  const failed = [];
 
   for (const [stateAbbr, stateCities] of byState) {
     let agencies;
@@ -96,6 +100,7 @@ async function taskSafetyApi({ cities, dryRun = false, verbose = false } = {}) {
       agencies = await fetchAgenciesByState(stateAbbr);
     } catch (err) {
       console.error(`[safety-api] agencies fetch failed (${stateAbbr}):`, err.message);
+      failed.push(...stateCities.map((c) => c.id));
       continue;
     }
 
@@ -113,6 +118,7 @@ async function taskSafetyApi({ cities, dryRun = false, verbose = false } = {}) {
 
       if (!agency) {
         console.log(`[safety-api] skip (no FBI city agency match): ${city.id}`);
+        unmatched.push(city.id);
         continue;
       }
 
@@ -128,6 +134,7 @@ async function taskSafetyApi({ cities, dryRun = false, verbose = false } = {}) {
         ]);
       } catch (err) {
         console.error(`[safety-api] offense fetch failed (${agency.ori}):`, err.message);
+        failed.push(city.id);
         continue;
       }
 
@@ -186,7 +193,8 @@ async function taskSafetyApi({ cities, dryRun = false, verbose = false } = {}) {
 
   console.log(`✅ safety-api done. Updated ${touchedCityIds.length}/${cityDocs.length} cities.`);
   if (skipped.length) console.log(`[safety-api] kept previous scores (too few months): ${skipped.join(", ")}`);
-  return { touchedCityIds, patches, skipped };
+  if (unmatched.length) console.log(`[safety-api] no FBI city agency (kept previous scores): ${unmatched.join(", ")}`);
+  return { touchedCityIds, patches, skipped, unmatched, failed };
 }
 
 module.exports = { taskSafetyApi, avgAnnualRate };

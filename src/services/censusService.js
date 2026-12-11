@@ -11,7 +11,7 @@ const acsNumber = (value) => {
   return num != null && num >= 0 ? num : null;
 };
 
-const ACS_YEAR = "2023";
+const ACS_YEAR = "2024";
 const ACS_BASE = `https://api.census.gov/data/${ACS_YEAR}/acs/acs5`;
 
 // B01003_001E = total population, B25064_001E = median gross rent,

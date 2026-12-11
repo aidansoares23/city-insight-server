@@ -9,16 +9,16 @@ const OPENAQ_BASE = "https://api.openaq.org/v3";
 const FETCH_TIMEOUT_MS = 8000;
 
 // ---------------------------------------------------------------------------
-// EPA PM2.5 → AQI breakpoints (https://www.epa.gov/aqi)
+// EPA PM2.5 → AQI breakpoints, as revised in 2024 (effective May 6, 2024):
+// "Good" now ends at 9.0 µg/m³ (was 12.0). https://www.epa.gov/aqi
 // ---------------------------------------------------------------------------
 const AQI_BREAKPOINTS = [
-  { pmLow:   0.0, pmHigh:  12.0, aqiLow:   0, aqiHigh:  50 },
-  { pmLow:  12.1, pmHigh:  35.4, aqiLow:  51, aqiHigh: 100 },
+  { pmLow:   0.0, pmHigh:   9.0, aqiLow:   0, aqiHigh:  50 },
+  { pmLow:   9.1, pmHigh:  35.4, aqiLow:  51, aqiHigh: 100 },
   { pmLow:  35.5, pmHigh:  55.4, aqiLow: 101, aqiHigh: 150 },
-  { pmLow:  55.5, pmHigh: 150.4, aqiLow: 151, aqiHigh: 200 },
-  { pmLow: 150.5, pmHigh: 250.4, aqiLow: 201, aqiHigh: 300 },
-  { pmLow: 250.5, pmHigh: 350.4, aqiLow: 301, aqiHigh: 400 },
-  { pmLow: 350.5, pmHigh: 500.4, aqiLow: 401, aqiHigh: 500 },
+  { pmLow:  55.5, pmHigh: 125.4, aqiLow: 151, aqiHigh: 200 },
+  { pmLow: 125.5, pmHigh: 225.4, aqiLow: 201, aqiHigh: 300 },
+  { pmLow: 225.5, pmHigh: 325.4, aqiLow: 301, aqiHigh: 500 },
 ];
 
 /**
@@ -30,7 +30,7 @@ const AQI_BREAKPOINTS = [
 function pm25ToAqi(pm25) {
   if (!Number.isFinite(pm25) || pm25 < 0) return null;
   const bp = AQI_BREAKPOINTS.find((b) => pm25 >= b.pmLow && pm25 <= b.pmHigh);
-  if (!bp) return pm25 > 500.4 ? 500 : null;
+  if (!bp) return pm25 > 325.4 ? 500 : null;
   return Math.round(
     ((bp.aqiHigh - bp.aqiLow) / (bp.pmHigh - bp.pmLow)) * (pm25 - bp.pmLow) + bp.aqiLow,
   );

@@ -25,9 +25,23 @@ describe("pickYearlyAverage", () => {
 });
 
 describe("pm25ToAqi", () => {
-  it("uses EPA breakpoints", () => {
+  it("uses the 2024 EPA breakpoints (Good ends at 9.0 µg/m³)", () => {
     assert.equal(pm25ToAqi(0), 0);
-    assert.equal(pm25ToAqi(12), 50);
-    assert.equal(pm25ToAqi(10), 42);
+    assert.equal(pm25ToAqi(9), 50);
+    assert.equal(pm25ToAqi(9.1), 51);
+    assert.equal(pm25ToAqi(10), 53, "10 µg/m³ is Moderate now, not Good (42)");
+    assert.equal(pm25ToAqi(12), 56);
+    assert.equal(pm25ToAqi(35.4), 100);
+    assert.equal(pm25ToAqi(35.5), 101);
+    assert.equal(pm25ToAqi(225.5), 301);
+    assert.equal(pm25ToAqi(400), 500);
+    assert.equal(pm25ToAqi(-1), null);
+  });
+
+  it("covers every one-decimal reading from 0 to 325.4 (no gaps between bands)", () => {
+    for (let tenths = 0; tenths <= 3254; tenths++) {
+      const aqi = pm25ToAqi(tenths / 10);
+      assert.ok(Number.isInteger(aqi) && aqi >= 0 && aqi <= 500, `${tenths / 10} → ${aqi}`);
+    }
   });
 });

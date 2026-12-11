@@ -8,7 +8,7 @@ Based on the read audit of the same date. Re-check the numbers before acting; th
 | Piece | Plan | What runs out first |
 |---|---|---|
 | Firestore | Spark (free): 50k reads, 20k writes a day | **Reads.** When they run out, every uncached page errors until midnight Pacific. Happened once already (2026-12-08). |
-| API server | Render free: one instance, sleeps after ~15 min idle, 512 MB | **Cold starts** (30–60 s "Connecting" screen) and every restart empties the in-memory caches. |
+| API server | Render Starter ($7/mo, already paid for): one always-on instance, 512 MB | **Restarts on deploy** empty the in-memory caches; one instance is the ceiling on CPU. Doesn't sleep. |
 | Client | Vercel Hobby | Unlikely to be the limit. Hobby is non-commercial only. |
 | AI (Haiku) | `AI_DAILY_BUDGET_USD` (default $2), `AI_DAILY_USER_LIMIT` (10 asks/user/day) | Already capped. A spike can't run up a bill; Ask just says it's out for the day. |
 | Abuse | Per-IP limits per 15 min: API 300, summary 60, AI 20, auth 20, feedback 5 | Fine. Vercel's IP is trusted only with the proxy secret. |
@@ -24,24 +24,20 @@ Based on the read audit of the same date. Re-check the numbers before acting; th
 - Signed-in reactions: one query per city instead of a read per review.
 - Favorite check is one read instead of the whole list.
 
-## Phase 2: before posting (a day of work, about $7/month)
+## Phase 2: before posting
 
 In order of payoff:
 
-1. **Let Vercel's CDN serve public city data** (S, free). The biggest lever: repeat hits never reach Render or Firestore.
-   - Add `s-maxage` (or `CDN-Cache-Control`) to the public GETs: `/cities`, `/cities/:slug/details`, `/summary`, `/attractions`, `/livability/*`. Today's headers (`public, max-age=60`) only cache in each visitor's browser.
-   - **Not** `/cities/:slug/reviews`: it includes the signed-in viewer's own reaction. Either leave it alone or split it into a public list plus a small `/reviews/mine` call.
-   - Verify on a preview deploy that responses proxied through `middleware.js` are actually cached (look for the `x-vercel-cache: HIT` header). If middleware rewrites aren't cached, move the public paths to a `vercel.json` rewrite, which is.
-   - Results: a city's data costs reads about once per cache period, not once per visitor.
-2. **Stop Render sleeping** ($7/mo Starter, or keep free and accept it). With a spike, cold starts mean the first visitors after a quiet spell see "Connecting". Starter also stops the cache wipes from sleep. This is the one paid item; it's hosting, not tooling.
+1. ~~Let Vercel's CDN serve public city data~~: **done 2026-12-11** (server #26, client #37). The API sends `Vercel-CDN-Cache-Control` on public city GETs (60 s for data that moves with reviews, 1 h otherwise) and the proxy middleware opts in with `x-vercel-enable-rewrite-caching: 1`, needed because the project predates April 2026. Verified on prod: second request `x-vercel-cache: HIT`; `/reviews` and `/me` always MISS.
+2. ~~Stop Render sleeping~~: already on Starter. Don't deploy during a spike: each deploy restarts the server and empties its caches.
 3. **Firestore safety net** (free unless used). Move to Blaze (pay as you go) **with a budget alert at $1–5**. Over the free tier, reads cost about $0.06 per 100k, so even a 1M-read day costs well under $1. The point is that the site stays up instead of erroring at 50k. Without this, the 50k ceiling is a hard outage.
 4. **Admin Users tab** (M). Reads every review to count reviews per user. Keep a count on the user doc, updated in the review transaction. Only matters once reviews number in the thousands, but on a spike day just don't open it.
 5. **Ask chat list** (S). `/ai/sessions` reads all of a user's chats on every visit. Add `orderBy(lastActiveAt).limit(30)`.
 
 ## Phase 3: spike-day checklist
 
-- [ ] Phase 2 items 1–3 done, or a decision to skip them.
-- [ ] Hit the site once a few minutes before posting so Render and the caches are warm.
+- [ ] Phase 2 item 3 (Firestore safety net) done, or a decision to skip it.
+- [ ] No deploys for a few hours before posting, and hit the main pages once so the caches are warm.
 - [ ] Keep open: Firestore usage (Firebase console → Usage), Render metrics/logs, Vercel analytics.
 - [ ] Don't open admin Users or run review search during the peak (both scale with all reviews).
 - [ ] Don't run the weekly data scripts or a livability recalculation during the peak.
