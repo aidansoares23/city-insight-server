@@ -97,6 +97,7 @@ src/
 │   │   ├── dataHistory.js  # A city's recent data changes for Admin > History
 │   │   ├── errorLog.js     # Rate-capped 5xx log for the admin overview
 │   │   └── suspension.js   # Cached suspended-user set (users + suspended_users)
+│   ├── aiSettings.js       # Admin AI switches (Ask, summaries), cached; AI_ENABLED overrides
 │   ├── aiSummaryService.js # City snapshot generation + caching (exact-slug, deduped)
 │   ├── cityIndex.js        # The whole city list as one city_index document (1 read, not ~321)
 │   ├── cityMetrics.js      # Objective metrics with pipeline ownership model
@@ -161,6 +162,7 @@ test/                       # Node built-in test runner; Firestore/Anthropic moc
 | `livability_config`             | `norms`                                  | Dataset-wide min/max per signal (reviewOverall, safetyScore, medianRent, rentToIncome, aqiValue) plus `reviewPrior` (site-wide mean rating); written by `livability --all` and the server's daily refresh, read by every review transaction |
 | `hidden_reviews`                | review id                                | Reviews an admin hid: off the site and out of the stats, restorable. Deleted with the author's account |
 | `admin_actions`                 | auto                                     | Audit log of every admin change (who, what, when)                                                              |
+| `settings`                      | `ai`                                     | Admin AI switches: `ask`, `summaries` (booleans; missing = on)                                                 |
 | `error_logs`                    | auto                                     | Recent 5xx errors for the admin overview (path, code, message, `requestId`, `userId`; at most 20 writes a minute)                     |
 | `client_errors`                 | auto                                     | Browser error reports: page, message, top of the stack, source, build. No IP or account. `expireAt` 30 days (Firestore TTL policy) |
 | `feedback`                      | auto                                     | Send feedback messages: text, page, optional contact and details, whether the sender was signed in (not who) |
@@ -303,7 +305,7 @@ openssl rand -hex 32   # use once for SESSION_JWT_SECRET, once for REVIEW_ID_SAL
 | `NODE_ENV`                      | No (def dev)     | `development` or `production`. Must be `production` on Render: the server refuses to start there otherwise |
 | `CLIENT_ORIGINS`                | No               | Comma-separated allowed CORS origins (def `http://localhost:5173`)          |
 | `DEV_AUTH_BYPASS`               | No               | `true` to skip Google auth locally. Localhost-only; hard-blocked in prod    |
-| `AI_ENABLED`                    | No (def true)    | `false` to disable the `/api/ai` endpoints without removing the API key     |
+| `AI_ENABLED`                    | No (def true)    | `false` turns Ask and summary writing off whatever the admin switches say    |
 | `FIRESTORE_EMULATOR_HOST`       | No               | Firestore emulator address; set for you by `npm run dev` (leave unset in `.env`) |
 | `PROXY_SECRET`                  | Yes in prod      | Shared secret the Vercel middleware sends as `X-CI-Proxy-Secret`; only requests carrying it may set the visitor IP for rate limiting. Same value on Vercel and Render (rollout: client `docs/PROXY_SECRET.md`) |
 | `AI_DAILY_USER_LIMIT`           | No (def 10)      | Ask questions per signed-in user per UTC day                                |
@@ -514,7 +516,7 @@ Returns empty arrays if the `attractions` sync has not yet run for the city. Cac
 }
 ```
 
-Cache-Control: `public, max-age=300, stale-while-revalidate=600`.
+`summary` is `null` (status 200) when none is saved and one can't be written now: summaries switched off, the model failing or the daily budget spent. A saved one is still returned in those cases, with `stale: true` when it's due a rewrite. Cache-Control: `public, max-age=300, stale-while-revalidate=600`, or the short 60-second cache for a `null` summary so it fills in soon after AI is back.
 
 ---
 
@@ -599,6 +601,8 @@ Signed-in users whose verified email is on `ADMIN_EMAILS` only (everyone else ge
 | Method & path                          | What it does |
 | -------------------------------------- | ------------ |
 | `GET /overview`                        | Totals, users/reviews/Ask per day (14 days), AI spend (30 days, estimated), data freshness per source, last 20 server errors, last 20 browser errors, last 20 feedback messages, last 10 admin actions |
+| `GET /settings/ai`                     | The AI switches as saved (`saved.ask`, `saved.summaries`), what's on now (`ask`, `summaries`) and `envEnabled` |
+| `PUT /settings/ai`                     | Body `{ ask?, summaries? }` (booleans). Turns Ask or summary writing on or off within 5 minutes on every instance, at once on this one. Saved summaries still show when summaries are off |
 | `GET /reviews?q=&cityId=&limit=`       | Newest reviews (or a search over comment, city and author) with the author's name and email, plus hidden reviews |
 | `POST /reviews/:id/hide`               | Takes a review off the site and out of the city's stats and livability; keeps a copy in `hidden_reviews` |
 | `POST /reviews/:id/unhide`             | Restores a hidden review exactly as it was (`409 REVIEW_EXISTS` if the author has written a new one since) |
@@ -664,7 +668,7 @@ Both need the `X-Requested-With` header. Query strings are stripped from `page`.
 
 | Method   | Path                         | Auth     | Description                                         |
 | -------- | ---------------------------- | -------- | --------------------------------------------------- |
-| `GET`    | `/api/ai/status`             | —        | Returns `{ enabled: boolean }`                      |
+| `GET`    | `/api/ai/status`             | —        | `{ ask, summaries }` booleans (`enabled` = `ask`)   |
 | `POST`   | `/api/ai/query`              | Required | Ask a natural-language question (JSON or streamed)  |
 | `GET`    | `/api/ai/sessions`           | Required | Your past conversations, newest first (up to 30)    |
 | `GET`    | `/api/ai/session/:sessionId` | Required | One of your conversations' messages                 |
@@ -705,7 +709,7 @@ The endpoint runs an agentic tool-use loop on `claude-haiku-5-5` (override with 
 | `rankCities`       | Top N cities by a metric; supports optional `state` filter                  |
 | `filterCities`     | Multi-constraint filter: `minSafetyScore`, `maxMedianRent`, `minLivabilityScore`, `minWalkabilityAvg`, `minCleanlinessAvg`, `maxAqiValue`, `state`, `limit` |
 
-Requires `ANTHROPIC_API_KEY`. Returns `503 AI_DISABLED` if `AI_ENABLED=false`, and `503 AI_UNAVAILABLE` for any upstream model error (so a bad key never looks like an expired session).
+Requires `ANTHROPIC_API_KEY`. Returns `503 AI_DISABLED` when Ask is switched off (admin switch or `AI_ENABLED=false`), and `503 AI_UNAVAILABLE` for any upstream model error (so a bad key never looks like an expired session).
 
 Rate limit: **20 req / 15 min per IP** plus **50 questions a day per user**.
 

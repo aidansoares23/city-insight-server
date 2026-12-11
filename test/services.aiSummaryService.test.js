@@ -32,7 +32,8 @@ function load({ docs = {}, aiEnabled = true, modelImpl, rows = [] } = {}) {
       },
     },
   });
-  setMock("src/config/env.js", { AI_ENABLED: aiEnabled });
+  setMock("src/config/env.js", { AI_ENABLED: true });
+  setMock("src/services/aiSettings.js", { isAiFeatureEnabled: async (f) => f === "summaries" && aiEnabled });
   setMock("src/services/ai/model.js", {
     AI_MODEL: "test-model",
     firstText: (r) => String(r.text ?? "").trim(),
@@ -218,12 +219,18 @@ describe("aiSummaryService.getOrGenerateSummary", () => {
   it("never summarizes a fuzzy match under a different id", async () => {
     // City doc exists for this id, but getCity only finds san-jose-ca.
     const { svc, calls, writes } = load({ docs: { "cities/san-mateo-ca": { name: "San Mateo" } } });
-    await assert.rejects(svc.getOrGenerateSummary("san-mateo-ca"), (err) => err.status === 404);
+    const original = console.warn;
+    console.warn = () => {};
+    try {
+      assert.equal((await svc.getOrGenerateSummary("san-mateo-ca")).summary, null);
+    } finally {
+      console.warn = original;
+    }
     assert.equal(calls.model, 0);
     assert.equal(writes.length, 0);
   });
 
-  it("with AI disabled: serves the stale cache, or 503 when there is none", async () => {
+  it("with summaries off: serves the stale cache, or no summary when there is none", async () => {
     const stale = load({
       aiEnabled: false,
       docs: {
@@ -237,7 +244,25 @@ describe("aiSummaryService.getOrGenerateSummary", () => {
     assert.equal(stale.calls.model, 0);
 
     const empty = load({ aiEnabled: false, docs: { "cities/san-jose-ca": {} } });
-    await assert.rejects(empty.svc.getOrGenerateSummary("san-jose-ca"), (err) => err.status === 503);
+    const none = await empty.svc.getOrGenerateSummary("san-jose-ca");
+    assert.equal(none.summary, null);
+    assert.equal(empty.calls.model, 0);
+  });
+
+  it("returns no summary, not an error, when generation fails with nothing cached", async () => {
+    const { svc, writes } = load({
+      modelImpl: () => { throw Object.assign(new Error("down"), { status: 503 }); },
+      docs: { "cities/san-jose-ca": {} },
+    });
+    const original = console.warn;
+    console.warn = () => {};
+    try {
+      const result = await svc.getOrGenerateSummary("san-jose-ca");
+      assert.equal(result.summary, null);
+      assert.equal(writes.length, 0);
+    } finally {
+      console.warn = original;
+    }
   });
 
   it("falls back to the stale cache when generation fails", async () => {
