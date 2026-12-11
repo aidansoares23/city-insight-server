@@ -319,9 +319,9 @@ curl http://localhost:3000/api/health  # same handler, reachable through the Ver
 
 Both return `{ ok, service, ts, uptimeS }` with `Cache-Control: no-store`, touch no database, and skip rate limiting, so they answer as soon as the process is up.
 
-### Render free tier: cold starts
+### Render: restarts
 
-Free Render instances sleep after ~15 minutes without traffic and take roughly 30–60 seconds to boot. The client handles this on every route: it pings `/api/health` as soon as the app loads, holds API requests until the server answers, shows a "waking up" notice only if that takes more than a couple of seconds, and sends a light heartbeat while a tab is visible so an active visitor doesn't hit a cold server mid-session. On the server side, startup is kept fast (Firestore work happens after `listen`), and the city list cache is warmed in the background.
+The API runs on Render's Starter plan (one always-on instance), so it doesn't sleep. It still restarts on every deploy, and each restart empties the in-memory caches (city list, details, summaries, review pages). The client copes with a restart or outage on every route: it pings `/api/health` as soon as the app loads, holds API requests until the server answers, and shows a "connecting" notice only if that takes more than a couple of seconds. On the server side, startup is kept fast (Firestore work happens after `listen`), and the city list cache is warmed in the background. Public city responses are also cached by Vercel's CDN (see `src/lib/cacheHeaders.js`), so a restart doesn't send every visitor's reads to Firestore at once.
 
 In the Render dashboard, set **Health Check Path** to `/health`.
 
@@ -737,17 +737,6 @@ Requires `FBI_API_KEY` in `.env`.
 
 ---
 
-### `safety` — Parse crime CSVs into safety scores (legacy)
-
-```bash
-node src/scripts/ci.js safety
-node src/scripts/ci.js safety --dir ./src/data
-```
-
-Legacy task. Expects one CSV per city named `<slug>.csv` in `src/data/` with violent and property crime counts by year. Superseded by `safety-api` for active use.
-
----
-
 ### `air-quality` — Sync AQI data from OpenAQ
 
 ```bash
@@ -810,12 +799,16 @@ Supported step names: `metrics`, `safety-api`, `safety` (legacy), `air-quality`,
 
 ### `weekly-refresh` — Full pipeline
 
-Runs: metrics → safety-api → air-quality → stats → livability for all cities.
+Runs: metrics → safety-api → air-quality → stats → livability for all cities (the list is `WEEKLY_STEPS` in `src/scripts/tasks/run.js`). Nothing runs it on a schedule; run it by hand when a source publishes new data (Census ACS each December, FBI crime data each fall, OpenAQ yearly averages after New Year).
 
 ```bash
+node src/scripts/ci.js --dry-run weekly-refresh   # reads only; livability prints before → after per city
 node src/scripts/ci.js weekly-refresh
-node src/scripts/ci.js --dry-run weekly-refresh
 ```
+
+- A step that can't reach its source for some cities doesn't stop the rest; the failures are listed at the end and the command exits non-zero. "No data" (no air monitor nearby, no FBI agency for the city) keeps the previous value and isn't a failure.
+- Cost on the free Firestore quota (estimated, 107 cities): a few thousand reads and about a thousand writes, well inside the daily 50k / 20k.
+- The live server caches city data for up to 6 hours (and Vercel's CDN for up to an hour), so changes reach the site within that window, or right away after a deploy.
 
 ---
 

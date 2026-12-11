@@ -71,11 +71,19 @@ async function buildAllRows() {
     .sort(byName);
 }
 
+let lastRebuilt = 0;
+
 /** Rebuilds the whole index from the source collections and returns the rows. */
 async function rebuildCityIndex() {
   const rows = await buildAllRows();
   await INDEX_REF().set({ version: INDEX_VERSION, rows, builtAt: new Date().toISOString() });
+  lastRebuilt = Date.now();
   return rows;
+}
+
+/** When this process last rebuilt the index (ms), or 0. Lets the CLI skip a second rebuild. */
+function lastRebuiltAt() {
+  return lastRebuilt;
 }
 
 /** The stored rows, or null when there's no usable index yet. */
@@ -120,4 +128,4 @@ async function refreshCityIndexRow(cityId) {
   }
 }
 
-module.exports = { buildCityRow, buildAllRows, rebuildCityIndex, readCityIndex, loadCityRows, refreshCityIndexRow };
+module.exports = { buildCityRow, buildAllRows, rebuildCityIndex, lastRebuiltAt, readCityIndex, loadCityRows, refreshCityIndexRow };
