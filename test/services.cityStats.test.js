@@ -517,3 +517,57 @@ test("computeLivabilityNorms ranges comfortable days", () => {
   ]);
   assert.deepEqual(norms.comfortableDays, { min: 150, max: 300, count: 2 });
 });
+
+// ─── v7: fixed scales ──────────────────────────────────────────────────────────
+
+{
+  const { computeLivabilityNorms: norms7, FIXED_SCALES } = require("../src/services/cityStats");
+  const city = (over = {}) => ({
+    averages: {}, count: 0,
+    metrics: { safetyScore: 7, medianRent: 2000, medianFamilyIncome: 100000, aqiValue: 30, comfortableDays: 250, ...over },
+  });
+
+  test("v7: new norms switch to fixed scales", () => {
+    const n = norms7([city(), city({ safetyScore: 4, medianRent: 3000 })]);
+    assert.equal(n.scales, "fixed");
+    const r = computeLivabilityFromNorms({ ...city(), norms: n });
+    assert.equal(r.version, "v7");
+  });
+
+  test("v7: a city's score doesn't move when another city's data does", () => {
+    const a = city();
+    const before = computeLivabilityFromNorms({ ...a, norms: norms7([a, city({ safetyScore: 5 })]) });
+    const after = computeLivabilityFromNorms({ ...a, norms: norms7([a, city({ safetyScore: 9.8, medianRent: 1100, aqiValue: 12 })]) });
+    assert.deepEqual(after, before);
+  });
+
+  test("v7: parts read straight off the anchors", () => {
+    const n = norms7([city(), city()]);
+    const { parts } = computeLivabilityFromNorms({ ...city(), norms: n });
+    assert.equal(parts.safety, 78, "7 on the 0–9 span");
+    assert.equal(parts.air, 78, "AQI 30 on the 65–20 span");
+    assert.equal(parts.climate, 55, "250 days on the 140–340 span");
+    // rent $2,000 → 67; share 24% of $100k → 40; average 53.5
+    assert.equal(parts.affordability, 53.5);
+  });
+
+  test("v7: values past an anchor score 0 or 100, not beyond", () => {
+    const n = norms7([city(), city()]);
+    const { parts } = computeLivabilityFromNorms({ ...city({ medianRent: 900, aqiValue: 140, medianFamilyIncome: 40000 }), norms: n });
+    assert.equal(parts.air, 0);
+    assert.ok(parts.affordability >= 0 && parts.affordability <= 100);
+    assert.equal(FIXED_SCALES.aqiValue.max, 65);
+  });
+
+  test("v7: a missing AQI still counts as the dataset median", () => {
+    const n = norms7([city({ aqiValue: 20 }), city({ aqiValue: 40 }), city({ aqiValue: 60 })]);
+    const { parts } = computeLivabilityFromNorms({ ...city({ aqiValue: null }), norms: n });
+    assert.equal(parts.air, 56, "median 40 on the 65–20 span");
+  });
+
+  test("v6 norms (no `scales`) score exactly as before", () => {
+    const n = { ...norms7([city(), city({ safetyScore: 4, medianRent: 3000 })]) };
+    delete n.scales;
+    assert.equal(computeLivabilityFromNorms({ ...city(), norms: n }).version, "v6");
+  });
+}

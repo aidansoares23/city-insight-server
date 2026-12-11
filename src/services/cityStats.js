@@ -143,6 +143,10 @@ function computeLivabilityV0({ averages, metrics }) {
  * @returns {{ version: "v1"|"v3"|"v5"|"v6", score: number|null, parts?: object }}
  */
 function computeLivabilityFromNorms({ averages, metrics, norms, count = null }) {
+  // v7: score each part on a fixed scale (FIXED_SCALES) instead of between this
+  // dataset's best and worst city, so a city's score moves only when its own data does.
+  const fixed = norms?.scales === "fixed";
+  const scale = (key) => (fixed ? FIXED_SCALES[key] : norms?.[key]);
   const modern = Boolean(norms?.reviewPrior || norms?.rentToIncome);
   const earned = modern && Number.isFinite(norms?.aqiValue?.median);
   const reviewNorm = norms?.reviewOverall;
@@ -157,7 +161,7 @@ function computeLivabilityFromNorms({ averages, metrics, norms, count = null }) 
   }
 
   const rawSafety = toFiniteNumber(metrics?.safetyScore, NaN);
-  const safetyNorm = norms?.safetyScore;
+  const safetyNorm = scale("safetyScore");
   const safetyScore =
     Number.isFinite(rawSafety) && safetyNorm
       ? rangeScore(rawSafety, safetyNorm.min, safetyNorm.max)
@@ -166,9 +170,9 @@ function computeLivabilityFromNorms({ averages, metrics, norms, count = null }) 
   // Affordability blends what rent costs (raw rent) with what locals can afford
   // (rent as a share of median income), half each; either alone if the other is unknown.
   const rawRent = toFiniteNumber(metrics?.medianRent, NaN);
-  const rentNorm = norms?.medianRent;
+  const rentNorm = scale("medianRent");
   const share = rentShareOfIncome(metrics);
-  const shareNorm = norms?.rentToIncome;
+  const shareNorm = scale("rentToIncome");
   const affordabilityParts = [
     Number.isFinite(rawRent) && rentNorm ? rangeScoreInverted(rawRent, rentNorm.min, rentNorm.max) : null,
     share != null && shareNorm ? rangeScoreInverted(share, shareNorm.min, shareNorm.max) : null,
@@ -181,8 +185,9 @@ function computeLivabilityFromNorms({ averages, metrics, norms, count = null }) 
   // Leaving it out let the other signals stand in for it, so a city in a smoggy valley
   // with no monitor data (Visalia) ranked as if its air were as good as the rest.
   const measuredAqi = toFiniteNumber(metrics?.aqiValue, NaN);
-  const aqiNorm = norms?.aqiValue;
-  const rawAqi = measuredAqi > 0 ? measuredAqi : toFiniteNumber(aqiNorm?.median, NaN);
+  const aqiNorm = scale("aqiValue");
+  // The stand-in for a missing reading is always the dataset median.
+  const rawAqi = measuredAqi > 0 ? measuredAqi : toFiniteNumber(norms?.aqiValue?.median, NaN);
   const aqiScore =
     Number.isFinite(rawAqi) && aqiNorm
       ? rangeScoreInverted(rawAqi, aqiNorm.min, aqiNorm.max)
@@ -190,7 +195,7 @@ function computeLivabilityFromNorms({ averages, metrics, norms, count = null }) 
 
   // v6: climate, ranked by comfortable days a year. Only the v5+ blend uses it.
   const rawComfy = toFiniteNumber(metrics?.comfortableDays, NaN);
-  const comfyNorm = norms?.comfortableDays;
+  const comfyNorm = scale("comfortableDays");
   const climateScore =
     earned && Number.isFinite(rawComfy) && comfyNorm ? rangeScore(rawComfy, comfyNorm.min, comfyNorm.max) : null;
 
@@ -201,7 +206,7 @@ function computeLivabilityFromNorms({ averages, metrics, norms, count = null }) 
     { score: aqiScore,    weight: 0.10 },
   ].filter((signal) => signal.score != null);
 
-  const version = modern ? (earned ? (comfyNorm ? "v6" : "v5") : "v3") : "v1";
+  const version = modern ? (earned ? (fixed ? "v7" : comfyNorm ? "v6" : "v5") : "v3") : "v1";
   if (signals.length === 0) return { version, score: null };
 
   let score;
@@ -233,6 +238,30 @@ function computeLivabilityFromNorms({ averages, metrics, norms, count = null }) 
   };
   return { version, score, parts };
 }
+
+/**
+ * v7's fixed scales: the value that scores 0 or 100 for each part (rent, share of
+ * income and AQI are inverted: `min` scores 100). Values outside score 0 or 100.
+ * Set from the spread across our California cities in December 2026 (rounded out a
+ * little) and then frozen, so today's scores barely change but a city's score now
+ * moves only when its own data does, not when another city's does.
+ *   safety: 0 to 9 on the crime-based 0–10 score
+ *   rent: $1,300 a month scores 100, $3,400 scores 0
+ *   rent as a share of family income: 12% scores 100, 32% scores 0
+ *   air: AQI 20 scores 100, 65 scores 0
+ *   climate: 140 comfortable days a year score 0, 340 score 100
+ * If cities outside this spread are added, widen these on purpose, not by recomputing.
+ */
+const FIXED_SCALES = Object.freeze({
+  safetyScore: { min: 0, max: 9 },
+  medianRent: { min: 1300, max: 3400 },
+  rentToIncome: { min: 0.12, max: 0.32 },
+  aqiValue: { min: 20, max: 65 },
+  comfortableDays: { min: 140, max: 340 },
+});
+
+/** Whether new norms tell the scorer to use FIXED_SCALES (v7). */
+const USE_FIXED_SCALES = true;
 
 /** The review rating scale; v3 scores a city's (shrunk) average on it directly. */
 const RATING_MIN = 1;
@@ -371,6 +400,7 @@ function computeLivabilityNorms(cityDataList) {
     rentToIncome:  minMaxOrNull(shareVals),
     comfortableDays: minMaxOrNull(comfyVals),
     reviewPrior,
+    ...(USE_FIXED_SCALES ? { scales: "fixed" } : {}),
   };
 }
 
@@ -479,6 +509,7 @@ module.exports = {
   computeLivabilityFromNorms,
   computeLivability,
   computeLivabilityNorms,
+  FIXED_SCALES,
   recomputeCityLivability,
   recomputeCityLivabilityWithNorms,
 
