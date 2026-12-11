@@ -67,7 +67,7 @@ CSP (`default-src 'self'`, scripts only from self and Google sign-in, `object-sr
 ### Secrets and dependencies
 
 - No secrets in either repo or its git history (scanned 2026-12-09 and 2026-12-10). Live JS bundle checked clean. `.env.*` ignored except the example.
-- `npm audit` 2026-12-11: **0 production vulnerabilities in either repo.** The client's dev tooling had a high-severity `brace-expansion` advisory (build-time only, not shipped); fixed by `npm audit fix`.
+- `npm audit` 2026-12-11: **0 production vulnerabilities in either repo.** Client dev tooling (never shipped to visitors): `npm audit fix` cleared `brace-expansion` in eslint's tree; `sharp` (image script) and the shadcn CLI's `minimatch`/`zod` still flag and need major upgrades, left for Dependabot (client PR #40).
 - Dependabot: weekly grouped minor/patch PRs, security PRs as published (`.github/dependabot.yml`, both repos).
 - CI runs lint and tests on every PR to `main`, with a read-only token.
 
@@ -75,7 +75,7 @@ CSP (`default-src 'self'`, scripts only from self and Google sign-in, `object-sr
 
 1. **Ask log vs. privacy page.** `ai_logs` stores the user id (used for per-user spend in Admin and deleted with the account), but the privacy page said it was "not linked to your account", and records never expired. Now each record gets `expireAt` 90 days out, and the privacy page says what's true. Needs the TTL policy turned on (below).
 2. **Privacy page said "no analytics trackers"** while Vercel Web Analytics is installed. Now discloses the anonymous, cookieless visit counts (client PR #39).
-3. Admin guard test, Dependabot, client dev-dependency audit fix, stale "free tier" comment on the health route.
+3. Admin guard test, Dependabot (both repos), client dev-dependency audit fix (client PR #40), stale "free tier" comment on the health route.
 
 ## Needs a person (not code)
 
