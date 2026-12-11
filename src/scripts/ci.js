@@ -12,6 +12,7 @@ const { taskAttractions } = require("./tasks/attractions");
 const { taskSummaries } = require("./tasks/summaries");
 const { taskAirQuality } = require("./tasks/airQuality");
 const { taskPublicData } = require("./tasks/publicData");
+const { taskUserCounts } = require("./tasks/userCounts");
 const { taskRun, WEEKLY_STEPS } = require("./tasks/run");
 const { taskHistory } = require("./tasks/history");
 
@@ -234,6 +235,11 @@ program
   );
 
 program
+  .command("user-counts")
+  .description("Rebuild each user's reviewCount from the reviews (one read per review)")
+  .action((opts, cmd) => withAdmin(() => taskUserCounts({ dryRun: cmd.parent.opts().dryRun })));
+
+program
   .command("public-data")
   .description("Write climate, walkability, distance to the ocean and county (committed fixtures) into city_metrics")
   .option("--cities <slugs>", "comma-separated city ids")
@@ -251,13 +257,12 @@ program
   .description("Run an explicit pipeline (requires --steps)")
   .requiredOption(
     "--steps <list>",
-    "comma-separated steps: metrics,safety,stats,livability",
+    "comma-separated steps: metrics,safety-api,air-quality,stats,livability",
   )
   .option(
     "--cities <slugs>",
     "comma-separated city ids (for metrics/livability)",
   )
-  .option("--dir <path>", "CSV dir (for safety)", null)
   .option("--all", "all cities (for stats/livability)", false)
   .option("--city <slug>", "single city (for stats/livability)")
   .action((opts, cmd) =>
@@ -268,7 +273,6 @@ program
           .map((s) => s.trim().toLowerCase())
           .filter(Boolean),
         cities: parseCities(opts.cities),
-        dir: opts.dir ?? null,
         all: !!opts.all,
         city: opts.city ? String(opts.city).trim().toLowerCase() : null,
         dryRun: cmd.parent.opts().dryRun,

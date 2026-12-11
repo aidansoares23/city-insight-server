@@ -57,6 +57,13 @@ function invalidateCityListCache() {
   cityRowsCache.clear();
 }
 
+/** Clears every cached city list row, detail page and things-to-do list in this process. */
+function clearAllCityCaches() {
+  cityRowsCache.clear();
+  cityDetailsCache.clear();
+  cityAttractionsCache.clear();
+}
+
 /** Clears one city's cached things-to-do. Call after an admin attractions refresh. */
 function invalidateCityAttractionsCache(slug) {
   cityAttractionsCache.delete(normalizeId(slug));
@@ -264,5 +271,6 @@ module.exports = {
   invalidateCityListCache,
   invalidateCityDetailsCache,
   invalidateCityAttractionsCache,
+  clearAllCityCaches,
   warmCityListCache,
 };

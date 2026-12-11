@@ -808,7 +808,18 @@ node src/scripts/ci.js weekly-refresh
 
 - A step that can't reach its source for some cities doesn't stop the rest; the failures are listed at the end and the command exits non-zero. "No data" (no air monitor nearby, no FBI agency for the city) keeps the previous value and isn't a failure.
 - Cost on the free Firestore quota (estimated, 107 cities): a few thousand reads and about a thousand writes, well inside the daily 50k / 20k.
-- The live server caches city data for up to 6 hours (and Vercel's CDN for up to an hour), so changes reach the site within that window, or right away after a deploy.
+- The live server caches city data for up to 6 hours (and Vercel's CDN for up to an hour). After a run, press **Reload data** on the admin Data page (`POST /api/admin/data/reload`) so the server drops its copy; the CDN copy expires within the hour.
+
+---
+
+### `user-counts` — Rebuild each user's review count
+
+```bash
+node src/scripts/ci.js --dry-run user-counts
+node src/scripts/ci.js user-counts
+```
+
+The admin Users tab reads `users/{uid}.reviewCount`, which the review write path keeps current (create +1, delete or hide −1, unhide +1; a deleted account's user doc is never recreated). Run this once to fill it in for existing users, or if it ever drifts. Reads every review once.
 
 ---
 

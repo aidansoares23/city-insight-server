@@ -6,12 +6,13 @@ const { db, admin } = require("../../config/firebase");
 const { ADMIN_EMAILS, AI_ENABLED } = require("../../config/env");
 const { isAdminUser } = require("../../lib/adminAccess");
 const { revokeSessions } = require("../sessionRevocation");
-const { invalidateCitySummary, generateCitySummary, saveSummary } = require("../aiSummaryService");
+const { invalidateCitySummary, generateCitySummary, saveSummary, clearSummaryCache } = require("../aiSummaryService");
+const { invalidateReviewLists } = require("../reviewListCache");
 const { badRequest, notFound, forbidden, serviceUnavailable } = require("../../lib/errors");
 const { tsToIso } = require("../../lib/firestore");
 const { deleteReviewById, restoreReview, deleteReactionsForReview } = require("../reviewService");
 const { previewAllLivability, refreshAllLivability } = require("../livabilityRefresh");
-const { invalidateCityListCache, invalidateCityDetailsCache, invalidateCityAttractionsCache } = require("../cityService");
+const { invalidateCityListCache, invalidateCityDetailsCache, invalidateCityAttractionsCache, clearAllCityCaches } = require("../cityService");
 const { upsertCityMetrics } = require("../cityMetrics");
 const {
   recomputeCityLivability,
@@ -331,6 +332,20 @@ async function runLivability({ dryRun = true } = {}, actor) {
   return { dryRun: false, cities: cityIds.length };
 }
 
+/**
+ * Drops this server's in-memory copies of city data (list, details, things to do,
+ * summaries, review pages), so changes written outside it (the `ci` data CLI) show
+ * up on the next request instead of within 6 hours. Costs nothing until pages are
+ * visited again. Vercel's CDN may still serve its copy for up to an hour.
+ */
+async function reloadData(actor) {
+  clearAllCityCaches();
+  clearSummaryCache();
+  invalidateReviewLists();
+  await audit(actor, "data.reload", "all");
+  return { ok: true, cleared: ["city list", "city details", "things to do", "summaries", "review pages"] };
+}
+
 const RESYNC = {
   census: {
     load: () => require("../../scripts/tasks/metrics").taskMetrics,
@@ -458,9 +473,10 @@ async function refreshAttractions({ cityId } = {}, actor) {
 
 async function listUsers({ now = Date.now() } = {}) {
   const since = admin.firestore.Timestamp.fromDate(windowStart(SPEND_DAYS, now));
-  const [usersSnap, reviewsSnap, hiddenSnap, quotaSnap, logsSnap] = await Promise.all([
+  // Live review counts come from each user's `reviewCount` (kept by reviewService;
+  // `ci user-counts` rebuilds them). Hidden reviews are few, so they're tallied here.
+  const [usersSnap, hiddenSnap, quotaSnap, logsSnap] = await Promise.all([
     db.collection("users").limit(2000).get(),
-    db.collection("reviews").select("userId").get(),
     db.collection("hidden_reviews").select("userId").get(),
     db.collection("aiQuota").get(),
     db.collection("ai_logs").where("createdAt", ">=", since).select("userId", "usage").get(),
@@ -474,7 +490,6 @@ async function listUsers({ now = Date.now() } = {}) {
     }
     return m;
   };
-  const reviewCounts = tally(reviewsSnap.docs);
   const hiddenCounts = tally(hiddenSnap.docs);
   const asks = new Map();
   for (const d of logsSnap.docs) {
@@ -496,7 +511,7 @@ async function listUsers({ now = Date.now() } = {}) {
       email: u.email || null,
       picture: u.picture || null,
       createdAt: tsToIso(u.createdAt),
-      reviews: reviewCounts.get(d.id) || 0,
+      reviews: Math.max(0, Number(u.reviewCount) || 0),
       hiddenReviews: hiddenCounts.get(d.id) || 0,
       asksToday: q && now < Number(q.resetAt) ? Number(q.count) || 0 : 0,
       asks30: asks.get(d.id)?.count || 0,
@@ -542,6 +557,7 @@ async function setSuspended(uid, suspended, actor) {
 }
 
 module.exports = {
+  reloadData,
   // pure
   windowStart,
   bucketByDay,

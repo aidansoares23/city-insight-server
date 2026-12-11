@@ -44,6 +44,12 @@ function memoryDb(seed = {}) {
         get: (r) => r.get(),
         set: (r, data, opts) => { docs.set(r.path, opts?.merge ? { ...(docs.get(r.path) || {}), ...data } : data); },
         delete: (r) => { docs.delete(r.path); },
+        update: (r, data) => {
+          if (!docs.has(r.path)) throw new Error(`update of missing doc ${r.path}`);
+          const cur = { ...docs.get(r.path) };
+          for (const [k, v] of Object.entries(data)) cur[k] = v?.__inc != null ? (cur[k] || 0) + v.__inc : v;
+          docs.set(r.path, cur);
+        },
       });
     },
   };
@@ -61,7 +67,10 @@ beforeEach(() => {
     "city_metrics/fresno-ca": { safetyScore: 5 },
     "livability_config/norms": NORMS,
   });
-  setMock("src/config/firebase.js", { db, admin: { firestore: { Timestamp: { now: () => "now" } } } });
+  setMock("src/config/firebase.js", {
+    db,
+    admin: { firestore: { Timestamp: { now: () => "now" }, FieldValue: { increment: (n) => ({ __inc: n }) } } },
+  });
   setMock("src/lib/timestamps.js", { updatedTimestamp: () => ({}), serverTimestamps: () => ({}) });
   setMock("src/services/cityService.js", { invalidateCityListCache() {}, invalidateCityDetailsCache() {} });
   setMock("src/services/livabilityRefresh.js", { maybeRefreshLivability() {} });
@@ -113,6 +122,39 @@ describe("review writes keep city_stats exact", () => {
     await svc.upsertMyReviewForCity({ cityId: "fresno-ca", userId: "u1", ratings: ALL(8), comment: null });
     await assert.rejects(svc.deleteMyReviewForCity({ cityId: "fresno-ca", userId: "nobody" }), (err) => err.status === 404);
     assert.equal(stats().count, 1);
+  });
+});
+
+describe("each user's reviewCount (admin Users tab)", () => {
+  const count = (uid) => db.docs.get(`users/${uid}`)?.reviewCount;
+
+  it("goes up on a new review only, and down on delete", async () => {
+    db.docs.set("users/u1", { email: "a@example.com" });
+    await svc.upsertMyReviewForCity({ cityId: "fresno-ca", userId: "u1", ratings: ALL(8), comment: null });
+    assert.equal(count("u1"), 1);
+    await svc.upsertMyReviewForCity({ cityId: "fresno-ca", userId: "u1", ratings: ALL(6), comment: null });
+    assert.equal(count("u1"), 1, "an edit isn't a new review");
+    await svc.deleteMyReviewForCity({ cityId: "fresno-ca", userId: "u1" });
+    assert.equal(count("u1"), 0);
+  });
+
+  it("never recreates a deleted account's user doc", async () => {
+    await svc.upsertMyReviewForCity({ cityId: "fresno-ca", userId: "gone", ratings: ALL(8), comment: null });
+    assert.equal(db.docs.has("users/gone"), false);
+    await svc.deleteMyReviewForCity({ cityId: "fresno-ca", userId: "gone" });
+    assert.equal(db.docs.has("users/gone"), false);
+  });
+
+  it("an admin hide (delete) and unhide (restore) move it down and back up", async () => {
+    db.docs.set("users/u1", {});
+    await svc.upsertMyReviewForCity({ cityId: "fresno-ca", userId: "u1", ratings: ALL(8), comment: "x" });
+    const [path] = [...db.docs.keys()].filter((p) => p.startsWith("reviews/"));
+    const reviewId = path.split("/")[1];
+    const data = db.docs.get(path);
+    await svc.deleteReviewById(reviewId);
+    assert.equal(count("u1"), 0);
+    await svc.restoreReview(reviewId, data);
+    assert.equal(count("u1"), 1);
   });
 });
 

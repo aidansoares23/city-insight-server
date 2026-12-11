@@ -23,7 +23,7 @@ const STEPS_REQUIRING_SCOPE = new Set(["stats", "livability"]);
  * Returns `{ failed }`: "step:cityId" for every city a step couldn't update.
  * Valid steps: the keys of STEP_MAP (`weekly-refresh` runs metrics, safety-api, air-quality, stats, livability).
  * Steps in `STEPS_REQUIRING_SCOPE` (stats, livability) require `opts.all` or `opts.city`.
- * @param {{ steps: string[], cities?: string[]|null, dir?: string|null, all?: boolean, city?: string|null, dryRun?: boolean, verbose?: boolean }} [opts]
+ * @param {{ steps: string[], cities?: string[]|null, all?: boolean, city?: string|null, dryRun?: boolean, verbose?: boolean }} [opts]
  * @returns {Promise<void>}
  */
 async function taskRun(opts = {}) {

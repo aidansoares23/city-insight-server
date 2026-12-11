@@ -44,6 +44,11 @@ async function runLivability(req, res) {
   res.json(await adminService.runLivability({ dryRun: isDryRun(req.body) }, req.user));
 }
 
+/** POST /api/admin/data/reload — drop this server's cached city data. */
+async function reloadData(req, res) {
+  res.json(await adminService.reloadData(req.user));
+}
+
 /** POST /api/admin/data/resync  body { source: "census"|"fbi", cityId, dryRun? } */
 async function resyncCity(req, res) {
   const { source, cityId } = req.body || {};
@@ -87,6 +92,7 @@ async function setSuspended(req, res) {
 }
 
 module.exports = {
+  reloadData,
   getOverview,
   listReviews,
   hideReview,

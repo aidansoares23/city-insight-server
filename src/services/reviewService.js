@@ -29,6 +29,19 @@ function refsFor(cityId, reviewId) {
 }
 
 /**
+ * Adds `delta` to the author's `reviewCount` (the admin Users tab reads it instead of
+ * every review). Only an existing user doc is updated: recreating a deleted account's
+ * doc would drop its session cutoff (see meService). `userSnap` must be read in the
+ * transaction before any write.
+ */
+function bumpReviewCount(tx, userSnap, delta) {
+  if (!userSnap?.exists) return;
+  tx.update(userSnap.ref, { reviewCount: admin.firestore.FieldValue.increment(delta) });
+}
+
+const userRefFor = (uid) => db.collection("users").doc(String(uid));
+
+/**
  * Applies a review delta to the running city_stats and recomputes livability.
  * Pure: takes the snapshots read inside the transaction, returns the stats patch.
  */
@@ -94,10 +107,11 @@ async function upsertMyReviewForCity({
     const prevRatings = normalizeRatings(prevData.ratings);
 
     // 3–5. Aggregate state, metrics, and distribution norms.
-    const [statsSnap, metricsSnap, normsSnap] = await Promise.all([
+    const [statsSnap, metricsSnap, normsSnap, userSnap] = await Promise.all([
       tx.get(statsRef),
       tx.get(metricsRef),
       tx.get(normsRef),
+      isNew ? tx.get(userRefFor(uid)) : null,
     ]);
 
     // On create: add the full ratings. On update: add (new − old).
@@ -126,6 +140,7 @@ async function upsertMyReviewForCity({
 
     tx.set(reviewRef, reviewPatch, { merge: true });
     tx.set(statsRef, statsPatch, { merge: true });
+    if (isNew) bumpReviewCount(tx, userSnap, 1);
 
     // Response data built locally to avoid a post-transaction read.
     // createdAt is preserved from the existing doc on updates.
@@ -211,10 +226,11 @@ async function restoreReview(reviewId, data) {
         code: "REVIEW_EXISTS",
       });
     }
-    const [statsSnap, metricsSnap, normsSnap] = await Promise.all([
+    const [statsSnap, metricsSnap, normsSnap, userSnap] = await Promise.all([
       tx.get(statsRef),
       tx.get(metricsRef),
       tx.get(normsRef),
+      data.userId ? tx.get(userRefFor(data.userId)) : null,
     ]);
     const ratings = normalizeRatings(data.ratings);
     const statsPatch = nextStatsPatch({
@@ -237,6 +253,7 @@ async function restoreReview(reviewId, data) {
       isEdited,
     });
     tx.set(statsRef, statsPatch, { merge: true });
+    bumpReviewCount(tx, userSnap, 1);
   });
 
   await refreshCityIndexRow(cityId);
@@ -258,11 +275,13 @@ async function deleteReviewDoc({ cityId, reviewId }) {
       throw new AppError("Review not found", { status: 404, code: "NOT_FOUND" });
     }
     const oldRatings = normalizeRatings(reviewSnap.data()?.ratings || {});
+    const authorId = reviewSnap.data()?.userId;
 
-    const [statsSnap, metricsSnap, normsSnap] = await Promise.all([
+    const [statsSnap, metricsSnap, normsSnap, userSnap] = await Promise.all([
       tx.get(statsRef),
       tx.get(metricsRef),
       tx.get(normsRef),
+      authorId ? tx.get(userRefFor(authorId)) : null,
     ]);
 
     const statsPatch = nextStatsPatch({
@@ -276,6 +295,7 @@ async function deleteReviewDoc({ cityId, reviewId }) {
 
     tx.delete(reviewRef);
     tx.set(statsRef, statsPatch, { merge: true });
+    bumpReviewCount(tx, userSnap, -1);
   });
 
   await refreshCityIndexRow(cityId);
