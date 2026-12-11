@@ -1,7 +1,7 @@
-const { db, admin } = require("../config/firebase");
+const { db } = require("../config/firebase");
 const { computeAveragesFromStats } = require("./cityStats");
 const { getCityMetrics } = require("./cityMetrics");
-const { tsToIso, buildNextCursorFromDoc } = require("../lib/firestore");
+const { tsToIso } = require("../lib/firestore");
 const { parseLimit, toNumOrNull } = require("../lib/numbers");
 const { notFound } = require("../lib/errors");
 const { normalizeSlug: normalizeId } = require("../lib/slugs");
@@ -164,11 +164,11 @@ async function getCityBySlug(slug) {
 }
 
 /**
- * Returns full city detail: city fields, computed rating averages, external metrics,
- * livability score, and the most recent 10 reviews with a pagination cursor.
+ * Returns full city detail: city fields, computed rating averages, external metrics
+ * and livability score. Reviews come from GET /cities/:slug/reviews, cached separately.
  * Throws a 404 `AppError` if the city does not exist.
  * @param {string} slug
- * @returns {Promise<{ city: object, stats: object, metrics: object, livability: object, reviews: object[], reviewsPage: object }>}
+ * @returns {Promise<{ city: object, stats: object, metrics: object, livability: object }>}
  */
 async function getCityDetails(slug) {
   const cityId = normalizeId(slug);
@@ -179,17 +179,9 @@ async function loadCityDetails(cityId) {
   const citySnap = await db.collection("cities").doc(cityId).get();
   if (!citySnap.exists) throw cityNotFound();
 
-  const pageSize = 10;
-  const [statsSnap, metrics, reviewsSnap] = await Promise.all([
+  const [statsSnap, metrics] = await Promise.all([
     db.collection("city_stats").doc(cityId).get(),
     getCityMetrics(cityId),
-    db
-      .collection("reviews")
-      .where("cityId", "==", cityId)
-      .orderBy("createdAt", "desc")
-      .orderBy(admin.firestore.FieldPath.documentId(), "desc")
-      .limit(pageSize)
-      .get(),
   ]);
 
   const statsDoc = statsSnap.exists
@@ -207,31 +199,6 @@ async function loadCityDetails(cityId) {
     statsDoc?.livability && typeof statsDoc.livability === "object"
       ? statsDoc.livability
       : { score: null, version: "uncomputed" };
-
-  const previewLen = 160;
-  const reviews = reviewsSnap.docs.map((doc) => {
-    const data = doc.data() || {};
-    const comment = typeof data.comment === "string" ? data.comment : "";
-
-    return {
-      ratings: {
-        overall: data?.ratings?.overall ?? null,
-        safety: data?.ratings?.safety ?? null,
-        affordability: data?.ratings?.affordability ?? null,
-        walkability: data?.ratings?.walkability ?? null,
-        cleanliness: data?.ratings?.cleanliness ?? null,
-      },
-      commentPreview: comment
-        ? comment.slice(0, previewLen) +
-          (comment.length > previewLen ? "…" : "")
-        : null,
-      createdAt: tsToIso(data.createdAt),
-    };
-  });
-
-  const nextCursor = reviewsSnap.docs.length
-    ? buildNextCursorFromDoc(reviewsSnap.docs[reviewsSnap.docs.length - 1])
-    : null;
 
   const cityData = citySnap.data() || {};
   const city = {
@@ -253,8 +220,6 @@ async function loadCityDetails(cityId) {
     stats,
     metrics,
     livability,
-    reviews,
-    reviewsPage: { pageSize, nextCursor },
   };
 }
 

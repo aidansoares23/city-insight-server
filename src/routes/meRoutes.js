@@ -7,6 +7,7 @@ const {
   deleteAccount,
   listMyReviews,
   listMyFavorites,
+  getFavorite,
   addFavorite,
   removeFavorite,
   setLivabilityWeights,
@@ -25,6 +26,7 @@ router.delete("/", deleteAccount);
 router.get("/reviews", listMyReviews);
 
 router.get("/favorites", listMyFavorites);
+router.get("/favorites/:slug", getFavorite);
 router.put("/favorites/:slug", addFavorite);
 router.delete("/favorites/:slug", removeFavorite);
 

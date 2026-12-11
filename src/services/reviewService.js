@@ -145,7 +145,7 @@ async function upsertMyReviewForCity({
   await refreshCityIndexRow(cityId);
   invalidateCityListCache();
   invalidateCityDetailsCache(cityId);
-  invalidateReviewLists();
+  invalidateReviewLists(cityId);
   // Reviews shift the dataset-wide ranges; rescore everyone if they're over a day old.
   maybeRefreshLivability();
 
@@ -242,7 +242,7 @@ async function restoreReview(reviewId, data) {
   await refreshCityIndexRow(cityId);
   invalidateCityListCache();
   invalidateCityDetailsCache(cityId);
-  invalidateReviewLists();
+  invalidateReviewLists(cityId);
   return { restored: true };
 }
 
@@ -281,7 +281,7 @@ async function deleteReviewDoc({ cityId, reviewId }) {
   await refreshCityIndexRow(cityId);
   invalidateCityListCache();
   invalidateCityDetailsCache(cityId);
-  invalidateReviewLists();
+  invalidateReviewLists(cityId);
   // Reviews shift the dataset-wide ranges; rescore everyone if they're over a day old.
   maybeRefreshLivability();
 

@@ -40,6 +40,11 @@ function createTtlCache({ ttlMs, maxEntries = Infinity }) {
     entries.clear();
   }
 
+  /** Drops every entry whose key passes `test`. */
+  function deleteWhere(test) {
+    for (const key of [...entries.keys()]) if (test(key)) entries.delete(key);
+  }
+
   /**
    * Returns the cached value for `key`, or runs `loader()` once and caches its
    * result. Concurrent callers for the same key share a single loader call.
@@ -62,6 +67,7 @@ function createTtlCache({ ttlMs, maxEntries = Infinity }) {
     set,
     delete: del,
     clear,
+    deleteWhere,
     getOrLoad,
     get size() {
       return entries.size;

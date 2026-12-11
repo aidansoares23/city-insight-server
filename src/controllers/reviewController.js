@@ -78,7 +78,11 @@ async function listReviewsForCity(req, res) {
     : await reviewListCache.getOrLoad(`${cityId}:${pageSize}`, () => loadReviewPage({ cityId, pageSize, cursor }));
 
   const myReactionsMap = req.user
-    ? await reactionService.getMyReactionsForReviews({ userId: req.user.sub, reviewIds: page.reviews.map((r) => r.id) })
+    ? await reactionService.getMyReactionsForReviews({
+        userId: req.user.sub,
+        cityId,
+        reviewIds: page.reviews.map((r) => r.id),
+      })
     : new Map();
 
   const reviews = page.reviews.map((review) => ({ ...review, myReaction: myReactionsMap.get(review.id) ?? null }));

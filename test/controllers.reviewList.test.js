@@ -55,4 +55,19 @@ describe("GET /api/cities/:slug/reviews caching", () => {
     await call({ cursorId: "r1", cursorCreatedAt: "2026-01-01T00:00:00Z" });
     assert.equal(listCalls.length, 4);
   });
+
+  it("a write to another city keeps this city's page cached", async () => {
+    await call();
+    invalidateReviewLists("chico-ca");
+    await call();
+    assert.equal(listCalls.length, 1);
+    invalidateReviewLists("fresno-ca");
+    await call();
+    assert.equal(listCalls.length, 2);
+  });
+
+  it("looks up the viewer's reactions for this city", async () => {
+    await call({}, { sub: "u1" });
+    assert.deepEqual(myReactionCalls[0], { userId: "u1", cityId: "fresno-ca", reviewIds: ["r1"] });
+  });
 });

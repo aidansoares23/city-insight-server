@@ -36,22 +36,24 @@ const dbMock = {
   collection(name) {
     return {
       doc(id) { return makeDocRef(name, id); },
-      where(field, op, values) {
-        // Supports only: where("reviewId", "in", [...])
-        return {
+      where(field, op, value) {
+        // Supports where("reviewId", "in", [...]) and chained "==" filters.
+        const filters = [];
+        const query = {
+          where(f, o, v) { filters.push([f, o, v]); return query; },
           async get() {
             const col = store.get(name) ?? new Map();
             const docs = [];
             for (const data of col.values()) {
-              if (field === "reviewId" && op === "in" && values.includes(data[field])) {
-                docs.push({ data() { return { ...data }; } });
-              }
+              const match = filters.every(([f, o, v]) => (o === "in" ? v.includes(data[f]) : data[f] === v));
+              if (match) docs.push({ data() { return { ...data }; } });
             }
             return {
               forEach(fn) { docs.forEach(fn); },
             };
           },
         };
+        return query.where(field, op, value);
       },
     };
   },
@@ -162,6 +164,17 @@ describe("reactionService.deleteReaction", () => {
     assert.equal(store.get("review_reactions").has("user-1:review-1"), false);
   });
 
+  it("clears only the reaction's own city from the review cache", async () => {
+    store.get("review_reactions").set("user-1:review-1", { userId: "user-1", reviewId: "review-1", cityId: "fresno-ca", type: "helpful" });
+    const { deleteReaction } = loadService();
+    const { reviewListCache } = require("../src/services/reviewListCache");
+    reviewListCache.set("fresno-ca:10", "page");
+    reviewListCache.set("chico-ca:10", "page");
+    await deleteReaction({ userId: "user-1", reviewId: "review-1" });
+    assert.equal(reviewListCache.get("fresno-ca:10"), undefined);
+    assert.equal(reviewListCache.get("chico-ca:10"), "page");
+  });
+
   it("is idempotent when the reaction does not exist", async () => {
     const { deleteReaction } = loadService();
     // Should resolve without throwing
@@ -227,33 +240,37 @@ describe("reactionService.getMyReactionsForReviews", () => {
   beforeEach(() => {
     store = new Map([
       ["review_reactions", new Map([
-        ["user-1:r1", { reviewId: "r1", type: "helpful" }],
-        ["user-1:r3", { reviewId: "r3", type: "agree" }],
-        ["user-2:r1", { reviewId: "r1", type: "disagree" }],
+        ["user-1:r1", { userId: "user-1", cityId: "fresno-ca", reviewId: "r1", type: "helpful" }],
+        ["user-1:r3", { userId: "user-1", cityId: "fresno-ca", reviewId: "r3", type: "agree" }],
+        ["user-1:r9", { userId: "user-1", cityId: "fresno-ca", reviewId: "r9", type: "agree" }],
+        ["user-1:x1", { userId: "user-1", cityId: "chico-ca", reviewId: "x1", type: "helpful" }],
+        ["user-2:r1", { userId: "user-2", cityId: "fresno-ca", reviewId: "r1", type: "disagree" }],
       ])],
     ]);
   });
 
   it("returns empty map for empty reviewIds", async () => {
     const { getMyReactionsForReviews } = loadService();
-    const result = await getMyReactionsForReviews({ userId: "user-1", reviewIds: [] });
+    const result = await getMyReactionsForReviews({ userId: "user-1", cityId: "fresno-ca", reviewIds: [] });
     assert.equal(result.size, 0);
   });
 
   it("maps reviewId → type for the requesting user's reactions", async () => {
     const { getMyReactionsForReviews } = loadService();
-    const result = await getMyReactionsForReviews({ userId: "user-1", reviewIds: ["r1", "r2", "r3"] });
+    const result = await getMyReactionsForReviews({ userId: "user-1", cityId: "fresno-ca", reviewIds: ["r1", "r2", "r3"] });
     assert.equal(result.get("r1"), "helpful");
     assert.equal(result.has("r2"), false, "r2 has no reaction — should not appear");
     assert.equal(result.get("r3"), "agree");
+    assert.equal(result.has("r9"), false, "only the reviews asked about");
+    assert.equal(result.size, 2);
   });
 
   it("isolates reactions per user — different users see only their own", async () => {
     const { getMyReactionsForReviews } = loadService();
-    const user2Result = await getMyReactionsForReviews({ userId: "user-2", reviewIds: ["r1"] });
+    const user2Result = await getMyReactionsForReviews({ userId: "user-2", cityId: "fresno-ca", reviewIds: ["r1"] });
     assert.equal(user2Result.get("r1"), "disagree");
 
-    const user1Result = await getMyReactionsForReviews({ userId: "user-1", reviewIds: ["r1"] });
+    const user1Result = await getMyReactionsForReviews({ userId: "user-1", cityId: "fresno-ca", reviewIds: ["r1"] });
     assert.equal(user1Result.get("r1"), "helpful");
   });
 });
