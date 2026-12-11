@@ -21,6 +21,8 @@ router.delete("/reviews/:reviewId", c.deleteReview);
 
 router.post("/data/livability", c.runLivability);
 router.post("/data/resync", c.resyncCity);
+router.post("/data/summary", c.regenerateSummary);
+router.post("/data/attractions", c.refreshAttractions);
 router.get("/data/runs", c.listDataRuns);
 router.get("/data/history/:slug", c.getCityHistory);
 
