@@ -50,8 +50,8 @@ app.use(
 );
 
 // ── Health / wake-up ──────────────────────────────────────────────────────────
-// On Render's free tier the service sleeps after ~15 idle minutes; the client
-// pings this on boot to wake it. It is mounted twice: /health for Render's own
+// The client pings this on load to learn when the server is reachable (after a
+// deploy or restart). It is mounted twice: /health for Render's own
 // health check, and /api/health because the browser can only reach the API
 // through the Vercel `/api/*` rewrite. No database access and no rate limit,
 // so it answers as soon as the process is listening.

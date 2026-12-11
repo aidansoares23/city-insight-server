@@ -75,7 +75,13 @@ async function deleteSession(sessionId) {
   await db.collection(SESSIONS).doc(sessionId).delete();
 }
 
-/** Appends a full audit record (including the tool-call trace) to ai_logs. */
+/** How long an ai_logs record is kept. Firestore's TTL policy on `expireAt` deletes it after this. */
+const AUDIT_LOG_TTL_MS = 90 * 24 * 60 * 60 * 1000;
+
+/**
+ * Appends a full audit record (including the tool-call trace) to ai_logs. Records carry
+ * the user id (admin spend per user, deleted with the account) and an `expireAt` 90 days out.
+ */
 async function writeAuditLog({ query, response, toolCallTrace, sessionId, userId = null, usage = null, model = null }) {
   await db.collection(LOGS).add({
     query,
@@ -86,10 +92,12 @@ async function writeAuditLog({ query, response, toolCallTrace, sessionId, userId
     model,
     ...(usage ? { usage } : {}),
     createdAt: admin.firestore.FieldValue.serverTimestamp(),
+    expireAt: admin.firestore.Timestamp.fromMillis(Date.now() + AUDIT_LOG_TTL_MS),
   });
 }
 
 module.exports = {
+  AUDIT_LOG_TTL_MS,
   SESSION_ID_RE,
   getSession,
   saveSessionMessages,
