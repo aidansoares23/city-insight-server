@@ -16,6 +16,7 @@ const { makeReviewId } = require("../lib/reviews");
 const { AppError } = require("../lib/errors");
 const { refreshCityIndexRow } = require("./cityIndex");
 const { invalidateReviewLists } = require("./reviewListCache");
+const { deleteReportsForReview } = require("./reportService");
 
 /** Firestore refs touched by a review write for one city. */
 function refsFor(cityId, reviewId) {
@@ -192,6 +193,7 @@ async function deleteMyReviewForCity({ cityId, userId }) {
   const result = await deleteReviewDoc({ cityId, reviewId });
   // Review ids are fixed per author and city, so a later review would inherit these.
   await deleteReactionsForReview(reviewId);
+  await deleteReportsForReview(reviewId);
   return result;
 }
 

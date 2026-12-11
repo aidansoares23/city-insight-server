@@ -75,6 +75,7 @@ beforeEach(() => {
   setMock("src/services/cityService.js", { invalidateCityListCache() {}, invalidateCityDetailsCache() {} });
   setMock("src/services/livabilityRefresh.js", { maybeRefreshLivability() {} });
   fresh("src/services/cityStats.js");
+  fresh("src/services/reportService.js");
   svc = fresh("src/services/reviewService.js");
 });
 
@@ -187,5 +188,12 @@ describe("reactions follow their review", () => {
     await svc.deleteMyReviewForCity({ cityId: "fresno-ca", userId: "u1" });
     assert.equal(db.docs.has(`review_reactions/u2:${reviewId}`), false);
     assert.equal(db.docs.has("review_reactions/u2:other"), true, "other reviews' reactions stay");
+  });
+
+  it("deleting your review clears its reports too", async () => {
+    const { reviewId } = await svc.upsertMyReviewForCity({ cityId: "fresno-ca", userId: "u1", ratings: ALL(8), comment: null });
+    db.docs.set(`review_reports/u2:${reviewId}`, { reviewId, userId: "u2", reason: "spam" });
+    await svc.deleteMyReviewForCity({ cityId: "fresno-ca", userId: "u1" });
+    assert.equal(db.docs.has(`review_reports/u2:${reviewId}`), false);
   });
 });

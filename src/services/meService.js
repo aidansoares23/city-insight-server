@@ -157,6 +157,7 @@ async function deleteAccount({ userId }) {
       await Promise.allSettled(favSnap.docs.map((doc) => doc.ref.delete()));
     },
     reactions: () => deleteQueryResults(db.collection("review_reactions").where("userId", "==", uid)),
+    reports: () => deleteQueryResults(db.collection("review_reports").where("userId", "==", uid)),
     aiSessions: () => deleteQueryResults(db.collection("ai_sessions").where("userId", "==", uid)),
     // The audit log of their questions goes too (logs from before Dec 2026 carry no userId).
     aiLogs: () => deleteQueryResults(db.collection("ai_logs").where("userId", "==", uid)),
