@@ -544,11 +544,11 @@ test("computeLivabilityNorms ranges comfortable days", () => {
   test("v7: parts read straight off the anchors", () => {
     const n = norms7([city(), city()]);
     const { parts } = computeLivabilityFromNorms({ ...city(), norms: n });
-    assert.equal(parts.safety, 70);
-    assert.equal(parts.air, 70, "AQI 30 on the 0–100 EPA span");
-    assert.equal(parts.climate, Math.round((250 / 365) * 100));
-    // rent $2,000 → 60; share 24% of $100k → 70; average 65
-    assert.equal(parts.affordability, 65);
+    assert.equal(parts.safety, 78, "7 on the 0–9 span");
+    assert.equal(parts.air, 78, "AQI 30 on the 65–20 span");
+    assert.equal(parts.climate, 55, "250 days on the 140–340 span");
+    // rent $2,000 → 67; share 24% of $100k → 40; average 53.5
+    assert.equal(parts.affordability, 53.5);
   });
 
   test("v7: values past an anchor score 0 or 100, not beyond", () => {
@@ -556,13 +556,13 @@ test("computeLivabilityNorms ranges comfortable days", () => {
     const { parts } = computeLivabilityFromNorms({ ...city({ medianRent: 900, aqiValue: 140, medianFamilyIncome: 40000 }), norms: n });
     assert.equal(parts.air, 0);
     assert.ok(parts.affordability >= 0 && parts.affordability <= 100);
-    assert.equal(FIXED_SCALES.aqiValue.max, 100);
+    assert.equal(FIXED_SCALES.aqiValue.max, 65);
   });
 
   test("v7: a missing AQI still counts as the dataset median", () => {
     const n = norms7([city({ aqiValue: 20 }), city({ aqiValue: 40 }), city({ aqiValue: 60 })]);
     const { parts } = computeLivabilityFromNorms({ ...city({ aqiValue: null }), norms: n });
-    assert.equal(parts.air, 60);
+    assert.equal(parts.air, 56, "median 40 on the 65–20 span");
   });
 
   test("v6 norms (no `scales`) score exactly as before", () => {

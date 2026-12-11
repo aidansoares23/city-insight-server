@@ -242,18 +242,22 @@ function computeLivabilityFromNorms({ averages, metrics, norms, count = null }) 
 /**
  * v7's fixed scales: the value that scores 0 or 100 for each part (rent, share of
  * income and AQI are inverted: `min` scores 100). Values outside score 0 or 100.
- *   safety: the 0–10 crime-based score as is (it's already a fixed formula)
- *   rent: $1,000 a month scores 100, $3,500 scores 0
- *   rent as a share of family income: 15% scores 100, 45% scores 0
- *   air: AQI 0 scores 100, 100 (the top of EPA "Moderate") scores 0
- *   climate: the share of the year's days that are comfortable
+ * Set from the spread across our California cities in December 2026 (rounded out a
+ * little) and then frozen, so today's scores barely change but a city's score now
+ * moves only when its own data does, not when another city's does.
+ *   safety: 0 to 9 on the crime-based 0–10 score
+ *   rent: $1,300 a month scores 100, $3,400 scores 0
+ *   rent as a share of family income: 12% scores 100, 32% scores 0
+ *   air: AQI 20 scores 100, 65 scores 0
+ *   climate: 140 comfortable days a year score 0, 340 score 100
+ * If cities outside this spread are added, widen these on purpose, not by recomputing.
  */
 const FIXED_SCALES = Object.freeze({
-  safetyScore: { min: 0, max: 10 },
-  medianRent: { min: 1000, max: 3500 },
-  rentToIncome: { min: 0.15, max: 0.45 },
-  aqiValue: { min: 0, max: 100 },
-  comfortableDays: { min: 0, max: 365 },
+  safetyScore: { min: 0, max: 9 },
+  medianRent: { min: 1300, max: 3400 },
+  rentToIncome: { min: 0.12, max: 0.32 },
+  aqiValue: { min: 20, max: 65 },
+  comfortableDays: { min: 140, max: 340 },
 });
 
 /** Whether new norms tell the scorer to use FIXED_SCALES (v7). */
