@@ -79,7 +79,7 @@ CSP (`default-src 'self'`, scripts only from self and Google sign-in, `object-sr
 
 ## Needs a person (not code)
 
-- [ ] **Turn on the Firestore TTL policy** for collection `ai_logs`, field `expireAt` (Firebase console > Firestore > TTL, or `gcloud firestore fields ttls update expireAt --collection-group=ai_logs --enable-ttl`). Free to set up; TTL deletes count as normal deletes. Older records have no `expireAt`; a one-off backfill (one write per record) would cover them.
+- [ ] **Turn on the Firestore TTL policy** for collections `ai_logs` and `client_errors` (server #28), field `expireAt` (Firebase console > Firestore > TTL, or `gcloud firestore fields ttls update expireAt --collection-group=ai_logs --enable-ttl`, then the same for `client_errors`). Free to set up; TTL deletes count as normal deletes. Older records have no `expireAt`; a one-off backfill (one write per record) would cover them.
 - [ ] Decide: refuse to start in production when `SESSION_JWT_SECRET`, `REVIEW_ID_SALT` or `PROXY_SECRET` is shorter than 32 characters. Check the lengths on Render first, or the next deploy won't start.
 - [ ] Prune local `backups/` files that contain real emails.
 - [ ] Anonymity before posting publicly (repos public under a personal account, OAuth consent screen email): see LAUNCH_PLAN.
