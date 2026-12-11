@@ -119,7 +119,7 @@ async function getLivabilityNorms() {
   if (!snap.exists) return null;
   const {
     reviewOverall = null, safetyScore = null, medianRent = null, aqiValue = null,
-    rentToIncome = null, reviewPrior = null, updatedAt,
+    rentToIncome = null, reviewPrior = null, comfortableDays = null, scales = null, updatedAt,
   } = snap.data() || {};
   return {
     reviewOverall,
@@ -128,6 +128,9 @@ async function getLivabilityNorms() {
     aqiValue,
     rentToIncome,
     reviewPrior,
+    comfortableDays,
+    // "fixed" (v7): parts are scored on FIXED_SCALES, and the ranges above are only context.
+    scales,
     updatedAt: typeof updatedAt?.toDate === "function" ? updatedAt.toDate().toISOString() : null,
   };
 }
