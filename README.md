@@ -2,6 +2,10 @@
 
 REST API backend for City Insight, a platform where users discover cities, browse livability scores, and write reviews.
 
+Related docs: [`docs/SECURITY.md`](docs/SECURITY.md) (what's protected and how), [`docs/SCALING_PLAN.md`](docs/SCALING_PLAN.md) (quotas, caching, spike-day checklist). The client lives in `city-insight-client`.
+
+**Keeping this current:** when you add or change a route, a Firestore collection, an env var or a CLI command, update the matching table here in the same PR. Changes to auth, rate limits, logging or stored personal data also go in `docs/SECURITY.md`.
+
 ---
 
 ## Table of Contents
@@ -31,13 +35,15 @@ REST API backend for City Insight, a platform where users discover cities, brows
 - **Review reactions** — authenticated users can react to reviews with `helpful`, `agree`, or `disagree`; users cannot react to their own reviews
 - **Favorites** — authenticated users can save cities to a personal favorites list
 - **AI assistant (Ask)** — agentic query endpoint powered by Claude Haiku 5.5; answers natural-language questions about cities using live Firestore data via tool use; streams the answer as it is written; multi-turn conversations are saved per user and can be listed, reopened and deleted
-- **City summaries** — AI-generated 3–4 sentence city snapshots, cached; regenerated after 50+ new reviews, when reviews are removed, or when an admin hides or deletes one; resident comments go into the prompt fenced as quoted data
+- **City summaries** — AI-generated 3–4 sentence city snapshots that describe the city in words (bands such as "among the safest"), not exact numbers. Cached; rewritten at once when a review is removed or hidden, otherwise at most every 14 days and only after 5 new reviews, the review count doubling, or the city moving band on something the summary describes. Resident comments go into the prompt fenced as quoted data
 - **Attractions** — per-city "things to do" data (restaurants, attractions, outdoors, nightlife) sourced from the OpenStreetMap Overpass API; synced via the `attractions` CLI task
 - **Auth** — Google sign-in issues a signed JWT (HS256, pinned on verify) in an `httpOnly`, `SameSite=Lax` session cookie; no tokens in localStorage. Sessions can be revoked server-side: "sign out everywhere", suspension and account deletion end existing cookies
-- **Data pipelines** — admin CLI syncs Census ACS metrics (population, rent, income), fetches crime data from the FBI Crime Data Explorer API into safety scores, syncs air quality data from OpenAQ, and recomputes livability across all cities; the server also refreshes livability ranges daily after review writes
+- **Data pipelines** — admin CLI syncs Census ACS metrics (population, rent, income), fetches crime data from the FBI Crime Data Explorer API into safety scores, syncs air quality data from OpenAQ, loads committed public data (NOAA climate normals, EPA walkability, miles to the ocean, county), and recomputes livability across all cities (v6: reviews, safety, affordability, air, climate); the server also refreshes livability ranges daily after review writes
 - **Admin** — `/api/admin` for allowlisted accounts (`ADMIN_EMAILS`): site overview with AI spend and data freshness, review moderation (hide/restore/delete), dry-run-first data tools, and user management (Ask quota reset, suspension)
 - **Rate limiting and CSRF** — per-IP rate limits on all routes and auth endpoints; a transactional per-user daily Ask quota; CSRF-lite via `X-Requested-With` header on state-changing requests
 - **Request ids** — every response carries `X-Request-Id`; error bodies include it as `requestId`, and it is on the request's log line and its `error_logs` record
+- **Feedback and browser errors** — `POST /api/feedback` (the footer's Send feedback) and `POST /api/client-errors` (crashes in visitors' browsers) both land on the admin overview
+- **Caching** — public city GETs send `Vercel-CDN-Cache-Control`, so Vercel's CDN serves repeat requests without reaching Render or Firestore; the city list is one `city_index` document instead of a read per city; in-memory TTL caches cover details, summaries, things to do and the first page of reviews
 
 ---
 
@@ -87,15 +93,20 @@ src/
 │   │   └── usage.js        # Token usage → estimated cost; daily totals in ai_usage_daily
 │   ├── admin/
 │   │   ├── adminService.js # Overview, review moderation, data tools, users (all audited)
+│   │   ├── clientErrorLog.js # Browser error reports (client_errors), deduped and write-capped
+│   │   ├── dataHistory.js  # A city's recent data changes for Admin > History
 │   │   ├── errorLog.js     # Rate-capped 5xx log for the admin overview
 │   │   └── suspension.js   # Cached suspended-user set (users + suspended_users)
 │   ├── aiSummaryService.js # City snapshot generation + caching (exact-slug, deduped)
+│   ├── cityIndex.js        # The whole city list as one city_index document (1 read, not ~321)
 │   ├── cityMetrics.js      # Objective metrics with pipeline ownership model
 │   ├── cityService.js      # City list/search/sort, details, attractions
-│   ├── cityStats.js        # Aggregation math, livability formulas (v0 fallback, v3), norms
+│   ├── cityStats.js        # Aggregation math, livability formulas (v0 fallback, v1–v6), norms
+│   ├── feedbackService.js  # Send feedback: validation, 200/day site-wide ceiling
 │   ├── livabilityRefresh.js # Recompute ranges + rescore every city; daily refresh; norms read
 │   ├── meService.js        # Profile, review history, favorites, account deletion
 │   ├── reactionService.js  # Review reactions
+│   ├── reviewListCache.js  # First page of each city's reviews, cleared by writes in this process
 │   ├── reviewService.js    # Review upsert/delete with atomic stats recomputation
 │   ├── sessionRevocation.js # Per-user session cutoff (sign out everywhere, suspension, deleted accounts)
 │   └── *Service.js         # External API clients used by the admin CLI (Census, FBI, OpenAQ, Overpass)
@@ -112,9 +123,13 @@ src/
 │   └── validateSlug.js     # router.param handler: normalize :slug, 404 malformed ones
 ├── lib/                    # Small helpers with no Firestore reads or writes
 │   ├── adminAccess.js      # isAdminUser(user, allowlist)
+│   ├── cacheHeaders.js     # Browser + Vercel CDN cache headers for public GETs
+│   ├── coastline.js        # Miles to the ocean
 │   ├── errors.js           # AppError + badRequest/notFound/… helpers, sendError for middleware
 │   ├── ids.js              # isDocId: safe Firestore document ids
+│   ├── livabilityWeights.js # Balanced weights and personal ("Your fit") weight validation
 │   ├── firestore.js        # Timestamp + cursor helpers
+│   ├── history.js          # Short per-document change history + data_runs
 │   ├── meta.js             # Namespaced metadata builder for metrics pipelines
 │   ├── numbers.js          # toNumOrNull, clamp, rangeScore, …
 │   ├── objects.js          # isPlainObject
@@ -127,7 +142,7 @@ src/
     ├── seedEmulator.js     # npm run dev:seed: copies production into the local emulator
     ├── restoreEmulatorFromBackups.js # npm run dev:restore: rebuilds it from ../backups, no prod reads
     ├── lib/                # initAdmin, safetyCalibration
-    └── tasks/              # metrics, safety(-api), air-quality, stats, livability, attractions, summaries, run
+    └── tasks/              # metrics, safety-api, air-quality, public-data, stats, livability, attractions, summaries, history, run
 
 test/                       # Node built-in test runner; Firestore/Anthropic mocked via require.cache
 ```
@@ -137,24 +152,31 @@ test/                       # Node built-in test runner; Firestore/Anthropic moc
 | Collection                      | Key                                      | Contents                                                                                                       |
 | ------------------------------- | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
 | `cities`                        | slug                                     | Name, state, lat/lng, tagline, description, highlights                                                         |
-| `city_stats`                    | slug                                     | Review count, rating sums, livability score                                                                    |
-| `city_metrics`                  | slug                                     | Population, median rent, median household income, safety score, AQI value                                    |
+| `city_stats`                    | slug                                     | Review count, rating sums, livability score and its parts; subcollection `history` keeps the last 5 livability changes |
+| `city_metrics`                  | slug                                     | Census (population, median rent, household and family income), safety, air (AQI, PM2.5), public data (walk index, miles to the ocean, county, NOAA climate: summer high, winter low, comfortable/warm/hot/rainy days). Each field belongs to one pipeline (`OWNERS` in `services/cityMetrics.js`) |
 | `city_metrics/{slug}/snapshots` | auto-id                                  | Immutable audit log written by each pipeline run: pipeline name, syncedAt, prevValues, newValues, changed flag |
 | `city_attractions`              | slug                                     | Things-to-do data per city: attractions, restaurants, outdoors, nightlife; written by `attractions` task       |
-| `city_summaries`                | slug                                     | Cached AI-generated city snapshots (3–4 sentences); regenerated after 50+ new reviews                         |
+| `city_summaries`                | slug                                     | Cached AI city snapshots with what they were written from (review count, bands) and the previous version; see "City summaries" above for when they're rewritten |
+| `city_index`                    | `rows`                                   | Every city's list row in one document, so the city list costs 1 read. Rebuilt when it's missing or its version changes (about 321 reads) |
 | `livability_config`             | `norms`                                  | Dataset-wide min/max per signal (reviewOverall, safetyScore, medianRent, rentToIncome, aqiValue) plus `reviewPrior` (site-wide mean rating); written by `livability --all` and the server's daily refresh, read by every review transaction |
 | `hidden_reviews`                | review id                                | Reviews an admin hid: off the site and out of the stats, restorable. Deleted with the author's account |
 | `admin_actions`                 | auto                                     | Audit log of every admin change (who, what, when)                                                              |
 | `error_logs`                    | auto                                     | Recent 5xx errors for the admin overview (path, code, message, `requestId`, `userId`; at most 20 writes a minute)                     |
+| `client_errors`                 | auto                                     | Browser error reports: page, message, top of the stack, source, build. No IP or account. `expireAt` 30 days (Firestore TTL policy) |
+| `feedback`                      | auto                                     | Send feedback messages: text, page, optional contact and details, whether the sender was signed in (not who) |
+| `data_runs`                     | auto                                     | One document per data sync run listing what it changed (last 20 kept) |
+| `aiQuota`                       | Google `sub`                             | Ask questions used today, for the per-user daily limit |
 | `ai_usage_daily`                | `YYYY-MM-DD` (UTC)                       | Claude calls, tokens and estimated cost per day, split by feature (`ask`, `summary`)                          |
 | `reviews`                       | HMAC-SHA-256(key=salt, msg=userId:cityId) | Ratings, comment, timestamps                                                                                   |
 | `review_reactions`              | `{userId}:{reviewId}`                    | Reaction type (helpful/agree/disagree), reviewer and review IDs, timestamps                                    |
 | `suspended_users`               | Google `sub`                             | `{ suspendedAt, suspendedBy }` for each suspended account. Kept when the account is deleted, so deleting and signing up again doesn't lift a suspension |
 | `users`                         | Google `sub`                             | Profile data from Google; subcollection `favorites` stores saved city slugs; `sessionsValidAfter` (ms) ends sessions issued before it; `suspended` set by admins |
 | `ai_sessions`                   | UUID                                     | A user's Ask conversation: `messages` (max 40, trimmed oldest first), `title` (first question), `userId`, `createdAt`, `lastActiveAt`, `turnCount` |
-| `ai_logs`                       | auto-id                                  | Ask audit log: raw query, final response, tool call trace, `userId`, `model`, token `usage` + estimated cost, timestamp |
+| `ai_logs`                       | auto-id                                  | Ask audit log: raw query, final response, tool call trace, `userId`, `model`, token `usage` + estimated cost, timestamp. Deleted with the account; `expireAt` 90 days (Firestore TTL policy) |
 
 **Composite indexes** live in `firestore.indexes.json` (exported from the live project): reviews by city newest-first, and a user's reviews by last update. Everything else uses Firestore's automatic single-field indexes. To apply them to a new project: `firebase deploy --only firestore:indexes --project <id>`.
+
+**TTL policies:** `ai_logs` and `client_errors` carry an `expireAt` timestamp. Firestore deletes them only once a TTL policy on that field is turned on (Firebase console > Firestore > TTL); see `docs/SECURITY.md`.
 
 **Security rules** (`firestore.rules`) deny all direct access. Only the server's Admin SDK, which bypasses rules, reaches the database; browsers and the public REST API with the project id get nothing. Deploy with `firebase deploy --only firestore:rules --project <id>`.
 
@@ -283,6 +305,9 @@ openssl rand -hex 32   # use once for SESSION_JWT_SECRET, once for REVIEW_ID_SAL
 | `DEV_AUTH_BYPASS`               | No               | `true` to skip Google auth locally. Localhost-only; hard-blocked in prod    |
 | `AI_ENABLED`                    | No (def true)    | `false` to disable the `/api/ai` endpoints without removing the API key     |
 | `FIRESTORE_EMULATOR_HOST`       | No               | Firestore emulator address; set for you by `npm run dev` (leave unset in `.env`) |
+| `PROXY_SECRET`                  | Yes in prod      | Shared secret the Vercel middleware sends as `X-CI-Proxy-Secret`; only requests carrying it may set the visitor IP for rate limiting. Same value on Vercel and Render (rollout: client `docs/PROXY_SECRET.md`) |
+| `AI_DAILY_USER_LIMIT`           | No (def 10)      | Ask questions per signed-in user per UTC day                                |
+| `AI_DAILY_BUDGET_USD`           | No (def 2)       | Site-wide estimated Claude spend per UTC day; Ask and summary writing pause when reached. `0` turns it off |
 | `TRUST_PROXY_HOPS`              | No (def 1)       | Proxies in front of the app in prod; decides `req.ip` for rate limiting. See `config/env.js` before raising it |
 
 ---
@@ -393,12 +418,15 @@ Malformed city slugs (anything not matching `^[a-z0-9-]{3,50}$` after lowercasin
 | Scope                                          | Limit                          | Response               |
 | ---------------------------------------------- | ------------------------------ | ---------------------- |
 | General API                                    | 300 req / 15 min per IP        | `429 RATE_LIMITED`     |
-| Auth endpoints (`/api/auth/*`)                 | 20 req / 15 min per IP         | `429 RATE_LIMITED`     |
+| Sign-in (`POST /api/auth/login`)               | 20 req / 15 min per IP         | `429 RATE_LIMITED`     |
 | AI endpoints (`/api/ai/*`)                     | 20 req / 15 min per IP         | `429 RATE_LIMITED`     |
 | City AI summaries (`GET /api/cities/:slug/summary`) | 60 req / 15 min per IP    | `429 RATE_LIMITED`     |
-| Per-user daily AI quota (`POST /api/ai/query`) | 50 queries / day (resets midnight UTC) | `429 DAILY_AI_LIMIT` |
+| Feedback (`POST /api/feedback`)                | 5 req / 15 min per IP, 200 / day site-wide | `429 RATE_LIMITED` |
+| Browser errors (`POST /api/client-errors`)     | 10 req / 15 min per IP         | `429 RATE_LIMITED`     |
+| Per-user daily AI quota (`POST /api/ai/query`) | `AI_DAILY_USER_LIMIT` (default 10) / day, resets midnight UTC | `429 DAILY_AI_LIMIT` |
+| Site-wide AI spend                             | `AI_DAILY_BUDGET_USD` (default $2) / day | Ask and summaries pause |
 
-Rate-limited responses include a `Retry-After` header (seconds). The client should back off and retry after that interval.
+Rate-limited responses include a `Retry-After` header (seconds). The client should back off and retry after that interval. Limits key on the visitor's real IP (see `clientIp` in `middleware/rateLimiter.js` and `PROXY_SECRET`), and live in memory, so a restart resets them.
 
 **For contributors — how errors propagate:**
 
@@ -448,7 +476,7 @@ Login creates `users/{sub}` if needed. On every authenticated request the sessio
 | `GET`  | `/api/cities/:slug`             | —    | Basic city info                                                  |
 | `GET`  | `/api/cities/:slug/details`     | —    | Full details: stats, metrics, recent reviews                     |
 | `GET`  | `/api/cities/:slug/attractions` | —    | Things to do: restaurants, attractions, outdoors, nightlife      |
-| `GET`  | `/api/cities/:slug/summary`     | —    | AI-generated city snapshot (cached; regenerates after 50 reviews)|
+| `GET`  | `/api/cities/:slug/summary`     | —    | AI-generated city snapshot (cached; see "City summaries" above)  |
 
 **List query params:**
 
@@ -570,13 +598,17 @@ Signed-in users whose verified email is on `ADMIN_EMAILS` only (everyone else ge
 
 | Method & path                          | What it does |
 | -------------------------------------- | ------------ |
-| `GET /overview`                        | Totals, users/reviews/Ask per day (14 days), AI spend (30 days, estimated), data freshness per source, last 20 server errors, last 10 admin actions |
+| `GET /overview`                        | Totals, users/reviews/Ask per day (14 days), AI spend (30 days, estimated), data freshness per source, last 20 server errors, last 20 browser errors, last 20 feedback messages, last 10 admin actions |
 | `GET /reviews?q=&cityId=&limit=`       | Newest reviews (or a search over comment, city and author) with the author's name and email, plus hidden reviews |
 | `POST /reviews/:id/hide`               | Takes a review off the site and out of the city's stats and livability; keeps a copy in `hidden_reviews` |
 | `POST /reviews/:id/unhide`             | Restores a hidden review exactly as it was (`409 REVIEW_EXISTS` if the author has written a new one since) |
 | `DELETE /reviews/:id`                  | Deletes a live or hidden review for good, with its reactions |
 | `POST /data/livability` `{ dryRun }`   | Dry run (the default) lists every score that would change; `dryRun: false` refreshes the ranges and rescores all cities |
-| `POST /data/resync` `{ source, cityId, dryRun }` | Re-fetches one city from `census` or `fbi`. Dry run (default) returns the field changes and the resulting livability; otherwise saves them and rescores the city |
+| `POST /data/resync` `{ source, cityId, dryRun }` | Re-fetches one city from `census`, `fbi` or `air`. Dry run (default) returns the field changes and the resulting livability; otherwise saves them and rescores the city |
+| `POST /data/summary` `{ cityId }`      | Rewrites the city's AI summary now; returns before and after (one paid call) |
+| `POST /data/attractions` `{ cityId }`  | Re-fetches the city's things to do from OpenStreetMap |
+| `GET /data/runs`                       | Recent data sync runs from `data_runs` |
+| `GET /data/history/:slug`              | The city's recent metric, livability, things-to-do and summary changes |
 | `GET /users`                           | Every user with review count, Ask questions today and in 30 days, Ask cost, suspended and admin flags |
 | `POST /users/:uid/quota-reset`         | Clears the user's daily Ask count |
 | `POST /users/:uid/suspend` `{ suspended }` | Suspending also ends the user's current sessions. Suspended users can sign in again and read but get `403 ACCOUNT_SUSPENDED` on reviews, reactions and Ask. Admins and yourself can't be suspended |
@@ -589,7 +621,9 @@ Signed-in users whose verified email is on `ADMIN_EMAILS` only (everyone else ge
 | `PATCH`  | `/api/me`                 | Required | Update profile (display name)              |
 | `DELETE` | `/api/me`                 | Required | Permanently delete the account: reviews, favorites, reactions, Ask chats and logs, quota, hidden reviews, profile |
 | `GET`    | `/api/me/reviews`         | Required | All reviews by current user                |
+| `PUT`    | `/api/me/livability-weights` | Required | Save "Your fit" weights `{ weights: { reviews, safety, affordability, air, climate } }`, or `null` to go back to balanced |
 | `GET`    | `/api/me/favorites`       | Required | List saved favorite cities                 |
+| `GET`    | `/api/me/favorites/:slug` | Required | Whether one city is saved (one read)       |
 | `PUT`    | `/api/me/favorites/:slug` | Required | Add a city to favorites (idempotent; `404 CITY_NOT_FOUND` for unknown cities) |
 | `DELETE` | `/api/me/favorites/:slug` | Required | Remove a city from favorites (idempotent)  |
 
@@ -612,6 +646,17 @@ Signed-in users whose verified email is on `ADMIN_EMAILS` only (everyone else ge
   ]
 }
 ```
+
+---
+
+### Feedback and browser errors
+
+| Method | Path                 | Auth     | Description |
+| ------ | -------------------- | -------- | ----------- |
+| `POST` | `/api/feedback`      | Optional | `{ message, page?, contact?, kind?, impact?, steps?, device? }` -> `201`. Stored without the account; only whether the sender was signed in |
+| `POST` | `/api/client-errors` | —        | `{ message, stack?, page?, source?, build? }` -> `204`, kept or not. Sent by the client's error reporter (production builds). Per instance, the same page + message is written at most once an hour, and at most 10 a minute and 200 a day |
+
+Both need the `X-Requested-With` header. Query strings are stripped from `page`.
 
 ---
 
@@ -787,13 +832,31 @@ No API key needed — the Overpass API is free and public.
 
 ---
 
+### `public-data` — Climate, walkability, ocean distance, county
+
+Writes committed fixtures into `city_metrics` (no network calls): NOAA 1991–2020 climate normals (`src/scripts/data/cityClimate.json`), the EPA walkability index, miles to the ocean and county. Run `livability --all` afterwards so climate counts in the scores.
+
+```bash
+node src/scripts/ci.js public-data
+node src/scripts/ci.js public-data --cities "redding-ca"
+```
+
+### `summaries` — Write AI city summaries
+
+Generates summaries for cities that have none or whose summary is stale; `--force` rewrites them anyway. Each one is a paid Claude call (about $0.0003 on Haiku) and counts toward `AI_DAILY_BUDGET_USD`.
+
+```bash
+node src/scripts/ci.js summaries --cities "san-luis-obispo-ca"
+node src/scripts/ci.js summaries --cities "san-luis-obispo-ca" --force
+```
+
 ### `run` — Orchestrate multiple steps
 
 ```bash
 node src/scripts/ci.js run --steps "metrics,safety-api,stats,livability" --all
 ```
 
-Supported step names: `metrics`, `safety-api`, `safety` (legacy), `air-quality`, `stats`, `livability`, `attractions`.
+Supported step names: `metrics`, `safety-api`, `air-quality`, `stats`, `livability` (`stats` and `livability` need `--all` or `--city`). Things to do, public data and summaries have their own commands.
 
 ---
 
