@@ -9,6 +9,30 @@ const { AppError, badRequest } = require("../lib/errors");
  */
 const MAX_MESSAGE = 2000;
 const MAX_CONTACT = 200;
+const MAX_STEPS = 2000;
+
+/** The optional "Add details" choices. Anything else is dropped, not rejected. */
+const KINDS = new Set(["bug", "data", "idea", "other"]);
+const IMPACTS = new Set(["minor", "annoying", "blocking"]);
+
+/**
+ * The optional details a sender chose to add, cleaned. Unknown or malformed values
+ * are dropped rather than refused: the message is what matters.
+ * Device info is only ever sent when the sender ticks the box.
+ */
+function cleanDetails({ kind, impact, steps, device } = {}) {
+  const out = {};
+  if (KINDS.has(kind)) out.kind = kind;
+  if (IMPACTS.has(impact)) out.impact = impact;
+  const stepsText = typeof steps === "string" ? steps.trim().slice(0, MAX_STEPS) : "";
+  if (stepsText) out.steps = stepsText;
+  if (device && typeof device === "object") {
+    const browser = typeof device.browser === "string" ? device.browser.trim().slice(0, 300) : "";
+    const viewport = typeof device.viewport === "string" && /^\d{2,5}x\d{2,5}$/.test(device.viewport) ? device.viewport : "";
+    if (browser || viewport) out.device = { browser: browser || null, viewport: viewport || null };
+  }
+  return out;
+}
 /**
  * Site-wide ceiling per UTC day, on top of the per-IP limit: a cheap backstop if many
  * IPs spam the form. Per process, so it resets on restart, which is fine for a backstop.
@@ -27,7 +51,7 @@ function takeDailySlot(now = new Date()) {
 }
 
 /** Validates and stores one piece of feedback. Returns its id. */
-async function submitFeedback({ message, page, contact, signedIn = false } = {}) {
+async function submitFeedback({ message, page, contact, details, signedIn = false } = {}) {
   const text = typeof message === "string" ? message.trim() : "";
   if (text.length < 3) throw badRequest("Please write a few words.");
   if (text.length > MAX_MESSAGE) throw badRequest(`Please keep it under ${MAX_MESSAGE} characters.`);
@@ -39,6 +63,7 @@ async function submitFeedback({ message, page, contact, signedIn = false } = {})
     message: text,
     page: path.startsWith("/") ? path : null,
     contact: reachAt || null,
+    ...cleanDetails(details),
     signedIn: signedIn === true,
     createdAt: admin.firestore.FieldValue.serverTimestamp(),
   });

@@ -32,6 +32,27 @@ describe("feedbackService.submitFeedback", () => {
     assert.equal(added[0][1].contact, null);
   });
 
+  it("keeps optional details only when they're valid", async () => {
+    await svc.submitFeedback({
+      message: "map is cut off",
+      details: { kind: "bug", impact: "annoying", steps: "  open Redding on my phone ", device: { browser: "Firefox 140 / iOS", viewport: "390x844" } },
+    });
+    const doc = added[0][1];
+    assert.equal(doc.kind, "bug");
+    assert.equal(doc.impact, "annoying");
+    assert.equal(doc.steps, "open Redding on my phone");
+    assert.deepEqual(doc.device, { browser: "Firefox 140 / iOS", viewport: "390x844" });
+  });
+
+  it("drops unknown or malformed details instead of refusing the message", async () => {
+    await svc.submitFeedback({
+      message: "hello there",
+      details: { kind: "<script>", impact: "extreme", steps: "   ", device: { viewport: "huge" } },
+    });
+    const doc = added[0][1];
+    for (const field of ["kind", "impact", "steps", "device"]) assert.equal(field in doc, false, field);
+  });
+
   it("stops at the site-wide daily ceiling", async () => {
     for (let i = 0; i < svc.MAX_PER_DAY; i++) await svc.submitFeedback({ message: "hello there" });
     await assert.rejects(svc.submitFeedback({ message: "one too many" }), (e) => e.status === 429 && e.code === "FEEDBACK_BUSY");
