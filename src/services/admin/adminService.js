@@ -3,7 +3,8 @@
  * Every change an admin makes is recorded in `admin_actions`.
  */
 const { db, admin } = require("../../config/firebase");
-const { ADMIN_EMAILS, AI_ENABLED } = require("../../config/env");
+const { ADMIN_EMAILS } = require("../../config/env");
+const { getAiSettings, setAiSettings: saveAiSettings, isAiFeatureEnabled } = require("../aiSettings");
 const { isAdminUser } = require("../../lib/adminAccess");
 const { revokeSessions } = require("../sessionRevocation");
 const { invalidateCitySummary, generateCitySummary, saveSummary, clearSummaryCache } = require("../aiSummaryService");
@@ -493,13 +494,27 @@ async function resyncCity({ source, cityId, dryRun = true } = {}, actor) {
  */
 async function regenerateSummary({ cityId } = {}, actor) {
   const slug = await existingCitySlug(cityId);
-  if (!AI_ENABLED) throw serviceUnavailable("AI summaries are currently disabled.", "AI_DISABLED");
+  if (!(await isAiFeatureEnabled("summaries"))) {
+    throw serviceUnavailable("City summaries are switched off. Turn them on in Overview first.", "AI_DISABLED");
+  }
   const cachedSnap = await db.collection("city_summaries").doc(slug).get();
   const cached = cachedSnap.exists ? cachedSnap.data() : null;
   const result = await generateCitySummary(slug);
   await saveSummary(slug, result, cached);
   await audit(actor, "data.summary", slug);
   return { cityId: slug, before: cached?.summary ?? null, after: result.summary };
+}
+
+/** The AI switches as saved, what's on now, and whether the env flag overrides them. */
+async function getAiSettingsForAdmin() {
+  return getAiSettings({ withSaved: true });
+}
+
+/** Turns Ask and/or city summaries on or off, e.g. `{ ask: false }`. */
+async function setAiSettings(patch, actor) {
+  await saveAiSettings(patch);
+  await audit(actor, "settings.ai", "ai", patch);
+  return getAiSettings({ withSaved: true });
 }
 
 /** Re-fetches one city's things to do from OpenStreetMap and saves them. Returns per-category counts. */
@@ -621,6 +636,8 @@ module.exports = {
   runLivability,
   resyncCity,
   regenerateSummary,
+  getAiSettingsForAdmin,
+  setAiSettings,
   refreshAttractions,
   listUsers,
   resetAskQuota,

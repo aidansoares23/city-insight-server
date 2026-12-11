@@ -39,7 +39,8 @@ async function getCityAttractions(req, res) {
 /** GET /api/cities/:slug/summary — cached AI snapshot, regenerated when stale. */
 async function getCitySummary(req, res) {
   const result = await getOrGenerateSummary(req.params.slug);
-  setPublicCache(res, "long");
+  // An empty answer may fill in soon (AI back on, or a retry works): don't keep it long.
+  setPublicCache(res, result.summary ? "long" : "short");
   res.json(result);
 }
 
