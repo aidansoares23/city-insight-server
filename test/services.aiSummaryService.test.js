@@ -34,9 +34,9 @@ function load({ docs = {}, aiEnabled = true, modelImpl, rows = [] } = {}) {
     AI_MODEL: "test-model",
     firstText: (r) => String(r.text ?? "").trim(),
     isRefusal: (r) => r?.stop_reason === "refusal",
-    async createMessage() {
+    async createMessage(req) {
       calls.model += 1;
-      if (modelImpl) return modelImpl();
+      if (modelImpl) return modelImpl(req);
       await new Promise((r) => setTimeout(r, 5));
       return { text: " A fine city. " };
     },
@@ -61,8 +61,15 @@ function load({ docs = {}, aiEnabled = true, modelImpl, rows = [] } = {}) {
   return { svc: require("../src/services/aiSummaryService"), writes, calls };
 }
 
-const SJ_INPUTS = { livability: 60, safety: 7, rent: 2800, population: 970000 };
 const SJ_ROW = { id: "san-jose-ca", livabilityScore: 60, safetyScore: 7, medianRent: 2800, population: 970000 };
+const OTHERS = [
+  { id: "a-ca", livabilityScore: 50, safetyScore: 5, medianRent: 1500, population: 40000 },
+  { id: "b-ca", livabilityScore: 70, safetyScore: 8, medianRent: 2000, population: 120000 },
+  { id: "c-ca", livabilityScore: 55, safetyScore: 6, medianRent: 3200, population: 300000 },
+];
+const ROWS = [SJ_ROW, ...OTHERS];
+const DAY = 24 * 60 * 60 * 1000;
+const at = (msAgo) => ({ toMillis: () => Date.now() - msAgo });
 
 describe("aiSummaryService.getOrGenerateSummary", () => {
   it("404s for a city that doesn't exist, without calling the model", async () => {
@@ -73,32 +80,95 @@ describe("aiSummaryService.getOrGenerateSummary", () => {
   });
 
   it("returns a fresh-enough cached summary without calling the model", async () => {
-    const { svc, calls } = load({
+    const { svc } = load();
+    const inputs = svc.summaryInputs(SJ_ROW, ROWS);
+    const { svc: svc2, calls } = load({
       docs: {
         "cities/san-jose-ca": { name: "San Jose" },
-        "city_summaries/san-jose-ca": { summary: "Cached.", reviewCountAtGeneration: 10, inputs: SJ_INPUTS },
+        "city_summaries/san-jose-ca": { summary: "Cached.", reviewCountAtGeneration: 10, inputs, generatedAt: at(30 * DAY) },
         "city_stats/san-jose-ca": { count: 12 },
       },
-      rows: [SJ_ROW],
+      rows: ROWS,
     });
-    const result = await svc.getOrGenerateSummary("san-jose-ca");
+    const result = await svc2.getOrGenerateSummary("san-jose-ca");
     assert.equal(result.summary, "Cached.");
     assert.equal(result.fresh, false);
     assert.equal(calls.model, 0);
   });
 
-  it("rewrites a summary when a number it quotes has moved (a data refresh)", async () => {
+  it("replaces a summary written in the old number-quoting style once", async () => {
     const { svc, calls } = load({
       docs: {
         "cities/san-jose-ca": { name: "San Jose" },
-        "city_summaries/san-jose-ca": { summary: "Cached.", reviewCountAtGeneration: 10, inputs: SJ_INPUTS },
+        "city_summaries/san-jose-ca": {
+          summary: "Old style.",
+          reviewCountAtGeneration: 10,
+          inputs: { livability: 60, safety: 7, rent: 2800, population: 970000 },
+          generatedAt: at(DAY),
+        },
         "city_stats/san-jose-ca": { count: 10 },
       },
-      rows: [{ ...SJ_ROW, safetyScore: 5.6 }],
+      rows: ROWS,
     });
     const result = await svc.getOrGenerateSummary("san-jose-ca");
     assert.equal(result.summary, "A fine city.");
     assert.equal(calls.model, 1);
+  });
+
+  it("rewrites once a city changes band, but not before the summary is 14 days old", async () => {
+    const { svc } = load();
+    const inputs = svc.summaryInputs(SJ_ROW, ROWS);
+    // Every other city now safer than San Jose: it drops from the middle to the bottom third.
+    const saferElsewhere = ROWS.map((r) => (r.id === "san-jose-ca" ? r : { ...r, safetyScore: 9 + Math.random() / 2 }));
+    assert.notDeepEqual(svc.summaryInputs(SJ_ROW, saferElsewhere), inputs);
+
+    const fresh = load({
+      docs: {
+        "cities/san-jose-ca": {},
+        "city_summaries/san-jose-ca": { summary: "Cached.", reviewCountAtGeneration: 10, inputs, generatedAt: at(3 * DAY) },
+        "city_stats/san-jose-ca": { count: 10 },
+      },
+      rows: saferElsewhere,
+    });
+    assert.equal((await fresh.svc.getOrGenerateSummary("san-jose-ca")).summary, "Cached.");
+    assert.equal(fresh.calls.model, 0);
+
+    const old = load({
+      docs: {
+        "cities/san-jose-ca": {},
+        "city_summaries/san-jose-ca": { summary: "Cached.", reviewCountAtGeneration: 10, inputs, generatedAt: at(20 * DAY) },
+        "city_stats/san-jose-ca": { count: 10 },
+      },
+      rows: saferElsewhere,
+    });
+    assert.equal((await old.svc.getOrGenerateSummary("san-jose-ca")).summary, "A fine city.");
+    assert.equal(old.calls.model, 1);
+  });
+
+  it("ignores small data moves that keep the city in the same band", async () => {
+    const { svc } = load();
+    const nudged = ROWS.map((r) => (r.id === "san-jose-ca" ? { ...r, safetyScore: 7.2, medianRent: 2850 } : r));
+    assert.deepEqual(svc.summaryInputs(nudged[0], nudged), svc.summaryInputs(SJ_ROW, ROWS));
+  });
+
+  it("rewrites at once when reviews were removed, even if recent", async () => {
+    const { svc } = load();
+    const cached = { reviewCountAtGeneration: 10, inputs: svc.summaryInputs(SJ_ROW, ROWS), generatedAt: at(DAY) };
+    assert.equal(svc.shouldRegenerate(cached, 9), true);
+    assert.equal(svc.shouldRegenerate(cached, 14), false); // new reviews wait for the 14 days
+    assert.equal(svc.shouldRegenerate({ ...cached, generatedAt: at(15 * DAY) }, 15), true);
+  });
+
+  it("asks the model for words, not numbers", async () => {
+    let prompt = "";
+    const { svc } = load({
+      rows: ROWS,
+      modelImpl: (req) => ((prompt = req.messages[0].content), { text: "Calm." }),
+    });
+    await svc.generateCitySummary("san-jose-ca");
+    assert.match(prompt, /Do not include any numbers/);
+    assert.match(prompt, /safer than most|about average for safety|less safe than most/);
+    assert.doesNotMatch(prompt, /2,800|970,000|\/100/);
   });
 
   it("generates, trims and saves when nothing is cached", async () => {
