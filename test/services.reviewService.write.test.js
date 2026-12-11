@@ -146,6 +146,50 @@ describe("answers and connection", () => {
   });
 });
 
+describe("tags and life stage", () => {
+  const counts = () => stats().tagCounts;
+  const write = (userId, tags, extra = {}) =>
+    svc.upsertMyReviewForCity({ cityId: "fresno-ca", userId, ratings: ALL(7), comment: null, tags, ...extra });
+
+  it("count per city on create, move on edit, and drop on delete", async () => {
+    await write("u1", ["carNeeded", "hotSummers"], { lifeStage: "family" });
+    await write("u2", ["carNeeded"]);
+    assert.equal(counts().carNeeded, 2);
+    assert.equal(counts().hotSummers, 1);
+    assert.equal(counts().foggy, 0, "every known tag is written, so merges can't keep stale counts");
+
+    await write("u1", ["carNeeded", "greatFood"]);
+    assert.equal(counts().hotSummers, 0, "untagged on edit");
+    assert.equal(counts().greatFood, 1);
+    assert.equal(counts().carNeeded, 2, "kept on edit counts once");
+
+    await svc.deleteMyReviewForCity({ cityId: "fresno-ca", userId: "u2" });
+    assert.equal(counts().carNeeded, 1);
+  });
+
+  it("are stored on the review and survive hide + unhide", async () => {
+    const r = await write("u1", ["walkable"], { lifeStage: "student" });
+    assert.deepEqual(r.review.tags, ["walkable"]);
+    assert.equal(r.review.lifeStage, "student");
+    const reviewId = r.reviewId;
+    const data = db.docs.get(`reviews/${reviewId}`);
+    await svc.deleteReviewById(reviewId);
+    assert.equal(counts().walkable, 0);
+    await svc.restoreReview(reviewId, data);
+    assert.equal(counts().walkable, 1);
+    assert.equal(db.docs.get(`reviews/${reviewId}`).lifeStage, "student");
+  });
+
+  it("old reviews without tags edit and delete cleanly", async () => {
+    const { reviewId } = await write("u1", undefined);
+    db.docs.set(`reviews/${reviewId}`, { ...db.docs.get(`reviews/${reviewId}`), tags: undefined });
+    await write("u1", ["foggy"]);
+    assert.equal(counts().foggy, 1);
+    await svc.deleteMyReviewForCity({ cityId: "fresno-ca", userId: "u1" });
+    assert.equal(counts().foggy, 0);
+  });
+});
+
 describe("each user's reviewCount (admin Users tab)", () => {
   const count = (uid) => db.docs.get(`users/${uid}`)?.reviewCount;
 

@@ -10,6 +10,7 @@ const {
   computeAverages,
   normalizeFlatCityMetrics,
   computeLivability,
+  applyTagDelta,
 } = require("./cityStats");
 
 const { makeReviewId } = require("../lib/reviews");
@@ -44,8 +45,9 @@ const userRefFor = (uid) => db.collection("users").doc(String(uid));
 /**
  * Applies a review delta to the running city_stats and recomputes livability.
  * Pure: takes the snapshots read inside the transaction, returns the stats patch.
+ * `addedTags` / `removedTags` move the per-city tag counts the same way.
  */
-function nextStatsPatch({ cityId, statsSnap, metricsSnap, normsSnap, deltaCount, applySums }) {
+function nextStatsPatch({ cityId, statsSnap, metricsSnap, normsSnap, deltaCount, applySums, addedTags = [], removedTags = [] }) {
   const prevStats = statsSnap.exists ? statsSnap.data() || {} : {};
   const nextCount = Math.max(0, Number(prevStats.count ?? 0) + deltaCount);
   const nextSums = applySums(normalizeRatings(prevStats.sums));
@@ -60,6 +62,7 @@ function nextStatsPatch({ cityId, statsSnap, metricsSnap, normsSnap, deltaCount,
     cityId,
     count: nextCount,
     sums: nextSums,
+    tagCounts: applyTagDelta(prevStats.tagCounts, addedTags, removedTags),
     livability: computeLivability({ averages, metrics, norms, count: nextCount }),
     ...updatedTimestamp(),
   };
@@ -91,6 +94,8 @@ async function upsertMyReviewForCity({
   comment,
   answers = null,
   connection = null,
+  tags = [],
+  lifeStage = null,
 }) {
   const uid = String(userId).trim();
   const reviewId = makeReviewId(uid, cityId);
@@ -127,6 +132,8 @@ async function upsertMyReviewForCity({
       normsSnap,
       deltaCount: isNew ? 1 : 0,
       applySums: (sums) => addRatings(sums, deltaRatings),
+      addedTags: tags,
+      removedTags: prevData.tags ?? [],
     });
 
     const now = admin.firestore.Timestamp.now();
@@ -137,6 +144,8 @@ async function upsertMyReviewForCity({
       comment,
       answers,
       connection,
+      tags,
+      lifeStage,
       ...(isNew
         ? { createdAt: now, updatedAt: now, isEdited: false }
         : { updatedAt: now, isEdited: true }),
@@ -155,6 +164,8 @@ async function upsertMyReviewForCity({
       comment,
       answers,
       connection,
+      tags,
+      lifeStage,
       createdAt: isNew ? now : (prevData.createdAt ?? now),
       updatedAt: now,
       isEdited: !isNew,
@@ -246,9 +257,10 @@ async function restoreReview(reviewId, data) {
       normsSnap,
       deltaCount: 1,
       applySums: (sums) => addRatings(sums, ratings),
+      addedTags: data.tags ?? [],
     });
     const {
-      userId, comment = null, answers = null, connection = null,
+      userId, comment = null, answers = null, connection = null, tags = [], lifeStage = null,
       createdAt = null, updatedAt = null, isEdited = false,
     } = data;
     const now = admin.firestore.Timestamp.now();
@@ -259,6 +271,8 @@ async function restoreReview(reviewId, data) {
       comment,
       answers,
       connection,
+      tags,
+      lifeStage,
       createdAt: createdAt ?? now,
       updatedAt: updatedAt ?? now,
       isEdited,
@@ -286,6 +300,7 @@ async function deleteReviewDoc({ cityId, reviewId }) {
       throw new AppError("Review not found", { status: 404, code: "NOT_FOUND" });
     }
     const oldRatings = normalizeRatings(reviewSnap.data()?.ratings || {});
+    const oldTags = reviewSnap.data()?.tags ?? [];
     const authorId = reviewSnap.data()?.userId;
 
     const [statsSnap, metricsSnap, normsSnap, userSnap] = await Promise.all([
@@ -302,6 +317,7 @@ async function deleteReviewDoc({ cityId, reviewId }) {
       normsSnap,
       deltaCount: -1,
       applySums: (sums) => subRatings(sums, oldRatings),
+      removedTags: oldTags,
     });
 
     tx.delete(reviewRef);
