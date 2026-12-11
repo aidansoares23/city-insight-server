@@ -39,7 +39,7 @@ Related docs: [`docs/SECURITY.md`](docs/SECURITY.md) (what's protected and how),
 - **Attractions** — per-city "things to do" data (restaurants, attractions, outdoors, nightlife) sourced from the OpenStreetMap Overpass API; synced via the `attractions` CLI task
 - **Auth** — Google sign-in issues a signed JWT (HS256, pinned on verify) in an `httpOnly`, `SameSite=Lax` session cookie; no tokens in localStorage. Sessions can be revoked server-side: "sign out everywhere", suspension and account deletion end existing cookies
 - **Data pipelines** — admin CLI syncs Census ACS metrics (population, rent, income), fetches crime data from the FBI Crime Data Explorer API into safety scores, syncs air quality data from OpenAQ, loads committed public data (NOAA climate normals, EPA walkability, miles to the ocean, county), and recomputes livability across all cities (v6: reviews, safety, affordability, air, climate); the server also refreshes livability ranges daily after review writes
-- **Admin** — `/api/admin` for allowlisted accounts (`ADMIN_EMAILS`): site overview with AI spend and data freshness, review moderation (hide/restore/delete), dry-run-first data tools, and user management (Ask quota reset, suspension)
+- **Admin** — `/api/admin` for allowlisted accounts (`ADMIN_EMAILS`): site overview with AI spend and data freshness, review moderation (reports, hide/restore/delete), dry-run-first data tools, and user management (Ask quota reset, suspension)
 - **Rate limiting and CSRF** — per-IP rate limits on all routes and auth endpoints; a transactional per-user daily Ask quota; CSRF-lite via `X-Requested-With` header on state-changing requests
 - **Request ids** — every response carries `X-Request-Id`; error bodies include it as `requestId`, and it is on the request's log line and its `error_logs` record
 - **Feedback and browser errors** — `POST /api/feedback` (the footer's Send feedback) and `POST /api/client-errors` (crashes in visitors' browsers) both land on the admin overview
@@ -169,6 +169,7 @@ test/                       # Node built-in test runner; Firestore/Anthropic moc
 | `ai_usage_daily`                | `YYYY-MM-DD` (UTC)                       | Claude calls, tokens and estimated cost per day, split by feature (`ask`, `summary`)                          |
 | `reviews`                       | HMAC-SHA-256(key=salt, msg=userId:cityId) | Ratings, comment, optional answers, connection, tags and life stage, timestamps                                |
 | `review_reactions`              | `{userId}:{reviewId}`                    | Reaction type (helpful/agree/disagree), reviewer and review IDs, timestamps                                    |
+| `review_reports`                | `{userId}:{reviewId}`                    | A report on a review: reason, optional note, reporter, review and city IDs. Cleared when an admin hides, deletes or dismisses, or the author deletes the review; deleted with the reporter's account |
 | `suspended_users`               | Google `sub`                             | `{ suspendedAt, suspendedBy }` for each suspended account. Kept when the account is deleted, so deleting and signing up again doesn't lift a suspension |
 | `users`                         | Google `sub`                             | Profile data from Google; subcollection `favorites` stores saved city slugs; `sessionsValidAfter` (ms) ends sessions issued before it; `suspended` set by admins |
 | `ai_sessions`                   | UUID                                     | A user's Ask conversation: `messages` (max 40, trimmed oldest first), `title` (first question), `userId`, `createdAt`, `lastActiveAt`, `turnCount` |
@@ -549,6 +550,7 @@ Cache-Control: `public, max-age=300, stale-while-revalidate=600`.
 | `GET`    | `/api/cities/:slug/reviews/:reviewId`             | —        | Single review by ID          |
 | `PUT`    | `/api/cities/:slug/reviews/:reviewId/reactions/:type` | Required | Add or change a reaction |
 | `DELETE` | `/api/cities/:slug/reviews/:reviewId/reactions`   | Required | Remove your reaction         |
+| `POST`   | `/api/cities/:slug/reviews/:reviewId/report`      | Required | Report a review: `{ reason, note? }`, reason one of `spam`, `offensive`, `personalInfo`, `notAboutCity`, `other`; note up to 300 characters. One report per person per review (again = update); not your own (403); 10 per 15 min per visitor. Reports never hide a review by themselves |
 
 **Review payload** (POST):
 
@@ -607,11 +609,13 @@ Signed-in users whose verified email is on `ADMIN_EMAILS` only (everyone else ge
 
 | Method & path                          | What it does |
 | -------------------------------------- | ------------ |
-| `GET /overview`                        | Totals, users/reviews/Ask per day (14 days), AI spend (30 days, estimated), data freshness per source, last 20 server errors, last 20 browser errors, last 20 feedback messages, last 10 admin actions |
+| `GET /overview`                        | Totals (including open reports), users/reviews/Ask per day (14 days), AI spend (30 days, estimated), data freshness per source, last 20 server errors, last 20 browser errors, last 20 feedback messages, last 10 admin actions |
 | `GET /reviews?q=&cityId=&limit=`       | Newest reviews (or a search over comment, city and author) with the author's name and email, plus hidden reviews |
 | `POST /reviews/:id/hide`               | Takes a review off the site and out of the city's stats and livability; keeps a copy in `hidden_reviews` |
 | `POST /reviews/:id/unhide`             | Restores a hidden review exactly as it was (`409 REVIEW_EXISTS` if the author has written a new one since) |
-| `DELETE /reviews/:id`                  | Deletes a live or hidden review for good, with its reactions |
+| `DELETE /reviews/:id`                  | Deletes a live or hidden review for good, with its reactions and reports |
+| `GET /reports`                         | Reported reviews, most reported first: count, reasons, notes, and the review (live, hidden, or `null` if its author deleted it). Hiding or deleting a review clears its reports |
+| `POST /reports/:id/dismiss`            | Clears a review's reports and keeps the review |
 | `POST /data/livability` `{ dryRun }`   | Dry run (the default) lists every score that would change; `dryRun: false` refreshes the ranges and rescores all cities |
 | `POST /data/resync` `{ source, cityId, dryRun }` | Re-fetches one city from `census`, `fbi` or `air`. Dry run (default) returns the field changes and the resulting livability; otherwise saves them and rescores the city |
 | `POST /data/summary` `{ cityId }`      | Rewrites the city's AI summary now; returns before and after (one paid call) |
@@ -628,7 +632,7 @@ Signed-in users whose verified email is on `ADMIN_EMAILS` only (everyone else ge
 | -------- | ------------------------- | -------- | ------------------------------------------ |
 | `GET`    | `/api/me`                 | Required | Current user profile                       |
 | `PATCH`  | `/api/me`                 | Required | Update profile (display name)              |
-| `DELETE` | `/api/me`                 | Required | Permanently delete the account: reviews, favorites, reactions, Ask chats and logs, quota, hidden reviews, profile |
+| `DELETE` | `/api/me`                 | Required | Permanently delete the account: reviews, favorites, reactions, reports, Ask chats and logs, quota, hidden reviews, profile |
 | `GET`    | `/api/me/reviews`         | Required | All reviews by current user                |
 | `PUT`    | `/api/me/livability-weights` | Required | Save "Your fit" weights `{ weights: { reviews, safety, affordability, air, climate } }`, or `null` to go back to balanced |
 | `GET`    | `/api/me/favorites`       | Required | List saved favorite cities                 |

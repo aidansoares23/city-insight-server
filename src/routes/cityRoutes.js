@@ -15,10 +15,11 @@ const {
   getReviewByIdForCity,
 } = require("../controllers/reviewController");
 const { upsertReaction, deleteReaction } = require("../controllers/reactionController");
+const { reportReview } = require("../controllers/reportController");
 const { requireAuth } = require("../middleware/requireAuth");
 const { optionalAuth } = require("../middleware/optionalAuth");
 const { validateSlugParam } = require("../middleware/validateSlug");
-const { summaryLimiter } = require("../middleware/rateLimiter");
+const { summaryLimiter, reportLimiter } = require("../middleware/rateLimiter");
 const { rejectSuspended } = require("../middleware/rejectSuspended");
 const { isDocId } = require("../lib/ids");
 const { notFound } = require("../lib/errors");
@@ -48,6 +49,7 @@ router.delete("/:slug/reviews/me", requireAuth, deleteMyReviewForCity);
 // Reactions — also before "/:reviewId".
 router.put("/:slug/reviews/:reviewId/reactions/:type", requireAuth, rejectSuspended, upsertReaction);
 router.delete("/:slug/reviews/:reviewId/reactions", requireAuth, deleteReaction);
+router.post("/:slug/reviews/:reviewId/report", reportLimiter, requireAuth, rejectSuspended, reportReview);
 
 router.get("/:slug/reviews/:reviewId", getReviewByIdForCity);
 

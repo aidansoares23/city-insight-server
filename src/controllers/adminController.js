@@ -39,6 +39,16 @@ async function deleteReview(req, res) {
   res.json(await adminService.deleteReview(idParam(req, "reviewId"), req.user));
 }
 
+/** GET /api/admin/reports — reported reviews, most reported first. */
+async function listReports(req, res) {
+  res.json(await adminService.listReports());
+}
+
+/** POST /api/admin/reports/:reviewId/dismiss — clear a review's reports, keep the review. */
+async function dismissReports(req, res) {
+  res.json(await adminService.dismissReports(idParam(req, "reviewId"), req.user));
+}
+
 /** POST /api/admin/data/livability  body { dryRun? } */
 async function runLivability(req, res) {
   res.json(await adminService.runLivability({ dryRun: isDryRun(req.body) }, req.user));
@@ -98,6 +108,8 @@ module.exports = {
   hideReview,
   unhideReview,
   deleteReview,
+  listReports,
+  dismissReports,
   runLivability,
   resyncCity,
   regenerateSummary,

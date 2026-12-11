@@ -72,6 +72,9 @@ const aiLimiter = perIpLimiter(20);
 // City summaries can trigger a paid AI generation on a cache miss.
 const summaryLimiter = perIpLimiter(60);
 
+// Reporting a review: a few per visitor is plenty.
+const reportLimiter = perIpLimiter(10);
+
 // Browser error reports: the client sends at most five per page load.
 const clientErrorLimiter = perIpLimiter(10);
 
@@ -105,4 +108,4 @@ async function userAiQuotaMiddleware(req, res, next) {
   }
 }
 
-module.exports = { clientErrorLimiter, apiLimiter, authLimiter, aiLimiter, summaryLimiter, feedbackLimiter, userAiQuotaMiddleware, clientIp };
+module.exports = { clientErrorLimiter, apiLimiter, authLimiter, aiLimiter, summaryLimiter, feedbackLimiter, reportLimiter, userAiQuotaMiddleware, clientIp };
