@@ -54,6 +54,19 @@ describe("requireAdmin", () => {
   });
 });
 
+describe("admin router", () => {
+  it("runs the admin guard before every route", () => {
+    const router = require("../src/routes/adminRoutes");
+    const [auth, gate] = requireAdmin;
+    const firstRoute = router.stack.findIndex((layer) => layer.route);
+    const guards = router.stack.slice(0, firstRoute).map((layer) => layer.handle);
+    assert.ok(firstRoute > 0, "router has routes");
+    assert.ok(guards.includes(auth) && guards.includes(gate), "requireAuth and the allowlist check come first");
+    // No route is mounted on a second router that could skip the guard.
+    assert.ok(router.stack.every((layer) => layer.route || guards.includes(layer.handle) || layer.name !== "router"));
+  });
+});
+
 describe("AI usage cost", () => {
   it("prices Haiku 5.5 per million tokens, cache reads at a tenth", () => {
     // 10K fresh input ($0.001) + 10K cached ($0.0001) + 2K output ($0.001)
