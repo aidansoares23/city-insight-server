@@ -89,6 +89,8 @@ async function upsertMyReviewForCity({
   userId,
   ratings,
   comment,
+  answers = null,
+  connection = null,
 }) {
   const uid = String(userId).trim();
   const reviewId = makeReviewId(uid, cityId);
@@ -133,6 +135,8 @@ async function upsertMyReviewForCity({
       cityId,
       ratings: normalizedRatings,
       comment,
+      answers,
+      connection,
       ...(isNew
         ? { createdAt: now, updatedAt: now, isEdited: false }
         : { updatedAt: now, isEdited: true }),
@@ -149,6 +153,8 @@ async function upsertMyReviewForCity({
       cityId,
       ratings: normalizedRatings,
       comment,
+      answers,
+      connection,
       createdAt: isNew ? now : (prevData.createdAt ?? now),
       updatedAt: now,
       isEdited: !isNew,
@@ -241,13 +247,18 @@ async function restoreReview(reviewId, data) {
       deltaCount: 1,
       applySums: (sums) => addRatings(sums, ratings),
     });
-    const { userId, comment = null, createdAt = null, updatedAt = null, isEdited = false } = data;
+    const {
+      userId, comment = null, answers = null, connection = null,
+      createdAt = null, updatedAt = null, isEdited = false,
+    } = data;
     const now = admin.firestore.Timestamp.now();
     tx.set(reviewRef, {
       userId,
       cityId,
       ratings,
       comment,
+      answers,
+      connection,
       createdAt: createdAt ?? now,
       updatedAt: updatedAt ?? now,
       isEdited,
