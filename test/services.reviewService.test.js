@@ -29,7 +29,6 @@ function loadReviewService(dbMock) {
     assertSumsNonNegative: () => {},
     computeAverages: () => ({}),
     normalizeFlatCityMetrics: () => ({}),
-    computeLivabilityV0: () => ({ score: 75 }),
     computeLivability: () => ({ score: 75 }),
   });
 

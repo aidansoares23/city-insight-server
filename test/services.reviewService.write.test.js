@@ -57,7 +57,7 @@ function memoryDb(seed = {}) {
 }
 
 const ALL = (n) => ({ safety: n, affordability: n, walkability: n, cleanliness: n, overall: n });
-const NORMS = { reviewPrior: { mean: 6, weight: 5 }, safetyScore: { min: 0, max: 10 } };
+const NORMS = { scales: "fixed", reviewPrior: { mean: 6, weight: 5 }, safetyScore: { min: 0, max: 10 } };
 
 let db;
 let svc;
@@ -87,10 +87,11 @@ describe("review writes keep city_stats exact", () => {
     assert.equal(r.created, true);
     assert.equal(stats().count, 1);
     assert.deepEqual(stats().sums, ALL(8));
-    // Safety 5/10 -> 50. Rating 8 shrunk with 5 x 6 -> 6.33 -> 59 (each part is rounded).
-    // Weights 0.45 and 0.30 renormalized: (59 x 0.45 + 50 x 0.30) / 0.75 = 55.4 -> 55.
-    assert.equal(stats().livability.version, "v3");
-    assert.equal(stats().livability.score, 55);
+    // Safety 5 on the fixed 0–9 scale -> 56. Rating 8 on 1–10 -> 78 (parts are rounded),
+    // and one review earns 1/6 of its 9/20 share (climate has no data, so it leaves the
+    // total): 7.5%. 78 x 0.075 + 56 x 0.925 = 57.65 -> 58.
+    assert.equal(stats().livability.version, "v7");
+    assert.equal(stats().livability.score, 58);
   });
 
   it("edit: applies only the difference, count unchanged, marked edited", async () => {
@@ -108,7 +109,7 @@ describe("review writes keep city_stats exact", () => {
     await svc.deleteMyReviewForCity({ cityId: "fresno-ca", userId: "u1" });
     assert.equal(stats().count, 0);
     assert.deepEqual(stats().sums, ALL(0));
-    assert.equal(stats().livability.score, 50, "safety alone once no reviews are left");
+    assert.equal(stats().livability.score, 56, "safety alone once no reviews are left");
   });
 
   it("rejects a review for a city that doesn't exist, writing nothing", async () => {
