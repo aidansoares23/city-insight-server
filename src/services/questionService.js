@@ -99,7 +99,8 @@ async function updateCityQuestions(cityId, mutate) {
     const [citySnap, snap] = await Promise.all([tx.get(cityRef), tx.get(docRef)]);
     if (!citySnap.exists) throw new AppError("City not found", { status: 404, code: "CITY_NOT_FOUND" });
     const questions = snap.exists ? structuredClone(snap.data()?.questions ?? []) : [];
-    const out = mutate(questions);
+    // `mutate` may read more inside the transaction, and may queue writes after its reads.
+    const out = await mutate(questions, tx);
     tx.set(docRef, {
       cityId,
       questions,
@@ -137,7 +138,7 @@ async function askQuestion({ cityId, userId, text }) {
 async function answerQuestion({ cityId, questionId, userId, text, connection }) {
   const clean = cleanText(text, ANSWER_MAX, "Answer");
   const conn = cleanConnection(connection);
-  return updateCityQuestions(cityId, (questions) => {
+  return updateCityQuestions(cityId, async (questions, tx) => {
     const q = questions.find((x) => x.id === questionId);
     if (!q) throw new AppError("Question not found", { status: 404, code: "NOT_FOUND" });
     if (q.userId === userId) {
@@ -151,10 +152,45 @@ async function answerQuestion({ cityId, questionId, userId, text, connection }) 
       if (q.answers.length >= MAX_ANSWERS_PER_QUESTION) {
         throw new AppError("This question has all the answers it can take", { status: 409, code: "ANSWERS_FULL" });
       }
+      // Tell the asker: their account shows a "new answers" marker. Only an existing
+      // user doc is updated (a deleted account's doc must not come back).
+      const askerSnap = q.userId ? await tx.get(db.collection("users").doc(String(q.userId))) : null;
       q.answers.push({ id: newId(), text: clean, connection: conn, userId, createdAtMs: Date.now() });
+      if (askerSnap?.exists) tx.update(askerSnap.ref, { unreadAnswers: admin.firestore.FieldValue.increment(1) });
     }
     return toPublicQuestion(q);
   });
+}
+
+/**
+ * The user's own questions (with all their answers) and the answers they wrote to
+ * others, newest first, across every city: one read per city they've posted in.
+ */
+async function listUserQuestions(userId) {
+  const snap = await db.collection(COLLECTION).where("participants", "array-contains", userId).get();
+  const asked = [];
+  const answered = [];
+  for (const doc of snap.docs) {
+    const cityId = doc.id;
+    for (const q of doc.data()?.questions ?? []) {
+      if (q.userId === userId) asked.push({ cityId, ...toPublicQuestion(q), sortMs: q.createdAtMs });
+      const mine = (q.answers ?? []).find((a) => a.userId === userId);
+      if (mine) {
+        answered.push({
+          cityId,
+          questionId: q.id,
+          question: q.text,
+          answer: mine.text,
+          otherAnswers: (q.answers?.length ?? 1) - 1,
+          createdAt: new Date(mine.createdAtMs).toISOString(),
+          sortMs: mine.createdAtMs,
+        });
+      }
+    }
+  }
+  const newest = (a, b) => b.sortMs - a.sortMs;
+  const strip = ({ sortMs: _sortMs, ...rest }) => rest;
+  return { asked: asked.sort(newest).map(strip), answered: answered.sort(newest).map(strip) };
 }
 
 /**
@@ -187,6 +223,7 @@ module.exports = {
   askQuestion,
   answerQuestion,
   deleteUserQuestions,
+  listUserQuestions,
   participantsOf,
   questionCache,
 };

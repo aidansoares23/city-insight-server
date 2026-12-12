@@ -9,6 +9,7 @@ const { forgetUser } = require("./sessionRevocation");
 const { SUSPENDED_COLLECTION } = require("./admin/suspension");
 const { parseLivabilityWeights } = require("../lib/livabilityWeights");
 const { deleteUserQuestions } = require("./questionService");
+const { fetchAllCityRows } = require("./cityService");
 
 /**
  * Creates or updates the authenticated user's Firestore document from their JWT claims.
@@ -184,7 +185,7 @@ async function deleteAccount({ userId }) {
 /**
  * Returns all cities favorited by `userId`, ordered by most recently added.
  * @param {{ userId: string }} options
- * @returns {Promise<{ cityId: string, createdAt: string|null }[]>}
+ * @returns {Promise<{ cityId: string, createdAt: string|null, savedAs: object|null }[]>}
  */
 async function listMyFavorites({ userId }) {
   const uid = String(userId || "").trim();
@@ -201,6 +202,7 @@ async function listMyFavorites({ userId }) {
   return snap.docs.map((d) => ({
     cityId: d.id,
     createdAt: tsToIso(d.data()?.createdAt),
+    savedAs: d.data()?.savedAs ?? null,
   }));
 }
 
@@ -234,7 +236,10 @@ async function addFavorite({ userId, citySlug }) {
   const ref = db.collection("users").doc(uid).collection("favorites").doc(slug);
   const snap = await ref.get();
   if (!snap.exists) {
-    await ref.set({ cityId: slug, ...serverTimestamps() });
+    // What the city looked like when saved, so Account can say what's changed since.
+    const row = (await fetchAllCityRows()).find((r) => r.id === slug);
+    const savedAs = row ? { reviewCount: row.reviewCount ?? 0, medianRent: row.medianRent ?? null } : null;
+    await ref.set({ cityId: slug, savedAs, ...serverTimestamps() });
   }
   return { cityId: slug };
 }

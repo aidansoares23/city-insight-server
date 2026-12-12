@@ -1,4 +1,8 @@
 const meService = require("../services/meService");
+const personalService = require("../services/personalService");
+const { listUserQuestions } = require("../services/questionService");
+const { normalizeSlug, isValidSlug } = require("../lib/slugs");
+const { badRequest } = require("../lib/errors");
 const { ADMIN_EMAILS } = require("../config/env");
 const { isAdminUser } = require("../lib/adminAccess");
 const { parseLimit } = require("../lib/numbers");
@@ -6,7 +10,7 @@ const { parseLimit } = require("../lib/numbers");
 /** The user fields the client needs; internal ones (who suspended them, the session cutoff) stay server-side. */
 const PUBLIC_USER_FIELDS = [
   "uid", "email", "displayName", "displayNameCustomized", "picture", "emailVerified",
-  "suspended", "livabilityWeights", "createdAt", "updatedAt",
+  "suspended", "livabilityWeights", "homeCity", "interests", "unreadAnswers", "createdAt", "updatedAt",
 ];
 function publicUser(user) {
   return Object.fromEntries(PUBLIC_USER_FIELDS.filter((k) => user?.[k] !== undefined).map((k) => [k, user[k]]));
@@ -71,7 +75,35 @@ async function setLivabilityWeights(req, res) {
   res.json({ ok: true, livabilityWeights: weights });
 }
 
+/** PUT /api/me/home-city — { slug | null } */
+async function setHomeCity(req, res) {
+  const raw = req.body?.slug;
+  const slug = raw == null || raw === "" ? null : normalizeSlug(raw);
+  if (slug != null && (typeof raw !== "string" || !isValidSlug(slug))) throw badRequest("Invalid city", "VALIDATION_ERROR");
+  res.json({ ok: true, homeCity: await personalService.setHomeCity({ userId: req.user.sub, slug }) });
+}
+
+/** PUT /api/me/interests — { interests: string[] } */
+async function setInterests(req, res) {
+  res.json({ ok: true, interests: await personalService.setInterests({ userId: req.user.sub, interests: req.body?.interests }) });
+}
+
+/** GET /api/me/questions — `{ asked, answered }` across every city. */
+async function listMyQuestions(req, res) {
+  res.json(await listUserQuestions(req.user.sub));
+}
+
+/** POST /api/me/questions/seen — clears the new-answers marker. */
+async function markAnswersSeen(req, res) {
+  await personalService.markAnswersSeen({ userId: req.user.sub });
+  res.json({ ok: true });
+}
+
 module.exports = {
+  setHomeCity,
+  setInterests,
+  listMyQuestions,
+  markAnswersSeen,
   setLivabilityWeights,
   getMe,
   listMyReviews,

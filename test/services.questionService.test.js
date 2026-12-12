@@ -12,7 +12,7 @@ function memoryDb(seed = {}) {
     path,
     id: path.split("/")[1],
     async get() {
-      return { id: path.split("/")[1], exists: docs.has(path), data: () => structuredClone(docs.get(path)) };
+      return { id: path.split("/")[1], exists: docs.has(path), data: () => structuredClone(docs.get(path)), ref: ref(path) };
     },
   });
   return {
@@ -23,15 +23,23 @@ function memoryDb(seed = {}) {
         where: (field, _op, value) => ({
           async get() {
             const found = [...docs.keys()].filter((p) => p.startsWith(`${name}/`) && docs.get(p)[field]?.includes(value));
-            return { size: found.length, docs: found.map((p) => ({ id: p.split("/")[1] })) };
+            return { size: found.length, docs: found.map((p) => ({ id: p.split("/")[1], data: () => structuredClone(docs.get(p)) })) };
           },
         }),
       };
     },
     async runTransaction(fn) {
       const writes = [];
-      const out = await fn({ get: (r) => r.get(), set: (r, data) => writes.push([r.path, data]) });
-      for (const [path, data] of writes) docs.set(path, structuredClone(data));
+      const out = await fn({
+        get: (r) => r.get(),
+        set: (r, data) => writes.push([r.path, () => data]),
+        update: (r, patch) => writes.push([r.path, () => {
+          const cur = { ...docs.get(r.path) };
+          for (const [k, v] of Object.entries(patch)) cur[k] = v?.increment != null ? (cur[k] ?? 0) + v.increment : v;
+          return cur;
+        }]),
+      });
+      for (const [path, make] of writes) docs.set(path, structuredClone(make()));
       return out;
     },
   };
@@ -41,7 +49,7 @@ let db;
 let svc;
 beforeEach(() => {
   db = memoryDb({ "cities/fresno-ca": { name: "Fresno" } });
-  setMock("src/config/firebase.js", { db, admin: { firestore: { FieldValue: { serverTimestamp: () => "ts" } } } });
+  setMock("src/config/firebase.js", { db, admin: { firestore: { FieldValue: { serverTimestamp: () => "ts", increment: (n) => ({ increment: n }) } } } });
   svc = fresh("src/services/questionService.js");
   svc.questionCache.clear();
 });
@@ -120,5 +128,36 @@ describe("deleteUserQuestions", () => {
     assert.deepEqual(list.map((q) => q.text), ["Theirs?"]);
     assert.equal(list[0].answers.length, 0);
     assert.deepEqual(db.docs.get("city_questions/fresno-ca").participants, ["stays"]);
+  });
+});
+
+describe("new answers for the asker", () => {
+  it("counts new answers on the asker's account, not edits", async () => {
+    db.docs.set("users/asker", { uid: "asker" });
+    const q = await ask("asker");
+    await answer("local", q.id, "First.");
+    await answer("local", q.id, "Edited.");
+    await answer("other", q.id, "Second.");
+    assert.equal(db.docs.get("users/asker").unreadAnswers, 2);
+  });
+
+  it("doesn't recreate a deleted asker's user doc", async () => {
+    const q = await ask("gone");
+    await answer("local", q.id);
+    assert.equal(db.docs.has("users/gone"), false);
+  });
+});
+
+describe("listUserQuestions", () => {
+  it("returns what a user asked and answered, with the city", async () => {
+    const mine = await ask("me", "Mine?");
+    const theirs = await ask("them", "Theirs?");
+    await answer("them", mine.id, "Answer to mine.");
+    await answer("me", theirs.id, "My answer.");
+    const { asked, answered } = await svc.listUserQuestions("me");
+    assert.equal(asked.length, 1);
+    assert.equal(asked[0].cityId, "fresno-ca");
+    assert.equal(asked[0].answers[0].text, "Answer to mine.");
+    assert.deepEqual(answered.map((a) => [a.question, a.answer]), [["Theirs?", "My answer."]]);
   });
 });
