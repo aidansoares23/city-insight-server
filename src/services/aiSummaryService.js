@@ -1,10 +1,10 @@
 const { admin, db } = require("../config/firebase");
-const { AI_ENABLED } = require("../config/env");
 const { notFound, serviceUnavailable } = require("../lib/errors");
 const { createMessage, firstText, isRefusal, AI_MODEL } = require("./ai/model");
 const { getCity, aggregateReviews } = require("./ai/queryService");
 const { fetchAllCityRows } = require("./cityService");
 const { createTtlCache } = require("../lib/ttlCache");
+const { isAiFeatureEnabled } = require("./aiSettings");
 
 /**
  * Saved summary docs (or null for none), so a city visit doesn't read one each time.
@@ -307,9 +307,11 @@ function generateAndSave(cityId, cached = null) {
  * Returns a city summary, generating one if none exists or the cached one is stale.
  * - 404 if the city doesn't exist (checked by exact id, before any AI call).
  * - Falls back to the cached summary (marked `stale: true`) if generation fails
- *   or AI is disabled; throws only when there's nothing cached to return.
+ *   or summaries are switched off.
+ * - `{ summary: null }` when there's nothing cached and none can be written now;
+ *   the city page just leaves the overview out.
  * @param {string} cityId - normalized city slug
- * @returns {Promise<{ summary: string, generatedAt: string|null, fresh: boolean, stale?: boolean }>}
+ * @returns {Promise<{ summary: string|null, generatedAt: string|null, fresh: boolean, stale?: boolean }>}
  */
 async function getOrGenerateSummary(cityId) {
   // The cached city list says whether the city exists and how many reviews it has,
@@ -324,18 +326,17 @@ async function getOrGenerateSummary(cityId) {
     return fromCache(cached);
   }
 
-  if (!AI_ENABLED) {
-    if (cached) return fromCache(cached, { stale: true });
-    throw serviceUnavailable("AI summaries are currently disabled.", "AI_DISABLED");
+  const none = { summary: null, generatedAt: null, fresh: false };
+  if (!(await isAiFeatureEnabled("summaries"))) {
+    return cached ? fromCache(cached, { stale: true }) : none;
   }
 
   try {
     const { summary } = await generateAndSave(cityId, cached);
     return { summary, generatedAt: new Date().toISOString(), fresh: true };
   } catch (err) {
-    if (!cached) throw err;
-    console.warn(`[aiSummaryService] generation failed for ${cityId}, returning stale cache:`, err.message);
-    return fromCache(cached, { stale: true });
+    console.warn(`[aiSummaryService] generation failed for ${cityId}${cached ? ", returning stale cache" : ""}:`, err.message);
+    return cached ? fromCache(cached, { stale: true }) : none;
   }
 }
 

@@ -14,6 +14,9 @@ router.use((_req, res, next) => {
 
 router.get("/overview", c.getOverview);
 
+router.get("/settings/ai", c.getAiSettings);
+router.put("/settings/ai", c.setAiSettings);
+
 router.get("/reviews", c.listReviews);
 router.post("/reviews/:reviewId/hide", c.hideReview);
 router.post("/reviews/:reviewId/unhide", c.unhideReview);

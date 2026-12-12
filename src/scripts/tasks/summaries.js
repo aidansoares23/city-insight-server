@@ -1,5 +1,6 @@
 const { db } = require("../../config/firebase");
 const { generateCitySummary, saveSummary } = require("../../services/aiSummaryService");
+const { isAiFeatureEnabled } = require("../../services/aiSettings");
 
 /**
  * Bulk-generates AI city summaries and writes them to the `city_summaries` collection.
@@ -8,6 +9,10 @@ const { generateCitySummary, saveSummary } = require("../../services/aiSummarySe
  */
 async function taskSummaries({ cities, force = false, dryRun = false, verbose = false } = {}) {
   console.log("=== summaries ===");
+  if (!dryRun && !(await isAiFeatureEnabled("summaries"))) {
+    console.log("City summaries are switched off (admin page or AI_ENABLED). Nothing written.");
+    return { updated: 0, skipped: 0, failed: 0 };
+  }
 
   const snap = await db.collection("cities").get();
   const allCityDocs = snap.docs.map((doc) => ({ id: doc.id, name: doc.data()?.name ?? doc.id }));

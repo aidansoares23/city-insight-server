@@ -41,7 +41,7 @@ In order of payoff:
 - [ ] Keep open: Firestore usage (Firebase console → Usage), Render metrics/logs, Vercel analytics.
 - [ ] Don't open admin Users or run review search during the peak (both scale with all reviews).
 - [ ] Don't run the weekly data scripts or a livability recalculation during the peak.
-- [ ] If reads climb toward the limit on Spark: set `AI_ENABLED=false` on Render (Ask and new summaries stop; cached summaries still show), and post a short "busy, back soon" note.
+- [ ] If reads climb toward the limit on Spark: switch Ask and city summaries off on the admin page (cached summaries still show), and post a short "busy, back soon" note.
 - [ ] If the server is overloaded: Render → scale up the instance size for the day, then back down.
 - [ ] Afterwards: note peak visitors, reads used and anything that broke here, for next time.
 

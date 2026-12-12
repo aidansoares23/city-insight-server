@@ -70,6 +70,18 @@ async function regenerateSummary(req, res) {
   res.json(await adminService.regenerateSummary({ cityId: req.body?.cityId }, req.user));
 }
 
+/** GET /api/admin/settings/ai */
+async function getAiSettings(_req, res) {
+  res.json(await adminService.getAiSettingsForAdmin());
+}
+
+/** PUT /api/admin/settings/ai  body { ask?: boolean, summaries?: boolean } */
+async function setAiSettings(req, res) {
+  const { ask, summaries } = req.body || {};
+  const patch = Object.fromEntries(Object.entries({ ask, summaries }).filter(([, v]) => v !== undefined));
+  res.json(await adminService.setAiSettings(patch, req.user));
+}
+
 /** POST /api/admin/data/attractions  body { cityId } */
 async function refreshAttractions(req, res) {
   res.json(await adminService.refreshAttractions({ cityId: req.body?.cityId }, req.user));
@@ -113,6 +125,8 @@ module.exports = {
   runLivability,
   resyncCity,
   regenerateSummary,
+  getAiSettings,
+  setAiSettings,
   refreshAttractions,
   listDataRuns,
   getCityHistory,

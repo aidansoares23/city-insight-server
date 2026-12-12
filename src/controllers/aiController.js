@@ -1,7 +1,8 @@
 const { recordServerError } = require("../services/admin/errorLog");
 const { randomUUID } = require("crypto");
-const { AI_ENABLED, NODE_ENV } = require("../config/env");
-const { badRequest, forbidden, notFound, serviceUnavailable } = require("../lib/errors");
+const { NODE_ENV } = require("../config/env");
+const { getAiSettings } = require("../services/aiSettings");
+const { badRequest, forbidden, notFound } = require("../lib/errors");
 const { answerQuery } = require("../services/ai/agent");
 const { AI_MODEL } = require("../services/ai/model");
 const {
@@ -16,9 +17,14 @@ const {
 
 const MAX_QUERY_LENGTH = 1000;
 
-/** GET /api/ai/status — whether AI features are enabled on this server. */
-function getAiStatus(_req, res) {
-  res.json({ enabled: AI_ENABLED });
+/**
+ * GET /api/ai/status — which AI features are on: `{ ask, summaries }`.
+ * `enabled` mirrors `ask` for clients built before the two switches.
+ */
+async function getAiStatus(_req, res) {
+  const { ask, summaries } = await getAiSettings();
+  res.set("Cache-Control", "no-store");
+  res.json({ ask, summaries, enabled: ask });
 }
 
 /** Validates and cleans the raw query string from the request body. */
@@ -105,8 +111,6 @@ function answerPayload(res, sessionId, { response, toolCallTrace, cities, compar
  *   {type:"error", code, message}
  */
 async function runAiQuery(req, res) {
-  if (!AI_ENABLED) throw serviceUnavailable("AI features are currently disabled.", "AI_DISABLED");
-
   const { rawQuery, userQuery } = parseQuery(req.body);
   const requestedSessionId = parseSessionId(req.body?.sessionId);
   const userId = req.user?.sub ?? null;
