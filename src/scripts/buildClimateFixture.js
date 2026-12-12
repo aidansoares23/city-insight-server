@@ -143,6 +143,12 @@ function summarize(temp, rain) {
     hotDays: Math.round(sum((m) => m["MLY-TMAX-AVGNDS-GRTH090"])),
     rainyDays: Math.round(sum((m) => m["MLY-PRCP-AVGNDS-GE010HI"])),
     annualRainIn: round1(sum((m) => m["MLY-PRCP-NORMAL"])),
+    // Jan..Dec: [average high °F, average low °F, rainy days], for "this month" views.
+    months: months.map((m) => [
+      Math.round(m["MLY-TMAX-NORMAL"]),
+      Math.round(m["MLY-TMIN-NORMAL"]),
+      round1(m["MLY-PRCP-AVGNDS-GE010HI"]),
+    ]),
   };
 }
 
@@ -245,6 +251,7 @@ async function main() {
         hotDays: "Days per year with a high of 90°F or more",
         rainyDays: "Days per year with at least 0.10 in of rain",
         annualRainIn: "Average yearly precipitation, inches",
+        months: "January to December: [average daily high °F, average daily low °F, days with at least 0.10 in of rain]",
       },
       url: "https://www.ncei.noaa.gov/products/land-based-station/us-climate-normals",
       license: "Public domain (U.S. Government work)",

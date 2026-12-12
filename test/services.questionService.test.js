@@ -1,0 +1,124 @@
+// Ask a local: one document of questions per city, unanswered first, user ids never
+// public, one answer per person, caps on open questions, cleanup on account deletion.
+const { describe, it, beforeEach } = require("node:test");
+const assert = require("node:assert/strict");
+const { setMock, fresh } = require("./helpers");
+
+/** Docs keyed by "collection/id", with just enough transaction support. */
+function memoryDb(seed = {}) {
+  const docs = new Map(Object.entries(seed));
+  let autoId = 0;
+  const ref = (path) => ({
+    path,
+    id: path.split("/")[1],
+    async get() {
+      return { id: path.split("/")[1], exists: docs.has(path), data: () => structuredClone(docs.get(path)) };
+    },
+  });
+  return {
+    docs,
+    collection(name) {
+      return {
+        doc: (id) => ref(`${name}/${id ?? `auto${++autoId}`}`),
+        where: (field, _op, value) => ({
+          async get() {
+            const found = [...docs.keys()].filter((p) => p.startsWith(`${name}/`) && docs.get(p)[field]?.includes(value));
+            return { size: found.length, docs: found.map((p) => ({ id: p.split("/")[1] })) };
+          },
+        }),
+      };
+    },
+    async runTransaction(fn) {
+      const writes = [];
+      const out = await fn({ get: (r) => r.get(), set: (r, data) => writes.push([r.path, data]) });
+      for (const [path, data] of writes) docs.set(path, structuredClone(data));
+      return out;
+    },
+  };
+}
+
+let db;
+let svc;
+beforeEach(() => {
+  db = memoryDb({ "cities/fresno-ca": { name: "Fresno" } });
+  setMock("src/config/firebase.js", { db, admin: { firestore: { FieldValue: { serverTimestamp: () => "ts" } } } });
+  svc = fresh("src/services/questionService.js");
+  svc.questionCache.clear();
+});
+
+const ask = (userId, text = "Is it walkable downtown?") => svc.askQuestion({ cityId: "fresno-ca", userId, text });
+const answer = (userId, questionId, text = "Yes, around the Tower District.", connection) =>
+  svc.answerQuestion({ cityId: "fresno-ca", questionId, userId, text, connection });
+
+describe("askQuestion", () => {
+  it("stores the question and lists it without user ids", async () => {
+    const q = await ask("asker", "  Is it walkable downtown?  ");
+    assert.equal(q.text, "Is it walkable downtown?");
+    const list = await svc.listQuestions("fresno-ca");
+    assert.equal(list.length, 1);
+    assert.equal(list[0].text, "Is it walkable downtown?");
+    assert.equal(JSON.stringify(list).includes("asker"), false);
+  });
+
+  it("rejects empty and overlong text", async () => {
+    await assert.rejects(ask("a", "   "), { code: "VALIDATION_ERROR" });
+    await assert.rejects(ask("a", "x".repeat(svc.QUESTION_MAX + 1)), { code: "VALIDATION_ERROR" });
+  });
+
+  it("404s for a city that doesn't exist", async () => {
+    await assert.rejects(svc.askQuestion({ cityId: "nowhere-ca", userId: "a", text: "Hi?" }), { status: 404 });
+  });
+
+  it("caps unanswered questions per person", async () => {
+    for (let i = 0; i < svc.MAX_OPEN_QUESTIONS_PER_USER; i += 1) await ask("a", `Question ${i}?`);
+    await assert.rejects(ask("a", "One more?"), { code: "TOO_MANY_OPEN" });
+    await ask("b", "Someone else can still ask?");
+  });
+});
+
+describe("answerQuestion", () => {
+  it("adds an answer with the writer's connection; answering again replaces it", async () => {
+    const q = await ask("asker");
+    await answer("local", q.id, "Not really.", { kind: "live", years: 6 });
+    const updated = await answer("local", q.id, "Parts of it are.", { kind: "live", years: 6 });
+    assert.equal(updated.answers.length, 1);
+    assert.equal(updated.answers[0].text, "Parts of it are.");
+    assert.deepEqual(updated.answers[0].connection, { kind: "live", years: 6 });
+  });
+
+  it("refuses answers to your own question and unknown questions", async () => {
+    const q = await ask("asker");
+    await assert.rejects(answer("asker", q.id), { code: "CANNOT_ANSWER_OWN" });
+    await assert.rejects(answer("local", "missing"), { status: 404 });
+  });
+
+  it("validates the connection", async () => {
+    const q = await ask("asker");
+    await assert.rejects(answer("local", q.id, "Yes.", { kind: "owner" }), { code: "VALIDATION_ERROR" });
+    await assert.rejects(answer("local", q.id, "Yes.", { kind: "live", years: -1 }), { code: "VALIDATION_ERROR" });
+    const ok = await answer("local", q.id, "Yes.", { kind: "visited", years: 4 });
+    assert.deepEqual(ok.answers[0].connection, { kind: "visited", years: null });
+  });
+
+  it("lists unanswered questions first, and refreshes the cached list after a write", async () => {
+    const first = await ask("a", "First?");
+    await ask("b", "Second?");
+    assert.deepEqual((await svc.listQuestions("fresno-ca")).map((q) => q.text), ["First?", "Second?"]);
+    await answer("c", first.id);
+    assert.deepEqual((await svc.listQuestions("fresno-ca")).map((q) => q.text), ["Second?", "First?"]);
+  });
+});
+
+describe("deleteUserQuestions", () => {
+  it("removes a user's questions and their answers elsewhere", async () => {
+    const mine = await ask("gone", "Mine?");
+    const theirs = await ask("stays", "Theirs?");
+    await answer("stays", mine.id);
+    await answer("gone", theirs.id);
+    await svc.deleteUserQuestions("gone");
+    const list = await svc.listQuestions("fresno-ca");
+    assert.deepEqual(list.map((q) => q.text), ["Theirs?"]);
+    assert.equal(list[0].answers.length, 0);
+    assert.deepEqual(db.docs.get("city_questions/fresno-ca").participants, ["stays"]);
+  });
+});

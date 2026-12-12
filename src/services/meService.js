@@ -8,6 +8,7 @@ const { hasBlockedWordsInName, BLOCKED_TEXT_MESSAGE } = require("../lib/textFilt
 const { forgetUser } = require("./sessionRevocation");
 const { SUSPENDED_COLLECTION } = require("./admin/suspension");
 const { parseLivabilityWeights } = require("../lib/livabilityWeights");
+const { deleteUserQuestions } = require("./questionService");
 
 /**
  * Creates or updates the authenticated user's Firestore document from their JWT claims.
@@ -120,7 +121,8 @@ async function bestEffort(uid, steps) {
 /**
  * Permanently deletes the user's account and everything tied to it:
  * reviews (through `deleteMyReviewForCity`, so city stats stay correct),
- * favorites, the reactions they left, their AI sessions and AI quota doc.
+ * favorites, the reactions they left, their questions and answers to locals, their AI
+ * sessions and AI quota doc.
  * @param {{ userId: string }} options
  * @returns {Promise<{ deleted: true }>}
  */
@@ -159,6 +161,7 @@ async function deleteAccount({ userId }) {
     },
     reactions: () => deleteQueryResults(db.collection("review_reactions").where("userId", "==", uid)),
     reports: () => deleteQueryResults(db.collection("review_reports").where("userId", "==", uid)),
+    questions: () => deleteUserQuestions(uid),
     aiSessions: () => deleteQueryResults(db.collection("ai_sessions").where("userId", "==", uid)),
     // The audit log of their questions goes too (logs from before Dec 2026 carry no userId).
     aiLogs: () => deleteQueryResults(db.collection("ai_logs").where("userId", "==", uid)),

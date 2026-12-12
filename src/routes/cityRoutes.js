@@ -14,12 +14,14 @@ const {
   deleteMyReviewForCity,
   getReviewByIdForCity,
 } = require("../controllers/reviewController");
+const { listQuestionsForCity, askQuestionForCity, answerQuestionForCity } = require("../controllers/questionController");
+const { getMonthlyClimate } = require("../controllers/climateController");
 const { upsertReaction, deleteReaction } = require("../controllers/reactionController");
 const { reportReview } = require("../controllers/reportController");
 const { requireAuth } = require("../middleware/requireAuth");
 const { optionalAuth } = require("../middleware/optionalAuth");
 const { validateSlugParam } = require("../middleware/validateSlug");
-const { summaryLimiter, reportLimiter } = require("../middleware/rateLimiter");
+const { summaryLimiter, reportLimiter, questionLimiter } = require("../middleware/rateLimiter");
 const { rejectSuspended } = require("../middleware/rejectSuspended");
 const { isDocId } = require("../lib/ids");
 const { notFound } = require("../lib/errors");
@@ -30,14 +32,22 @@ const router = express.Router();
 router.param("slug", validateSlugParam);
 // A malformed review id can't exist: 404 instead of letting Firestore throw.
 router.param("reviewId", (req, res, next, id) => (isDocId(id) ? next() : next(notFound("Review not found"))));
+router.param("questionId", (req, res, next, id) => (isDocId(id) ? next() : next(notFound("Question not found"))));
 
 // ── Cities ──────────────────────────────────────────────────────────────────
 router.get("/", listCities);
+// Static, before "/:slug" so "climate" isn't read as a city.
+router.get("/climate/monthly", getMonthlyClimate);
 router.get("/:slug", getCityBySlug);
 router.get("/:slug/details", getCityDetails);
 router.get("/:slug/attractions", getCityAttractions);
 // Can trigger a paid AI generation on a cache miss, so it gets its own limit.
 router.get("/:slug/summary", summaryLimiter, getCitySummary);
+
+// ── Ask a local ─────────────────────────────────────────────────────────────
+router.get("/:slug/questions", listQuestionsForCity);
+router.post("/:slug/questions", questionLimiter, requireAuth, rejectSuspended, askQuestionForCity);
+router.post("/:slug/questions/:questionId/answers", questionLimiter, requireAuth, rejectSuspended, answerQuestionForCity);
 
 // ── Reviews (nested) ────────────────────────────────────────────────────────
 // "/me" routes must come before "/:reviewId" or Express treats "me" as an id.

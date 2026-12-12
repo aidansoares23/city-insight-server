@@ -75,6 +75,9 @@ const summaryLimiter = perIpLimiter(60);
 // Reporting a review: a few per visitor is plenty.
 const reportLimiter = perIpLimiter(10);
 
+// Asking and answering locals' questions: a public write, so a modest cap.
+const questionLimiter = perIpLimiter(20);
+
 // Browser error reports: the client sends at most five per page load.
 const clientErrorLimiter = perIpLimiter(10);
 
@@ -108,4 +111,4 @@ async function userAiQuotaMiddleware(req, res, next) {
   }
 }
 
-module.exports = { clientErrorLimiter, apiLimiter, authLimiter, aiLimiter, summaryLimiter, feedbackLimiter, reportLimiter, userAiQuotaMiddleware, clientIp };
+module.exports = { clientErrorLimiter, apiLimiter, authLimiter, aiLimiter, summaryLimiter, feedbackLimiter, reportLimiter, questionLimiter, userAiQuotaMiddleware, clientIp };

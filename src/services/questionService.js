@@ -1,0 +1,192 @@
+const { db, admin } = require("../config/firebase");
+const { AppError } = require("../lib/errors");
+const { createTtlCache } = require("../lib/ttlCache");
+const { CONNECTIONS } = require("../lib/reviews");
+
+/**
+ * "Ask a local": people thinking about a city ask short questions; people who live
+ * there answer. All of a city's questions live in one document, `city_questions/{cityId}`,
+ * so a city page costs one read (and usually none, behind the cache below and the CDN).
+ *
+ * Caps keep that document far under Firestore's 1 MB limit: 50 questions × 10 answers
+ * × 500 characters is about 250 KB at worst.
+ */
+const COLLECTION = "city_questions";
+const QUESTION_MAX = 200;
+const ANSWER_MAX = 500;
+const MAX_QUESTIONS_PER_CITY = 50;
+const MAX_OPEN_QUESTIONS_PER_USER = 3;
+const MAX_ANSWERS_PER_QUESTION = 10;
+const MAX_YEARS = 99;
+
+/** Public question lists by city; writes in this process clear their city. */
+const questionCache = createTtlCache({ ttlMs: 6 * 60 * 60 * 1000, maxEntries: 500 });
+
+const invalid = (message) => new AppError(message, { status: 400, code: "VALIDATION_ERROR" });
+
+/** Trimmed text with runs of blank lines collapsed, or a 400 when empty or too long. */
+function cleanText(value, max, what) {
+  const text = typeof value === "string" ? value.trim().replace(/\n{3,}/g, "\n\n") : "";
+  if (!text) throw invalid(`${what} is required`);
+  if (text.length > max) throw invalid(`${what} must be ${max} characters or fewer`);
+  return text;
+}
+
+/** `{ kind, years }` from the request, `null` when absent, 400 when malformed. */
+function cleanConnection(value) {
+  if (value == null) return null;
+  if (typeof value !== "object" || !CONNECTIONS.includes(value.kind)) {
+    throw invalid(`connection.kind must be one of: ${CONNECTIONS.join(", ")}`);
+  }
+  if (value.kind === "visited" || value.years == null) return { kind: value.kind, years: null };
+  if (!Number.isInteger(value.years) || value.years < 0 || value.years > MAX_YEARS) {
+    throw invalid(`connection.years must be a whole number from 0 to ${MAX_YEARS}`);
+  }
+  return { kind: value.kind, years: value.years };
+}
+
+const newId = () => db.collection(COLLECTION).doc().id;
+
+/** A question without user ids, newest answers last. */
+function toPublicQuestion(q) {
+  return {
+    id: q.id,
+    text: q.text,
+    createdAt: new Date(q.createdAtMs).toISOString(),
+    answers: (q.answers ?? []).map((a) => ({
+      id: a.id,
+      text: a.text,
+      connection: a.connection ?? null,
+      createdAt: new Date(a.createdAtMs).toISOString(),
+    })),
+  };
+}
+
+/** Unanswered questions first (oldest first, so nobody waits forever), then the rest newest first. */
+function sortQuestions(questions) {
+  const open = questions.filter((q) => !q.answers?.length).sort((a, b) => a.createdAtMs - b.createdAtMs);
+  const answered = questions.filter((q) => q.answers?.length).sort((a, b) => b.createdAtMs - a.createdAtMs);
+  return [...open, ...answered];
+}
+
+/** The public question list for a city (cached). */
+async function listQuestions(cityId) {
+  const hit = questionCache.get(cityId);
+  if (hit) return hit;
+  const snap = await db.collection(COLLECTION).doc(cityId).get();
+  const questions = snap.exists ? snap.data()?.questions ?? [] : [];
+  return questionCache.set(cityId, sortQuestions(questions).map(toPublicQuestion));
+}
+
+/** Distinct user ids with a question or answer in `questions`. */
+function participantsOf(questions) {
+  const ids = new Set();
+  for (const q of questions) {
+    ids.add(q.userId);
+    for (const a of q.answers ?? []) ids.add(a.userId);
+  }
+  return [...ids];
+}
+
+/**
+ * Runs `mutate(questions)` on the city's list in a transaction and writes the result.
+ * 404 when the city doesn't exist. Returns whatever `mutate` returns.
+ */
+async function updateCityQuestions(cityId, mutate) {
+  const docRef = db.collection(COLLECTION).doc(cityId);
+  const cityRef = db.collection("cities").doc(cityId);
+  const result = await db.runTransaction(async (tx) => {
+    const [citySnap, snap] = await Promise.all([tx.get(cityRef), tx.get(docRef)]);
+    if (!citySnap.exists) throw new AppError("City not found", { status: 404, code: "CITY_NOT_FOUND" });
+    const questions = snap.exists ? structuredClone(snap.data()?.questions ?? []) : [];
+    const out = mutate(questions);
+    tx.set(docRef, {
+      cityId,
+      questions,
+      // Everyone with a question or answer here, so deleting an account finds their posts.
+      participants: participantsOf(questions),
+      updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+    });
+    return out;
+  });
+  questionCache.delete(cityId);
+  return result;
+}
+
+/** Adds a question. 409 when the city's list is full or the asker has too many open. */
+async function askQuestion({ cityId, userId, text }) {
+  const clean = cleanText(text, QUESTION_MAX, "Question");
+  return updateCityQuestions(cityId, (questions) => {
+    if (questions.length >= MAX_QUESTIONS_PER_CITY) {
+      throw new AppError("This city has as many open questions as it can hold for now", { status: 409, code: "QUESTIONS_FULL" });
+    }
+    const open = questions.filter((q) => q.userId === userId && !q.answers?.length).length;
+    if (open >= MAX_OPEN_QUESTIONS_PER_USER) {
+      throw new AppError(`You can have ${MAX_OPEN_QUESTIONS_PER_USER} unanswered questions per city`, { status: 409, code: "TOO_MANY_OPEN" });
+    }
+    const q = { id: newId(), text: clean, userId, createdAtMs: Date.now(), answers: [] };
+    questions.push(q);
+    return toPublicQuestion(q);
+  });
+}
+
+/**
+ * Adds or replaces the caller's answer to a question (one per person). 404 unknown
+ * question, 403 on your own question, 409 when the question has all the answers it takes.
+ */
+async function answerQuestion({ cityId, questionId, userId, text, connection }) {
+  const clean = cleanText(text, ANSWER_MAX, "Answer");
+  const conn = cleanConnection(connection);
+  return updateCityQuestions(cityId, (questions) => {
+    const q = questions.find((x) => x.id === questionId);
+    if (!q) throw new AppError("Question not found", { status: 404, code: "NOT_FOUND" });
+    if (q.userId === userId) {
+      throw new AppError("You can't answer your own question", { status: 403, code: "CANNOT_ANSWER_OWN" });
+    }
+    q.answers = q.answers ?? [];
+    const existing = q.answers.find((a) => a.userId === userId);
+    if (existing) {
+      Object.assign(existing, { text: clean, connection: conn });
+    } else {
+      if (q.answers.length >= MAX_ANSWERS_PER_QUESTION) {
+        throw new AppError("This question has all the answers it can take", { status: 409, code: "ANSWERS_FULL" });
+      }
+      q.answers.push({ id: newId(), text: clean, connection: conn, userId, createdAtMs: Date.now() });
+    }
+    return toPublicQuestion(q);
+  });
+}
+
+/**
+ * Deletes everything a user posted (for account deletion): their questions, with the
+ * answers under them, and their answers to other people's questions.
+ */
+async function deleteUserQuestions(userId) {
+  const snap = await db.collection(COLLECTION).where("participants", "array-contains", userId).get();
+  await Promise.all(
+    snap.docs.map((doc) =>
+      updateCityQuestions(doc.id, (questions) => {
+        const kept = questions
+          .filter((q) => q.userId !== userId)
+          .map((q) => ({ ...q, answers: (q.answers ?? []).filter((a) => a.userId !== userId) }));
+        questions.splice(0, questions.length, ...kept);
+      }),
+    ),
+  );
+  return snap.size;
+}
+
+module.exports = {
+  COLLECTION,
+  QUESTION_MAX,
+  ANSWER_MAX,
+  MAX_QUESTIONS_PER_CITY,
+  MAX_OPEN_QUESTIONS_PER_USER,
+  MAX_ANSWERS_PER_QUESTION,
+  listQuestions,
+  askQuestion,
+  answerQuestion,
+  deleteUserQuestions,
+  participantsOf,
+  questionCache,
+};
