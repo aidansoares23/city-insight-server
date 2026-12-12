@@ -67,12 +67,4 @@ async function assertWithinBudget(options = {}) {
   }
 }
 
-/** For tests. */
-function _reset() {
-  day = null;
-  spentAtRead = 0;
-  spentSinceRead = 0;
-  readAt = 0;
-}
-
-module.exports = { assertWithinBudget, noteSpend, spentToday, _reset };
+module.exports = { assertWithinBudget, noteSpend, spentToday };
