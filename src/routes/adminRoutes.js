@@ -23,6 +23,9 @@ router.post("/reviews/:reviewId/unhide", c.unhideReview);
 router.delete("/reviews/:reviewId", c.deleteReview);
 router.get("/reports", c.listReports);
 router.post("/reports/:reviewId/dismiss", c.dismissReports);
+router.get("/question-reports", c.listQuestionReports);
+router.post("/question-reports/remove", c.removeQuestionPost);
+router.post("/question-reports/dismiss", c.dismissQuestionReports);
 
 router.post("/data/livability", c.runLivability);
 router.post("/data/reload", c.reloadData);

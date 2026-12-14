@@ -161,3 +161,48 @@ describe("listUserQuestions", () => {
     assert.deepEqual(answered.map((a) => [a.question, a.answer]), [["Theirs?", "My answer."]]);
   });
 });
+
+describe("word filter", () => {
+  it("rejects questions and answers with a blocked word and stores nothing", async () => {
+    await assert.rejects(ask("asker", "Are there a lot of f4gs downtown?"), { status: 400, code: "TEXT_NOT_ALLOWED" });
+    const q = await ask("asker");
+    await assert.rejects(answer("local", q.id, "only wh0res live there"), { status: 400, code: "TEXT_NOT_ALLOWED" });
+    assert.equal((await svc.listQuestions("fresno-ca"))[0].answers.length, 0);
+  });
+
+  it("allows everyday swearing", async () => {
+    const q = await ask("asker");
+    const out = await answer("local", q.id, "Downtown is walkable, parking is shit.");
+    assert.equal(out.answers.length, 1);
+  });
+});
+
+describe("findPost / removePost", () => {
+  it("finds a question or an answer with its author", async () => {
+    const q = await ask("asker");
+    const a = (await answer("local", q.id)).answers[0];
+    assert.equal((await svc.findPost({ cityId: "fresno-ca", questionId: q.id })).userId, "asker");
+    assert.equal((await svc.findPost({ cityId: "fresno-ca", questionId: q.id, answerId: a.id })).userId, "local");
+    assert.equal(await svc.findPost({ cityId: "fresno-ca", questionId: "nope" }), null);
+    assert.equal(await svc.findPost({ cityId: "fresno-ca", questionId: q.id, answerId: "nope" }), null);
+  });
+
+  it("removes one answer and keeps the question", async () => {
+    const q = await ask("asker");
+    await answer("local1", q.id, "Yes.");
+    const a2 = (await answer("local2", q.id, "Mostly.")).answers[1];
+    const removed = await svc.removePost({ cityId: "fresno-ca", questionId: q.id, answerId: a2.id });
+    assert.equal(removed.userId, "local2");
+    const [listed] = await svc.listQuestions("fresno-ca");
+    assert.deepEqual(listed.answers.map((x) => x.text), ["Yes."]);
+    assert.deepEqual(db.docs.get("city_questions/fresno-ca").participants.sort(), ["asker", "local1"]);
+  });
+
+  it("removes a question with its answers, and 404s when it's already gone", async () => {
+    const q = await ask("asker");
+    await answer("local", q.id);
+    await svc.removePost({ cityId: "fresno-ca", questionId: q.id });
+    assert.deepEqual(await svc.listQuestions("fresno-ca"), []);
+    await assert.rejects(svc.removePost({ cityId: "fresno-ca", questionId: q.id }), { status: 404 });
+  });
+});

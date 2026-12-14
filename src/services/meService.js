@@ -162,6 +162,7 @@ async function deleteAccount({ userId }) {
     },
     reactions: () => deleteQueryResults(db.collection("review_reactions").where("userId", "==", uid)),
     reports: () => deleteQueryResults(db.collection("review_reports").where("userId", "==", uid)),
+    questionReports: () => deleteQueryResults(db.collection("question_reports").where("userId", "==", uid)),
     questions: () => deleteUserQuestions(uid),
     aiSessions: () => deleteQueryResults(db.collection("ai_sessions").where("userId", "==", uid)),
     // The audit log of their questions goes too (logs from before Dec 2026 carry no userId).

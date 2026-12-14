@@ -2,6 +2,7 @@ const { db, admin } = require("../config/firebase");
 const { AppError } = require("../lib/errors");
 const { createTtlCache } = require("../lib/ttlCache");
 const { CONNECTIONS } = require("../lib/reviews");
+const { hasBlockedWords, BLOCKED_TEXT_MESSAGE } = require("../lib/textFilter");
 
 /**
  * "Ask a local": people thinking about a city ask short questions; people who live
@@ -24,11 +25,12 @@ const questionCache = createTtlCache({ ttlMs: 6 * 60 * 60 * 1000, maxEntries: 50
 
 const invalid = (message) => new AppError(message, { status: 400, code: "VALIDATION_ERROR" });
 
-/** Trimmed text with runs of blank lines collapsed, or a 400 when empty or too long. */
+/** Trimmed text with runs of blank lines collapsed, or a 400 when empty, too long or containing a blocked word. */
 function cleanText(value, max, what) {
   const text = typeof value === "string" ? value.trim().replace(/\n{3,}/g, "\n\n") : "";
   if (!text) throw invalid(`${what} is required`);
   if (text.length > max) throw invalid(`${what} must be ${max} characters or fewer`);
+  if (hasBlockedWords(text)) throw new AppError(BLOCKED_TEXT_MESSAGE, { status: 400, code: "TEXT_NOT_ALLOWED" });
   return text;
 }
 
@@ -194,6 +196,34 @@ async function listUserQuestions(userId) {
 }
 
 /**
+ * A question, or one answer under it when `answerId` is given, as stored (with its
+ * author's user id), or null. One uncached read: for reports and admin, which are rare.
+ */
+async function findPost({ cityId, questionId, answerId = null }) {
+  const snap = await db.collection(COLLECTION).doc(cityId).get();
+  const q = (snap.exists ? snap.data()?.questions ?? [] : []).find((x) => x.id === questionId);
+  if (!q) return null;
+  if (!answerId) return q;
+  return (q.answers ?? []).find((a) => a.id === answerId) ?? null;
+}
+
+/**
+ * Removes a question (with every answer under it) or, with `answerId`, one answer.
+ * Admin moderation. 404 when it's already gone. Returns the removed post as stored.
+ */
+async function removePost({ cityId, questionId, answerId = null }) {
+  return updateCityQuestions(cityId, (questions) => {
+    const qi = questions.findIndex((x) => x.id === questionId);
+    if (qi === -1) throw new AppError("Question not found", { status: 404, code: "NOT_FOUND" });
+    if (!answerId) return questions.splice(qi, 1)[0];
+    const answers = questions[qi].answers ?? [];
+    const ai = answers.findIndex((a) => a.id === answerId);
+    if (ai === -1) throw new AppError("Answer not found", { status: 404, code: "NOT_FOUND" });
+    return answers.splice(ai, 1)[0];
+  });
+}
+
+/**
  * Deletes everything a user posted (for account deletion): their questions, with the
  * answers under them, and their answers to other people's questions.
  */
@@ -223,6 +253,8 @@ module.exports = {
   askQuestion,
   answerQuestion,
   deleteUserQuestions,
+  findPost,
+  removePost,
   listUserQuestions,
   participantsOf,
   questionCache,

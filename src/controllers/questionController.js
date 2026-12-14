@@ -1,7 +1,8 @@
 const questionService = require("../services/questionService");
+const questionReportService = require("../services/questionReportService");
 const { setPublicCache } = require("../lib/cacheHeaders");
 
-// `req.params.slug` is already normalized and validated by router.param in cityRoutes.
+// `req.params.slug`, `questionId` and `answerId` are already validated by router.param in cityRoutes.
 
 /** GET /api/cities/:slug/questions: `{ questions }`, unanswered first. Same for everyone, so CDN-cached. */
 async function listQuestionsForCity(req, res) {
@@ -32,4 +33,22 @@ async function answerQuestionForCity(req, res) {
   res.json({ question });
 }
 
-module.exports = { listQuestionsForCity, askQuestionForCity, answerQuestionForCity };
+/**
+ * POST /api/cities/:slug/questions/:questionId/report and
+ * POST /api/cities/:slug/questions/:questionId/answers/:answerId/report.
+ * Body `{ reason, note? }`. 400 bad reason · 404 post gone · 403 own post.
+ */
+async function reportQuestionPost(req, res) {
+  const { questionId, answerId = null } = req.params;
+  await questionReportService.reportPost({
+    userId: req.user.sub,
+    cityId: req.params.slug,
+    questionId,
+    answerId,
+    reason: req.body?.reason,
+    note: req.body?.note,
+  });
+  res.json({ ok: true, reported: true });
+}
+
+module.exports = { listQuestionsForCity, askQuestionForCity, answerQuestionForCity, reportQuestionPost };
