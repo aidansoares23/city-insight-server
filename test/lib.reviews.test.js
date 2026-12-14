@@ -8,6 +8,7 @@ process.env.REVIEW_ID_SALT = "test-review-salt";
 const {
   makeReviewId,
   validateReviewBody,
+  blockedReviewFields,
   normalizeIncomingRatings,
 } = require("../src/lib/reviews");
 
@@ -194,5 +195,17 @@ describe("review tags and life stage", () => {
     assert.deepEqual(normalizeIncomingTags(undefined), []);
     assert.equal(normalizeIncomingLifeStage("retired"), "retired");
     assert.equal(normalizeIncomingLifeStage("x"), null);
+  });
+});
+
+describe("blockedReviewFields", () => {
+  it("names each free-text field with a blocked word", () => {
+    const body = { comment: "full of wh0res", answers: { surprise: "fine", hiddenGem: "ask the kike at the deli" } };
+    assert.deepEqual(blockedReviewFields(body), ["comment", "answers.hiddenGem"]);
+  });
+
+  it("returns nothing for clean text, everyday swearing or no text", () => {
+    assert.deepEqual(blockedReviewFields({ comment: "the traffic is shit but the tacos are great" }), []);
+    assert.deepEqual(blockedReviewFields({ comment: null, answers: null }), []);
   });
 });

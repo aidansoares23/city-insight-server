@@ -5,6 +5,7 @@ const {
 } = require("../lib/firestore");
 const {
   validateReviewBody,
+  blockedReviewFields,
   normalizeIncomingRatings,
   normalizeIncomingComment,
   normalizeIncomingAnswers,
@@ -13,6 +14,7 @@ const {
   normalizeIncomingLifeStage,
 } = require("../lib/reviews");
 const { badRequest, notFound } = require("../lib/errors");
+const { BLOCKED_TEXT_MESSAGE } = require("../lib/textFilter");
 const reviewService = require("../services/reviewService");
 const reactionService = require("../services/reactionService");
 const { reviewListCache } = require("../services/reviewListCache");
@@ -49,6 +51,8 @@ function toMyReview(docId, data) {
 async function createOrUpdateReviewForCity(req, res) {
   const { ok, errors } = validateReviewBody(req.body);
   if (!ok) throw badRequest("Invalid review payload", "VALIDATION_ERROR", { errors });
+  const blocked = blockedReviewFields(req.body);
+  if (blocked.length) throw badRequest(BLOCKED_TEXT_MESSAGE, "TEXT_NOT_ALLOWED", { fields: blocked });
 
   const result = await reviewService.upsertMyReviewForCity({
     cityId: req.params.slug,

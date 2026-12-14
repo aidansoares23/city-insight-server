@@ -60,6 +60,8 @@ Plus: 10 Ask questions per user per UTC day, and a site-wide AI spend ceiling (`
 
 Round 1: slug validation (`^[a-z0-9-]{3,50}$`), review id format check, `apiPath` tagged template for every client API path (blocks `../` traversal), JSON body limit 100 KB, length caps on comments (800), feedback (2,000) and display names (with `<>&"'\` stripped), generic 500 messages in production with the detail only in the server log.
 
+Word filter (`src/lib/textFilter.js`, the `obscenity` list): review comments and short answers reject slurs, sexual terms and insults with a 400 `TEXT_NOT_ALLOWED`; everyday swearing is allowed. Display names use a stricter list that also blocks swearing. Tested against every city and county name the site covers plus known false positives (Dickinson, Cumming, Middlesex). Name-calling without a listed word is left to reports and admin removal. User text is never rendered as HTML (React escapes it) and Firestore has no query language to inject into, so the filter is about decency, not code injection.
+
 ### Browser side (`city-insight-client/vercel.json`)
 
 CSP (`default-src 'self'`, scripts only from self and Google sign-in, `object-src 'none'`, `frame-ancestors 'none'`), `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy`, `Permissions-Policy` (no camera, mic, location). Vercel adds HSTS. The server adds helmet's defaults.
