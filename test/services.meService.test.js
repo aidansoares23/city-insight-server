@@ -380,3 +380,26 @@ describe("meService.upsertMeFromAuthClaims", () => {
     );
   });
 });
+
+// ─── updateProfile ────────────────────────────────────────────────────────────
+
+describe("meService.updateProfile", () => {
+  function setup() {
+    const updates = [];
+    const dbMock = { collection: () => ({ doc: () => ({ async update(patch) { updates.push(patch); } }) }) };
+    return { updates, svc: loadMeService({ dbMock, deleteMyReviewForCity: async () => {} }) };
+  }
+
+  it("rejects a display name with a blocked word and writes nothing", async () => {
+    const { updates, svc } = setup();
+    await assert.rejects(svc.updateProfile({ userId: "u1", displayName: "ShitTalker" }), { status: 400, code: "TEXT_NOT_ALLOWED" });
+    assert.equal(updates.length, 0);
+  });
+
+  it("saves an ordinary name", async () => {
+    const { updates, svc } = setup();
+    const res = await svc.updateProfile({ userId: "u1", displayName: "Dick Cummings" });
+    assert.equal(res.user.displayName, "Dick Cummings");
+    assert.equal(updates.length, 1);
+  });
+});

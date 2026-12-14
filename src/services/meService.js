@@ -4,6 +4,7 @@ const { tsToIso } = require("../lib/firestore");
 const { deleteMyReviewForCity } = require("./reviewService");
 const { invalidateReviewLists } = require("./reviewListCache");
 const { AppError } = require("../lib/errors");
+const { hasBlockedWordsInName, BLOCKED_TEXT_MESSAGE } = require("../lib/textFilter");
 const { forgetUser } = require("./sessionRevocation");
 const { SUSPENDED_COLLECTION } = require("./admin/suspension");
 const { parseLivabilityWeights } = require("../lib/livabilityWeights");
@@ -260,6 +261,7 @@ async function updateProfile({ userId, displayName }) {
   if (!uid) throw new AppError("Missing user identity", { status: 401, code: "UNAUTHENTICATED" });
   const name = String(displayName || "").trim().replace(/[<>&"'\\]/g, "");
   if (!name || name.length > 50) throw new AppError("Display name must be 1–50 characters", { status: 400, code: "INVALID_INPUT" });
+  if (hasBlockedWordsInName(name)) throw new AppError(BLOCKED_TEXT_MESSAGE, { status: 400, code: "TEXT_NOT_ALLOWED" });
   const ref = db.collection("users").doc(uid);
   const patch = { displayName: name, displayNameCustomized: true, ...updatedTimestamp() };
   // update(), not set(): if the account was deleted mid-request, don't bring the doc

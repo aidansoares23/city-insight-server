@@ -1,5 +1,6 @@
 const crypto = require("crypto");
 const { isPlainObject } = require("./objects");
+const { hasBlockedWords } = require("./textFilter");
 
 const REQUIRED_RATING_KEYS = [
   "safety",
@@ -136,6 +137,19 @@ function validateReviewBody(body) {
   return { ok: errors.length === 0, errors };
 }
 
+/**
+ * Free-text fields of a validated review body that contain a blocked word
+ * (see lib/textFilter.js), e.g. `["comment", "answers.hiddenGem"]`.
+ */
+function blockedReviewFields(body) {
+  const fields = [];
+  if (hasBlockedWords(body?.comment)) fields.push("comment");
+  for (const key of ANSWER_KEYS) {
+    if (hasBlockedWords(body?.answers?.[key])) fields.push(`answers.${key}`);
+  }
+  return fields;
+}
+
 /** Coerces all required rating keys to finite rounded integers; missing/invalid keys default to `0`. */
 function normalizeIncomingRatings(ratings) {
   const normalized = {};
@@ -197,6 +211,7 @@ module.exports = {
   REQUIRED_RATING_KEYS,
   makeReviewId,
   validateReviewBody,
+  blockedReviewFields,
   normalizeIncomingRatings,
   normalizeIncomingComment,
 };
