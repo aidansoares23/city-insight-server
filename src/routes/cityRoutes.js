@@ -14,6 +14,7 @@ const {
   deleteMyReviewForCity,
   getReviewByIdForCity,
 } = require("../controllers/reviewController");
+const { getMonthlyClimate } = require("../controllers/climateController");
 const { upsertReaction, deleteReaction } = require("../controllers/reactionController");
 const { reportReview } = require("../controllers/reportController");
 const { requireAuth } = require("../middleware/requireAuth");
@@ -33,6 +34,8 @@ router.param("reviewId", (req, res, next, id) => (isDocId(id) ? next() : next(no
 
 // ── Cities ──────────────────────────────────────────────────────────────────
 router.get("/", listCities);
+// Static, before "/:slug" so "climate" isn't read as a city.
+router.get("/climate/monthly", getMonthlyClimate);
 router.get("/:slug", getCityBySlug);
 router.get("/:slug/details", getCityDetails);
 router.get("/:slug/attractions", getCityAttractions);

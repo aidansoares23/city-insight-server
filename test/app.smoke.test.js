@@ -172,6 +172,15 @@ test("GET /api/cities returns list payload", async () => {
   assert.equal(payload.cities[0].slug, "san-francisco-ca");
 });
 
+test("GET /api/cities/climate/monthly returns 12 months per city, with no database read", async () => {
+  const { response, payload } = await requestJson("/api/cities/climate/monthly");
+  assert.equal(response.status, 200);
+  const slo = payload.cities["san-luis-obispo-ca"];
+  assert.equal(slo.length, 12);
+  assert.equal(slo[0].length, 3);
+  assert.match(response.headers.get("cache-control") ?? "", /public/);
+});
+
 test("POST /api/cities/:slug/reviews rejects invalid review body", async () => {
   const { response, payload } = await requestJson(
     "/api/cities/san-francisco-ca/reviews",
