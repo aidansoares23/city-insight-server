@@ -72,13 +72,19 @@ async function createOrUpdateReviewForCity(req, res) {
   });
 }
 
-/** One page of a city's reviews with reaction counts: the same for every viewer. */
+/**
+ * One page of a city's reviews with reaction counts: the same for every viewer.
+ * Reads one review past the page so `nextCursor` is set only when another page exists
+ * (otherwise a city with 4 reviews would offer "Show more" that loads nothing).
+ */
 async function loadReviewPage({ cityId, pageSize, cursor }) {
-  const docs = await reviewService.listReviewsForCity({ cityId, pageSize, cursor });
+  const fetched = await reviewService.listReviewsForCity({ cityId, pageSize: pageSize + 1, cursor });
+  const docs = fetched.slice(0, pageSize);
+  const hasMore = fetched.length > pageSize;
   const countsMap = await reactionService.getReactionCountsForReviews(docs.map((doc) => doc.id));
   return {
     reviews: docs.map((doc) => toReview(doc.id, doc.data(), countsMap.get(doc.id) ?? EMPTY_COUNTS)),
-    nextCursor: docs.length ? buildNextCursorFromDoc(docs[docs.length - 1]) : null,
+    nextCursor: hasMore ? buildNextCursorFromDoc(docs[docs.length - 1]) : null,
   };
 }
 
