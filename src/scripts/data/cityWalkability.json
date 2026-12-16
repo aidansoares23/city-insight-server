@@ -126,6 +126,12 @@
    "censusGeoid": "0617918",
    "census2020Pop": 104901
   },
+  "davis-ca": {
+   "walkIndex": 13.6,
+   "blockGroups": 47,
+   "censusGeoid": "0618100",
+   "census2020Pop": 66850
+  },
   "downey-ca": {
    "walkIndex": 13.8,
    "blockGroups": 106,
