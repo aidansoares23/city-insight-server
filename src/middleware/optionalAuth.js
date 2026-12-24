@@ -12,7 +12,8 @@ const { isSessionCurrent } = require("../services/sessionRevocation");
  * Supports the same dev bypass as `requireAuth` for local development.
  */
 async function optionalAuth(req, res, next) {
-  if (isBypassEnabled()) {
+  // As in requireAuth: the bypass applies only when x-dev-user is sent; else the cookie decides.
+  if (isBypassEnabled() && req.header("x-dev-user")) {
     req.user = resolveDevBypassUser(req);
     return next();
   }

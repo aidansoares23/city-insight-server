@@ -75,12 +75,37 @@ describe("requireAuth — dev bypass", () => {
     assert.equal(res._status, 401);
   });
 
-  it("missing x-dev-user → 401", async () => {
+  it("missing x-dev-user and no session → 401", async () => {
     const req = fakeReq({});
     const res = fakeRes();
     await requireAuth(req, res, () => {});
     assert.equal(res._status, 401);
     assert.equal(res._body.error.code, "UNAUTHENTICATED");
+  });
+
+  it("no x-dev-user falls back to the session cookie (real Google sign-in locally)", async () => {
+    const token = jwt.sign({ sub: "google-user", email: "g@example.com" }, TEST_SECRET);
+    const req = fakeReq({ method: "POST", headers: { "x-requested-with": "XMLHttpRequest" }, cookies: { ci_session: token } });
+    const res = fakeRes();
+    let called = false;
+    await requireAuth(req, res, () => { called = true; });
+    assert.ok(called);
+    assert.equal(req.user.sub, "google-user");
+    assert.equal(req.user.isDevBypass, undefined);
+  });
+
+  it("the cookie fallback still enforces CSRF", async () => {
+    const token = jwt.sign({ sub: "google-user" }, TEST_SECRET);
+    const res = fakeRes();
+    await requireAuth(fakeReq({ method: "POST", cookies: { ci_session: token } }), res, () => {});
+    assert.equal(res._status, 403);
+  });
+
+  it("x-dev-user wins over a session cookie", async () => {
+    const token = jwt.sign({ sub: "google-user" }, TEST_SECRET);
+    const req = fakeReq({ headers: { "x-dev-user": "alice" }, cookies: { ci_session: token } });
+    await requireAuth(req, fakeRes(), () => {});
+    assert.equal(req.user.sub, "alice");
   });
 
   it("x-dev-user over 128 chars → 401", async () => {
