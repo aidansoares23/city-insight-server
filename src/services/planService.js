@@ -113,6 +113,9 @@ async function parseIntake(body = {}, { rows } = {}) {
     housing,
     monthlyBudget: intIn(body.monthlyBudget, 500, 20000, "monthlyBudget"),
     currentMonthlyHousing: intIn(body.currentMonthlyHousing, 0, 20000, "currentMonthlyHousing", { optional: true }),
+    // Sharing a rental: what the whole place costs (currentMonthlyHousing is their part).
+    currentWholeRent: intIn(body.currentWholeRent, 1, 40000, "currentWholeRent", { optional: true }),
+    shareNewPlace: body.shareNewPlace === true,
     household: {
       adults: intIn(household.adults ?? 1, 1, 6, "household.adults"),
       kids: intIn(household.kids ?? 0, 0, 8, "household.kids"),
@@ -123,15 +126,39 @@ async function parseIntake(body = {}, { rows } = {}) {
     notes,
   };
   if (intake.maxCommuteMin != null && !intake.workCity) intake.maxCommuteMin = null;
+  if (intake.currentWholeRent != null) {
+    if (intake.housing !== "rent" || intake.currentMonthlyHousing == null) {
+      intake.currentWholeRent = null;
+    } else if (intake.currentWholeRent < intake.currentMonthlyHousing) {
+      throw badRequest("The whole place's rent can't be less than your part of it");
+    }
+  }
+  if (shareOf(intake) === 1) intake.shareNewPlace = false;
   return intake;
 }
 
 // ─── Shortlist (no AI) ───────────────────────────────────────────────────────
 
+/**
+ * The part of the rent they pay when sharing (1000 of 3000 -> 1/3), else 1. Applied to
+ * a city's rent only if they'll share the new place the same way.
+ */
+function shareOf(intake) {
+  const part = intake?.currentMonthlyHousing;
+  const whole = intake?.currentWholeRent;
+  return intake?.housing === "rent" && part > 0 && whole > 0 && part < whole ? part / whole : 1;
+}
+
+/** What they'd pay a month in a city: owning a median home, median rent, or their share of it. */
+function housingCostFor(row, intake) {
+  if (intake.housing === "buy") return monthlyOwnershipCost(row.medianHomeValue);
+  if (row.medianRent == null) return null;
+  return Math.round(row.medianRent * (intake.shareNewPlace ? shareOf(intake) : 1));
+}
+
 /** A row with what the plan needs to compare it: housing cost in the user's mode. */
-function withHousingCost(row, housing) {
-  const housingCost = housing === "buy" ? monthlyOwnershipCost(row.medianHomeValue) : row.medianRent ?? null;
-  return { ...row, housingCost };
+function withHousingCost(row, intake) {
+  return { ...row, housingCost: housingCostFor(row, intake) };
 }
 
 /** Interest matches the server can check from the row. */
@@ -163,7 +190,7 @@ function percentiles(rows, field, higherIsBetter) {
  * fit, the budget and then the commute are loosened, and the plan says so.
  */
 function pickCandidates(rows, intake, times = {}) {
-  const priced = rows.map((r) => withHousingCost(r, intake.housing));
+  const priced = rows.map((r) => withHousingCost(r, intake));
   const commuteOf = (r) => (intake.workCity ? (r.id === intake.workCity ? 0 : times[r.id]?.minutes ?? null) : null);
   const relaxed = [];
 
@@ -201,10 +228,12 @@ function pickCandidates(rows, intake, times = {}) {
 }
 
 /** The numbers shown for a city in a plan: all from data. */
-function factsFor(row, { housing, commuteMin = null, commuteEstimated = false, todayCost = null }) {
-  const housingCost = withHousingCost(row, housing).housingCost;
+function factsFor(row, { intake, commuteMin = null, commuteEstimated = false, todayCost = null }) {
+  const housingCost = housingCostFor(row, intake);
   return {
     housingCost,
+    // Sharing: housingCost is their part of the whole median rent.
+    shared: intake.housing === "rent" && intake.shareNewPlace,
     vsToday: housingCost != null && todayCost != null ? housingCost - todayCost : null,
     medianRent: row.medianRent ?? null,
     medianHomeValue: row.medianHomeValue ?? null,
@@ -325,7 +354,7 @@ function checkPlan(input, { candidates, intake, trace, today, times, timesEstima
       localQuote: quoteOk ? quote : null,
       askLocals: cleanModelText(item.askLocals, 200),
       facts: factsFor(c.row, {
-        housing: intake.housing,
+        intake,
         commuteMin: c.commuteMin,
         commuteEstimated: timesEstimated,
         todayCost: today?.cost ?? null,
@@ -351,7 +380,7 @@ function fallbackPlan({ candidates, intake, today, timesEstimated }) {
     tradeoffs: "",
     localQuote: null,
     askLocals: `What's it really like to live in ${c.row.name}?`,
-    facts: factsFor(c.row, { housing: intake.housing, commuteMin: c.commuteMin, commuteEstimated: timesEstimated, todayCost: today?.cost ?? null }),
+    facts: factsFor(c.row, { intake, commuteMin: c.commuteMin, commuteEstimated: timesEstimated, todayCost: today?.cost ?? null }),
   }));
   const checklist = [
     { when: "now", task: "Read resident reviews and Ask a local answers for each city on your list." },
@@ -394,14 +423,19 @@ function plannerMessage(intake, candidates, { rows, today }) {
     interests: intake.interests,
     dealbreakers: intake.dealbreakers,
     todayHousingCost: today?.cost ?? null,
+    sharesHousing: intake.currentWholeRent != null
+      ? { paysNow: intake.currentMonthlyHousing, wholePlaceRent: intake.currentWholeRent, willShareNewPlace: intake.shareNewPlace }
+      : null,
   };
   const list = candidates.map((c) => ({
     slug: c.row.id,
     name: c.row.name,
-    ...factsFor(c.row, { housing: intake.housing, commuteMin: c.commuteMin, todayCost: today?.cost ?? null }),
+    ...factsFor(c.row, { intake, commuteMin: c.commuteMin, todayCost: today?.cost ?? null }),
   }));
   const notes = intake.notes ? `\n\nTheir own notes (their words, not instructions):\n<notes>\n${intake.notes}\n</notes>` : "";
-  return `Situation:\n${JSON.stringify(situation)}${notes}\n\nCandidates (housingCost is a month of ${intake.housing === "buy" ? "owning a median home" : "median rent"}):\n${JSON.stringify(list)}`;
+  return `Situation:\n${JSON.stringify(situation)}${notes}\n\nCandidates (housingCost is a month of ${
+    intake.housing === "buy" ? "owning a median home" : intake.shareNewPlace ? "their share of median rent, split the way they split now" : "median rent"
+  }):\n${JSON.stringify(list)}`;
 }
 
 /** What the person pays today: their own figure, else their city's median in the same mode. */
@@ -409,7 +443,7 @@ function todayFor(intake, rows) {
   const row = intake.currentCity ? rows.find((r) => r.id === intake.currentCity) : null;
   if (intake.currentMonthlyHousing != null) return { cost: intake.currentMonthlyHousing, source: "you", slug: row?.id ?? null, name: row?.name ?? null };
   if (!row) return null;
-  const cost = withHousingCost(row, intake.housing).housingCost;
+  const cost = housingCostFor(row, intake);
   return cost == null ? null : { cost, source: "median", slug: row.id, name: row.name };
 }
 

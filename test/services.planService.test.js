@@ -140,6 +140,38 @@ describe("pickCandidates", () => {
   });
 });
 
+describe("shared rent", () => {
+  let svc;
+  beforeEach(() => (svc = load()));
+  const shared = { housing: "rent", monthlyBudget: 900, currentMonthlyHousing: 1000, currentWholeRent: 3000, shareNewPlace: true };
+
+  it("validates the whole rent against their part, and ignores it when buying or without their part", async () => {
+    await assert.rejects(svc.parseIntake({ ...shared, currentWholeRent: 500 }), { code: "VALIDATION_ERROR" });
+    assert.equal((await svc.parseIntake({ ...shared, housing: "buy" })).currentWholeRent, null);
+    assert.equal((await svc.parseIntake({ ...shared, currentMonthlyHousing: null })).currentWholeRent, null);
+    assert.equal((await svc.parseIntake({ ...shared, currentWholeRent: 1000 })).shareNewPlace, false, "paying it all isn't sharing");
+  });
+
+  it("budget and costs use their share when they'll share the new place the same way", async () => {
+    const intake = await svc.parseIntake({ ...shared, currentCity: "sacramento-ca" });
+    const ids = svc.pickCandidates(ROWS, intake).candidates.map((c) => c.row.id);
+    // A third of $2,600 (Folsom) is $867, inside a $900 budget; alone it never would be.
+    assert.ok(ids.includes("folsom-ca"));
+    const plan = await svc.buildPlan(intake, { runAgent: async () => ({ input: null, trace: [] }) });
+    const first = plan.shortlist[0];
+    assert.equal(first.facts.shared, true);
+    assert.equal(first.facts.housingCost, Math.round(first.facts.medianRent / 3));
+    assert.equal(plan.today.cost, 1000);
+    assert.equal(first.facts.vsToday, first.facts.housingCost - 1000);
+  });
+
+  it("renting alone next time compares the whole rent with what they pay now", async () => {
+    const intake = await svc.parseIntake({ ...shared, monthlyBudget: 2400, shareNewPlace: false });
+    const { candidates } = svc.pickCandidates(ROWS, intake);
+    assert.ok(candidates.every((c) => c.row.housingCost === c.row.medianRent));
+  });
+});
+
 describe("buildPlan", () => {
   let svc;
   beforeEach(() => (svc = load()));
