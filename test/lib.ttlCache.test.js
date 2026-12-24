@@ -56,3 +56,40 @@ describe("createTtlCache", () => {
     assert.equal(cache.get("b"), undefined);
   });
 });
+
+describe("createTtlCache: invalidation during a load", () => {
+  it("does not cache a load that overlapped a delete, and the next call reloads", async () => {
+    const cache = createTtlCache({ ttlMs: 60_000 });
+    let release;
+    let calls = 0;
+    const slow = () => {
+      calls += 1;
+      return new Promise((r) => (release = r));
+    };
+    const first = cache.getOrLoad("k", slow);
+    cache.delete("k"); // a write lands while the read is in flight
+    release("old");
+    assert.equal(await first, "old");
+    assert.equal(cache.get("k"), undefined);
+    assert.equal(await cache.getOrLoad("k", async () => "new"), "new");
+    assert.equal(calls, 1);
+  });
+
+  it("deleteWhere and clear also stop an in-flight load from caching", async () => {
+    for (const invalidate of [(c) => c.deleteWhere((k) => k.startsWith("city:")), (c) => c.clear()]) {
+      const cache = createTtlCache({ ttlMs: 60_000 });
+      let release;
+      const p = cache.getOrLoad("city:1", () => new Promise((r) => (release = r)));
+      invalidate(cache);
+      release("old");
+      await p;
+      assert.equal(cache.get("city:1"), undefined);
+    }
+  });
+
+  it("still caches loads that finish without an invalidation", async () => {
+    const cache = createTtlCache({ ttlMs: 60_000 });
+    assert.equal(await cache.getOrLoad("k", async () => 1), 1);
+    assert.equal(cache.get("k"), 1);
+  });
+});

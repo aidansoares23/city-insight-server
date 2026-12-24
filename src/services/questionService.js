@@ -74,11 +74,11 @@ function sortQuestions(questions) {
 
 /** The public question list for a city (cached). */
 async function listQuestions(cityId) {
-  const hit = questionCache.get(cityId);
-  if (hit) return hit;
-  const snap = await db.collection(COLLECTION).doc(cityId).get();
-  const questions = snap.exists ? snap.data()?.questions ?? [] : [];
-  return questionCache.set(cityId, sortQuestions(questions).map(toPublicQuestion));
+  return questionCache.getOrLoad(cityId, async () => {
+    const snap = await db.collection(COLLECTION).doc(cityId).get();
+    const questions = snap.exists ? snap.data()?.questions ?? [] : [];
+    return sortQuestions(questions).map(toPublicQuestion);
+  });
 }
 
 /** Distinct user ids with a question or answer in `questions`. */

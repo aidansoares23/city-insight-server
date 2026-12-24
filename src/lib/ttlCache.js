@@ -12,6 +12,9 @@
 function createTtlCache({ ttlMs, maxEntries = Infinity }) {
   const entries = new Map(); // key -> { value, expiresAt }
   const inflight = new Map(); // key -> Promise
+  // Bumped by every delete/clear. A load that started before one may have read the data
+  // the write just replaced, so it returns its value but doesn't cache it.
+  let epoch = 0;
 
   function get(key) {
     const entry = entries.get(key);
@@ -33,30 +36,41 @@ function createTtlCache({ ttlMs, maxEntries = Infinity }) {
   }
 
   function del(key) {
+    epoch += 1;
     entries.delete(key);
+    inflight.delete(key);
   }
 
   function clear() {
+    epoch += 1;
     entries.clear();
+    inflight.clear();
   }
 
   /** Drops every entry whose key passes `test`. */
   function deleteWhere(test) {
+    epoch += 1;
     for (const key of [...entries.keys()]) if (test(key)) entries.delete(key);
+    for (const key of [...inflight.keys()]) if (test(key)) inflight.delete(key);
   }
 
   /**
    * Returns the cached value for `key`, or runs `loader()` once and caches its
    * result. Concurrent callers for the same key share a single loader call.
-   * Rejections are not cached.
+   * Rejections are not cached, and neither is a result whose load overlapped an
+   * invalidation (it may predate the write that caused it).
    */
   async function getOrLoad(key, loader) {
     const hit = get(key);
     if (hit !== undefined) return hit;
     if (inflight.has(key)) return inflight.get(key);
 
-    const promise = (async () => set(key, await loader()))().finally(() => {
-      inflight.delete(key);
+    const startedAt = epoch;
+    const promise = (async () => {
+      const value = await loader();
+      return epoch === startedAt ? set(key, value) : value;
+    })().finally(() => {
+      if (inflight.get(key) === promise) inflight.delete(key);
     });
     inflight.set(key, promise);
     return promise;
