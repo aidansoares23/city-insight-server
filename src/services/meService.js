@@ -9,6 +9,7 @@ const { forgetUser } = require("./sessionRevocation");
 const { SUSPENDED_COLLECTION } = require("./admin/suspension");
 const { parseLivabilityWeights } = require("../lib/livabilityWeights");
 const { deleteUserQuestions } = require("./questionService");
+const { cleanUserText } = require("../lib/userText");
 const { fetchAllCityRows } = require("./cityService");
 
 /**
@@ -268,7 +269,7 @@ async function removeFavorite({ userId, citySlug }) {
 async function updateProfile({ userId, displayName }) {
   const uid = String(userId || "").trim();
   if (!uid) throw new AppError("Missing user identity", { status: 401, code: "UNAUTHENTICATED" });
-  const name = String(displayName || "").trim().replace(/[<>&"'\\]/g, "");
+  const name = cleanUserText(String(displayName || "")).replace(/[<>&"'\\]/g, "");
   if (!name || name.length > 50) throw new AppError("Display name must be 1–50 characters", { status: 400, code: "INVALID_INPUT" });
   if (hasBlockedWordsInName(name)) throw new AppError(BLOCKED_TEXT_MESSAGE, { status: 400, code: "TEXT_NOT_ALLOWED" });
   const ref = db.collection("users").doc(uid);

@@ -1,6 +1,7 @@
 const { db } = require("../config/firebase");
 const { serverTimestamps } = require("../lib/timestamps");
 const { AppError } = require("../lib/errors");
+const { cleanUserText } = require("../lib/userText");
 const { REASONS, MAX_NOTE } = require("./reportService");
 const { findPost } = require("./questionService");
 
@@ -22,7 +23,7 @@ async function reportPost({ userId, cityId, questionId, answerId = null, reason,
   if (!REASONS.includes(reason)) {
     throw new AppError(`reason must be one of: ${REASONS.join(", ")}`, { status: 400, code: "VALIDATION_ERROR" });
   }
-  const text = typeof note === "string" ? note.trim().slice(0, MAX_NOTE) : "";
+  const text = cleanUserText(note).slice(0, MAX_NOTE);
   const post = await findPost({ cityId, questionId, answerId });
   if (!post) throw new AppError(answerId ? "Answer not found" : "Question not found", { status: 404, code: "NOT_FOUND" });
   if (post.userId === userId) {

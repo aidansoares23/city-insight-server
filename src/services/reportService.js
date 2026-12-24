@@ -1,6 +1,7 @@
 const { db } = require("../config/firebase");
 const { serverTimestamps } = require("../lib/timestamps");
 const { AppError } = require("../lib/errors");
+const { cleanUserText } = require("../lib/userText");
 
 /**
  * Reports on reviews ("Report" on a review card), stored in `review_reports` and
@@ -19,7 +20,7 @@ async function reportReview({ userId, reviewId, cityId, reason, note }) {
   if (!REASONS.includes(reason)) {
     throw new AppError(`reason must be one of: ${REASONS.join(", ")}`, { status: 400, code: "VALIDATION_ERROR" });
   }
-  const text = typeof note === "string" ? note.trim().slice(0, MAX_NOTE) : "";
+  const text = cleanUserText(note).slice(0, MAX_NOTE);
 
   const reviewSnap = await db.collection("reviews").doc(reviewId).get();
   if (!reviewSnap.exists || reviewSnap.data()?.cityId !== cityId) {

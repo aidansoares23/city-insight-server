@@ -3,6 +3,7 @@ const { AppError } = require("../lib/errors");
 const { createTtlCache } = require("../lib/ttlCache");
 const { CONNECTIONS } = require("../lib/reviews");
 const { hasBlockedWords, BLOCKED_TEXT_MESSAGE } = require("../lib/textFilter");
+const { cleanUserText } = require("../lib/userText");
 
 /**
  * "Ask a local": people thinking about a city ask short questions; people who live
@@ -27,7 +28,7 @@ const invalid = (message) => new AppError(message, { status: 400, code: "VALIDAT
 
 /** Trimmed text with runs of blank lines collapsed, or a 400 when empty, too long or containing a blocked word. */
 function cleanText(value, max, what) {
-  const text = typeof value === "string" ? value.trim().replace(/\n{3,}/g, "\n\n") : "";
+  const text = cleanUserText(value).replace(/\n{3,}/g, "\n\n");
   if (!text) throw invalid(`${what} is required`);
   if (text.length > max) throw invalid(`${what} must be ${max} characters or fewer`);
   if (hasBlockedWords(text)) throw new AppError(BLOCKED_TEXT_MESSAGE, { status: 400, code: "TEXT_NOT_ALLOWED" });
