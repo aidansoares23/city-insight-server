@@ -1,3 +1,4 @@
+const { mentionsCity } = require("../../lib/citySearch");
 // ─── Intent detection ─────────────────────────────────────────────────────────
 // Before entering the agentic loop we try to identify ranking intent so the
 // correct tool can be pre-executed. This guarantees the model receives
@@ -55,11 +56,8 @@ function detectRankingOrder(query, metric = null) {
  * ranking shortcut and go to the model with tools.
  */
 function mentionsKnownCity(query, rows = []) {
-  const q = ` ${String(query).toLowerCase().replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ")} `;
-  return rows.some((row) => {
-    const name = String(row?.name || "").toLowerCase().replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
-    return name.length > 2 && q.includes(` ${name} `);
-  });
+  // By name or by a distinctive alias ("is SLO walkable?"); see lib/citySearch.js.
+  return mentionsCity(query, rows);
 }
 
 // Full state name → two-letter USPS abbreviation.

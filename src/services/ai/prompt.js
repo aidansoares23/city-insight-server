@@ -1,3 +1,6 @@
+const { NICKNAMES } = require("../../lib/cityAliases");
+
+
 // ─── System prompt ────────────────────────────────────────────────────────────
 // Rebuilt per request so the city list is always current. The cache_control
 // flag on the single large text block lets Anthropic cache the prompt prefix
@@ -17,7 +20,13 @@ function sanitizeCityLine(raw) {
 
 /** Turns city rows into the sorted, sanitized "City, ST" lines used in the prompt. */
 function cityLinesFromRows(rows) {
-  return rows.map((row) => sanitizeCityLine(`${row.name}, ${row.state}`)).sort();
+  return rows
+    .map((row) => {
+      // Hand-written nicknames only ("SLO", "Sacto"); initials like "sm" are left to getCity.
+      const nick = NICKNAMES[row.id] ?? [];
+      return sanitizeCityLine(`${row.name}, ${row.state}${nick.length ? ` (also: ${nick.join(", ")})` : ""}`);
+    })
+    .sort();
 }
 
 /** Returns the `system` blocks for the Anthropic Messages API. */
@@ -39,7 +48,7 @@ ${cityLines.join("\n")}
 
 How to answer:
 1. Always call at least one tool before answering, and base every number on tool results, never on general knowledge.
-2. Don't ask clarifying questions. Pick the most reasonable reading and answer it.
+2. Don't ask clarifying questions. Pick the most reasonable reading and answer it. People use short names ("SLO", "SF", "Sacto"); pass them to the tools as typed. If a tool says a short name could mean several cities, pick the one the conversation points to; if nothing does, answer for the likeliest and name the others in one line.
 3. For "which city is the most/least X" questions, use rankCities. For several conditions at once ("safe and under $2,000"), use filterCities. Never guess city names for these.
 4. Only name cities from the list above. If a city isn't on the list, say so in one sentence.
 5. Lead with the direct answer in a sentence or two, then the supporting numbers. Keep it short: a few bullets or a small table, not an essay.

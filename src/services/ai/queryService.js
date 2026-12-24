@@ -3,6 +3,7 @@ const { computeAveragesFromStats } = require("../cityStats");
 const { tsToIso } = require("../../lib/firestore");
 const { fetchAllCityRows } = require("../cityService");
 const { createTtlCache } = require("../../lib/ttlCache");
+const { searchCities } = require("../../lib/citySearch");
 
 // ---------------------------------------------------------------------------
 // Short-lived city lookup cache — avoids re-fetching the same city docs when
@@ -12,27 +13,8 @@ const { createTtlCache } = require("../../lib/ttlCache");
 // ---------------------------------------------------------------------------
 const getCityCache = createTtlCache({ ttlMs: 5 * 60 * 1000, maxEntries: 300 });
 
-// ---------------------------------------------------------------------------
-// City name matching helper
-// ---------------------------------------------------------------------------
-
 /**
- * Normalizes a city name input for slug-style matching.
- * "Portland, OR" -> "portland-or"
- * "St. Louis" -> "st-louis"
- */
-function nameToSlugGuess(input) {
-  return String(input)
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9\s,-]/g, "")
-    .replace(/,\s*/g, "-")
-    .replace(/\s+/g, "-")
-    .replace(/-+/g, "-");
-}
-
-/**
- * Searches for cities by name (case-insensitive substring match against name and slug).
+ * Finds a city by name, slug or alias ("SLO"); see lib/citySearch.js.
  * Returns up to 3 matches with their stats and metrics.
  * @param {string} name - City name or "City, ST" format
  * @returns {Promise<{ found: boolean, cities: object[] }>}
@@ -40,34 +22,28 @@ function nameToSlugGuess(input) {
 async function getCity(name) {
   const raw = String(name || "").trim();
   const cacheKey = raw.toLowerCase();
-  return getCityCache.getOrLoad(cacheKey, () => lookupCity(raw, cacheKey));
+  return getCityCache.getOrLoad(cacheKey, () => lookupCity(raw));
 }
 
-async function lookupCity(raw, searchLower) {
-  const slugGuess = nameToSlugGuess(raw);
-
+async function lookupCity(raw) {
   const allRows = await fetchAllCityRows();
 
-  // Score matches: exact slug > exact name > name starts-with > name/combined contains > slug contains
-  const scored = allRows
-    .map((row) => {
-      const docSlug = row.id;
-      const docName = String(row.name || "").toLowerCase();
-      const docState = String(row.state || "").toLowerCase();
-      const combined = `${docName}, ${docState}`;
+  // Names, slugs and aliases ("SLO", "sm"), best first. The best-scoring group wins.
+  const matches = searchCities(allRows, raw);
+  if (matches.length === 0) return { found: false, cities: [] };
+  const best = matches.filter((m) => m.score === matches[0].score);
 
-      if (docSlug === slugGuess) return { row, score: 4 };
-      if (docName === searchLower) return { row, score: 3 };
-      if (docName.startsWith(searchLower)) return { row, score: 2 };
-      if (docName.includes(searchLower) || combined.includes(searchLower)) return { row, score: 1 };
-      if (docSlug.includes(slugGuess)) return { row, score: 1 };
-      return null;
-    })
-    .filter(Boolean)
-    .sort((a, b) => b.score - a.score)
-    .slice(0, 3);
-
-  if (scored.length === 0) return { found: false, cities: [] };
+  // An alias several cities share ("sm"): say which ones instead of guessing.
+  if (best.length > 1 && best.every((m) => m.matchedAlias)) {
+    return {
+      found: false,
+      ambiguous: true,
+      alias: best[0].matchedAlias,
+      candidates: best.map((m) => `${m.row.name}, ${m.row.state}`),
+      message: `"${raw}" could mean ${best.map((m) => m.row.name).join(", ")}. Pick from the conversation, or call again with the full name.`,
+    };
+  }
+  const scored = matches.slice(0, 3);
 
   const cityIds = scored.map((s) => s.row.id);
 
@@ -125,6 +101,7 @@ async function lookupCity(raw, searchLower) {
  */
 async function aggregateReviews(cityName) {
   const result = await getCity(cityName);
+  if (result.ambiguous) return result;
   if (!result.found || result.cities.length === 0) {
     return { found: false, message: `No city found matching "${cityName}".` };
   }
@@ -179,7 +156,7 @@ async function compareCities(cityNames) {
   const results = await Promise.all(names.map((n) => getCity(n)));
   return {
     cities: results.map((r, i) =>
-      r.found ? r.cities[0] : { found: false, query: names[i] }
+      r.found ? r.cities[0] : r.ambiguous ? { ...r, query: names[i] } : { found: false, query: names[i] }
     ),
   };
 }
