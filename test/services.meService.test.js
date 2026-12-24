@@ -23,6 +23,7 @@ function loadMeService({ dbMock, deleteMyReviewForCity }) {
     },
   });
   setMock("src/services/reviewService.js", { deleteMyReviewForCity });
+  setMock("src/services/questionService.js", { deleteUserQuestions: async () => 0 });
 
   const p = require.resolve("../src/services/meService");
   delete require.cache[p];
