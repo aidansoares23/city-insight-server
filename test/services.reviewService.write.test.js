@@ -242,3 +242,54 @@ describe("reactions follow their review", () => {
     assert.equal(db.docs.has(`review_reports/u2:${reviewId}`), false);
   });
 });
+
+describe("a review a moderator took down", () => {
+  /** Posts u1's review, then hides it the way the admin tool does (copy aside, delete live). */
+  async function postAndHide() {
+    await svc.upsertMyReviewForCity({ cityId: "fresno-ca", userId: "u1", ratings: ALL(2), comment: "spam" });
+    const [path] = [...db.docs.keys()].filter((p) => p.startsWith("reviews/"));
+    const reviewId = path.split("/")[1];
+    db.docs.set(`hidden_reviews/${reviewId}`, db.docs.get(path));
+    await svc.deleteReviewById(reviewId);
+    return reviewId;
+  }
+
+  it("can't be replaced by posting again: 403 REVIEW_TAKEN_DOWN, nothing written", async () => {
+    await postAndHide();
+    await assert.rejects(
+      svc.upsertMyReviewForCity({ cityId: "fresno-ca", userId: "u1", ratings: ALL(2), comment: "spam again" }),
+      (err) => err.status === 403 && err.code === "REVIEW_TAKEN_DOWN",
+    );
+    assert.equal([...db.docs.keys()].filter((p) => p.startsWith("reviews/")).length, 0);
+    assert.equal(stats().count, 0);
+  });
+
+  it("only blocks that author in that city", async () => {
+    await postAndHide();
+    const other = await svc.upsertMyReviewForCity({ cityId: "fresno-ca", userId: "u2", ratings: ALL(7), comment: null });
+    assert.equal(other.created, true);
+    db.docs.set("cities/clovis-ca", { name: "Clovis" });
+    db.docs.set("city_metrics/clovis-ca", { safetyScore: 5 });
+    const elsewhere = await svc.upsertMyReviewForCity({ cityId: "clovis-ca", userId: "u1", ratings: ALL(7), comment: null });
+    assert.equal(elsewhere.created, true);
+  });
+
+  it("is lifted once an admin deletes the hidden copy", async () => {
+    const reviewId = await postAndHide();
+    db.docs.delete(`hidden_reviews/${reviewId}`);
+    const r = await svc.upsertMyReviewForCity({ cityId: "fresno-ca", userId: "u1", ratings: ALL(6), comment: "fair" });
+    assert.equal(r.created, true);
+  });
+
+  it("getMyReviewForCity says takenDown, and false otherwise", async () => {
+    await postAndHide();
+    const mine = await svc.getMyReviewForCity({ cityId: "fresno-ca", userId: "u1" });
+    assert.deepEqual([mine.review, mine.takenDown], [null, true]);
+    const none = await svc.getMyReviewForCity({ cityId: "fresno-ca", userId: "u2" });
+    assert.deepEqual([none.review, none.takenDown], [null, false]);
+    await svc.upsertMyReviewForCity({ cityId: "fresno-ca", userId: "u2", ratings: ALL(7), comment: null });
+    const live = await svc.getMyReviewForCity({ cityId: "fresno-ca", userId: "u2" });
+    assert.equal(live.takenDown, false);
+    assert.ok(live.review);
+  });
+});

@@ -122,13 +122,16 @@ async function getReviewByIdForCity(req, res) {
   res.json({ review: toReview(reviewDoc.id, reviewDoc.data) });
 }
 
-/** GET /api/cities/:slug/reviews/me — the caller's review, or `{ review: null }`. */
+/**
+ * GET /api/cities/:slug/reviews/me — the caller's review, or `{ review: null }`.
+ * `takenDown: true` when a moderator hid their last one (they can't post a new one).
+ */
 async function getMyReviewForCity(req, res) {
-  const { reviewId, review } = await reviewService.getMyReviewForCity({
+  const { reviewId, review, takenDown } = await reviewService.getMyReviewForCity({
     cityId: req.params.slug,
     userId: req.user.sub,
   });
-  res.json({ review: review ? toMyReview(reviewId, review) : null });
+  res.json({ review: review ? toMyReview(reviewId, review) : null, takenDown: Boolean(takenDown) });
 }
 
 /** DELETE /api/cities/:slug/reviews/me */

@@ -63,6 +63,8 @@ function userFromSessionToken(token) {
       picture: payload.picture || null,
       emailVerified: payload.emailVerified ?? false,
       iat: payload.iat,
+      exp: payload.exp,
+      jti: typeof payload.jti === "string" ? payload.jti : null,
     };
   } catch {
     return null;

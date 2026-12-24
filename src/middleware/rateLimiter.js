@@ -103,6 +103,8 @@ async function userAiQuotaMiddleware(req, res, next) {
       );
     }
     res.locals.aiRemaining = Math.max(0, remaining);
+    // So the controller can give it back if no answer comes.
+    res.locals.aiQuotaTaken = true;
     return next();
   } catch (err) {
     // Fail open so a Firestore outage doesn't block all AI queries

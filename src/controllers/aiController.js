@@ -4,6 +4,7 @@ const { NODE_ENV } = require("../config/env");
 const { getAiSettings } = require("../services/aiSettings");
 const { badRequest, forbidden, notFound } = require("../lib/errors");
 const { answerQuery } = require("../services/ai/agent");
+const { refundAiQuota } = require("../services/ai/quota");
 const { AI_MODEL } = require("../services/ai/model");
 const {
   SESSION_ID_RE,
@@ -83,6 +84,21 @@ function recordTurn({ sessionId, history, userQuery, rawQuery, userId, result })
     .catch((err) => console.error("[ai_logs] write failed:", err.message));
 }
 
+/**
+ * Gives back the day's question when no answer came. A question the person abandoned
+ * (closed the page mid-answer) still counts: the model was already working on it.
+ */
+async function refundQuestion(req, res) {
+  if (!res.locals?.aiQuotaTaken || !req.user?.sub) return;
+  res.locals.aiQuotaTaken = false;
+  try {
+    await refundAiQuota(req.user.sub);
+    if (res.locals.aiRemaining != null) res.locals.aiRemaining += 1;
+  } catch (err) {
+    console.error("[aiQuota] refund failed:", err.message);
+  }
+}
+
 /** The answer payload shared by the JSON reply and the stream's final "done" event. */
 function answerPayload(res, sessionId, { response, toolCallTrace, cities, compare }) {
   return {
@@ -118,7 +134,13 @@ async function runAiQuery(req, res) {
 
   const wantsStream = String(req.headers.accept || "").includes("application/x-ndjson");
   if (!wantsStream) {
-    const result = await answerQuery({ userQuery, history });
+    let result;
+    try {
+      result = await answerQuery({ userQuery, history });
+    } catch (err) {
+      await refundQuestion(req, res);
+      throw err;
+    }
     recordTurn({ sessionId, history, userQuery, rawQuery, userId, result });
     return res.json(answerPayload(res, sessionId, result));
   }
@@ -147,6 +169,7 @@ async function runAiQuery(req, res) {
     send({ type: "done", ...answerPayload(res, sessionId, result) });
   } catch (err) {
     if (!abort.signal.aborted) {
+      await refundQuestion(req, res);
       const code = err?.code || "AI_ERROR";
       if (!err?.status || err.status >= 500) {
         // The stream already started, so the error handler never sees this: log and record it here.

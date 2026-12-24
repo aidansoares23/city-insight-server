@@ -171,6 +171,8 @@ async function deleteAccount({ userId }) {
     aiQuota: () => db.collection("aiQuota").doc(uid).delete(),
     // Reviews an admin hid are kept aside in hidden_reviews; they go with the account.
     hiddenReviews: () => deleteQueryResults(db.collection("hidden_reviews").where("userId", "==", uid)),
+    // Signed-out session records name the account; its sessions all end with the user doc anyway.
+    signedOutSessions: () => deleteQueryResults(db.collection("revoked_sessions").where("uid", "==", uid)),
   });
 
   // Delete the user document regardless — a partially cleaned up account is

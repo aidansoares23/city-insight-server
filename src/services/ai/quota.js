@@ -32,6 +32,21 @@ async function takeAiQuota(userId, { now = Date.now(), resetAt, database = db } 
   });
 }
 
+/**
+ * Gives back a question taken by takeAiQuota when no answer came (the model call
+ * failed). Only within the same window, and never below zero.
+ */
+async function refundAiQuota(userId, { now = Date.now(), database = db } = {}) {
+  const ref = database.collection("aiQuota").doc(userId);
+  return database.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    const data = snap.exists ? snap.data() : null;
+    if (!data || now >= Number(data.resetAt) || !(Number(data.count) > 0)) return false;
+    tx.update(ref, { count: admin.firestore.FieldValue.increment(-1) });
+    return true;
+  });
+}
+
 /** The moment the current quota window ends: the next midnight UTC. */
 function nextResetAt(now = Date.now()) {
   const d = new Date(now);
@@ -39,4 +54,4 @@ function nextResetAt(now = Date.now()) {
   return d.getTime();
 }
 
-module.exports = { takeAiQuota, nextResetAt, AI_DAILY_USER_LIMIT };
+module.exports = { takeAiQuota, refundAiQuota, nextResetAt, AI_DAILY_USER_LIMIT };
