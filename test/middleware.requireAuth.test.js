@@ -50,7 +50,7 @@ describe("requireAuth — dev bypass", () => {
     let called = false;
     await requireAuth(req, res, () => { called = true; });
     assert.ok(called);
-    assert.deepEqual(req.user, { sub: "alice", isDevBypass: true });
+    assert.deepEqual(req.user, { sub: "alice", name: "Alice", isDevBypass: true });
   });
 
   it("x-dev-user header is trimmed", async () => {
