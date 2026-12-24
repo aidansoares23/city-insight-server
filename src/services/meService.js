@@ -7,6 +7,7 @@ const { AppError } = require("../lib/errors");
 const { hasBlockedWordsInName, BLOCKED_TEXT_MESSAGE } = require("../lib/textFilter");
 const { forgetUser } = require("./sessionRevocation");
 const { forgetAskContext } = require("./personalService");
+const { deleteUserPlans } = require("./planService");
 const { SUSPENDED_COLLECTION } = require("./admin/suspension");
 const { parseLivabilityWeights } = require("../lib/livabilityWeights");
 const { deleteUserQuestions } = require("./questionService");
@@ -174,6 +175,8 @@ async function deleteAccount({ userId }) {
     hiddenReviews: () => deleteQueryResults(db.collection("hidden_reviews").where("userId", "==", uid)),
     // Signed-out session records name the account; its sessions all end with the user doc anyway.
     signedOutSessions: () => deleteQueryResults(db.collection("revoked_sessions").where("uid", "==", uid)),
+    movePlans: () => deleteUserPlans(uid),
+    planQuota: () => db.collection("planQuota").doc(uid).delete(),
   });
 
   // Delete the user document regardless — a partially cleaned up account is

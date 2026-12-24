@@ -84,11 +84,23 @@ function statusFor(name, input = {}) {
  * streams: progress ({type:"status"}), answer text ({type:"text"}), and
  * {type:"reset"} if text that turned out not to be the answer must be cleared.
  */
-function createRun(systemPrompt, { onEvent = null, signal = null } = {}) {
+function createRun(
+  systemPrompt,
+  { onEvent = null, signal = null, tools = AI_TOOLS, feature = "ask", streamText = true, finalTool = null, maxTurns = MAX_AGENTIC_TURNS } = {},
+) {
   return {
     systemPrompt,
     onEvent,
     signal,
+    tools,
+    // Which budget line the tokens count toward (ai_usage_daily).
+    feature,
+    // Ask streams its answer as it's written; the planner only streams status lines.
+    streamText,
+    // A tool that ends the loop instead of running (the planner's submitPlan); its input lands in finalInput.
+    finalTool,
+    finalInput: null,
+    maxTurns,
     toolCallTrace: [],
     // Tokens and estimated cost across every model call in this answer.
     usage: { calls: 0, costUsd: 0 },
@@ -99,14 +111,14 @@ function createRun(systemPrompt, { onEvent = null, signal = null } = {}) {
 
 /** One model call: streamed when the run has a listener, otherwise a plain request. */
 async function callModel(params, run) {
-  if (!run.onEvent) {
-    const response = await createMessage(params, { feature: "ask" });
+  if (!run.onEvent || !run.streamText) {
+    const response = await createMessage(params, { feature: run.feature });
     addUsage(run.usage, response?.usage, response?.model || AI_MODEL);
     return checkRefusal(response);
   }
   let sentText = false;
   const response = await streamMessage(params, {
-    feature: "ask",
+    feature: run.feature,
     signal: run.signal,
     onText: (text) => {
       sentText = true;
@@ -195,24 +207,32 @@ async function runToolCall(toolCall, run) {
 }
 
 /**
- * General path: model → tools → model, up to MAX_AGENTIC_TURNS rounds, until
+ * General path: model → tools → model, up to `run.maxTurns` rounds, until
  * the model ends its turn. Returns the final text ("" if turns run out).
+ * With `run.finalTool`, a call to that tool ends the loop and its input is kept in
+ * `run.finalInput`; near the last turn the model is told to call it.
  */
 async function runAgenticLoop(baseMessages, run) {
   const messages = [...baseMessages];
 
-  for (let turn = 0; turn < MAX_AGENTIC_TURNS; turn++) {
+  for (let turn = 0; turn < run.maxTurns; turn++) {
     if (run.signal?.aborted) return "";
     const response = await callModel(
       {
         max_tokens: MAX_TOKENS,
         output_config: { effort: AGENT_EFFORT },
         system: run.systemPrompt,
-        tools: AI_TOOLS,
+        tools: run.tools,
         messages,
       },
       run,
     );
+
+    const finalCall = run.finalTool && response.content?.find((b) => b.type === "tool_use" && b.name === run.finalTool);
+    if (finalCall) {
+      run.finalInput = finalCall.input ?? null;
+      return "";
+    }
 
     if (response.stop_reason !== "tool_use") {
       // end_turn, max_tokens, or anything unexpected: return whatever text exists.
@@ -235,15 +255,16 @@ async function runAgenticLoop(baseMessages, run) {
       });
     }
 
-    messages.push({
-      role: "user",
-      content: outcomes.map(({ toolCall, result, toolError }) => ({
-        type: "tool_result",
-        tool_use_id: toolCall.id,
-        content: JSON.stringify(result),
-        ...(toolError ? { is_error: true } : {}),
-      })),
-    });
+    const content = outcomes.map(({ toolCall, result, toolError }) => ({
+      type: "tool_result",
+      tool_use_id: toolCall.id,
+      content: JSON.stringify(result),
+      ...(toolError ? { is_error: true } : {}),
+    }));
+    if (run.finalTool && turn >= run.maxTurns - 2) {
+      content.push({ type: "text", text: `That's enough research. Call ${run.finalTool} now with what you have.` });
+    }
+    messages.push({ role: "user", content });
   }
 
   return "";
@@ -321,4 +342,4 @@ async function answerQuery({ userQuery, history = [], onEvent = null, signal = n
   };
 }
 
-module.exports = { answerQuery, referencedCities, toModelHistory, statusFor };
+module.exports = { answerQuery, referencedCities, toModelHistory, statusFor, createRun, runAgenticLoop, executeTool, RefusalStop };

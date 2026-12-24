@@ -8,6 +8,7 @@ const cityRoutes = require("./routes/cityRoutes");
 const meRoutes = require("./routes/meRoutes");
 const authRoutes = require("./routes/authRoutes");
 const aiRoutes = require("./routes/aiRoutes");
+const planRoutes = require("./routes/planRoutes");
 const adminRoutes = require("./routes/adminRoutes");
 const { getNorms } = require("./controllers/livabilityController");
 
@@ -80,6 +81,7 @@ app.use("/api/auth", authRoutes);
 app.use("/api/cities", cityRoutes);
 app.use("/api/me", meRoutes);
 app.use("/api/ai", aiRoutes);
+app.use("/api/plans", planRoutes);
 app.use("/api/admin", adminRoutes);
 app.get("/api/livability/norms", getNorms);
 app.post("/api/feedback", requireCsrfHeader, optionalAuth, submitFeedback);

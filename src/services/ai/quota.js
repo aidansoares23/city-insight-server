@@ -15,20 +15,23 @@ const { AI_DAILY_USER_LIMIT } = require("../../config/env");
  * Read and increment happen in one transaction, so two questions sent at the same
  * moment can't both pass at 49: Firestore retries the loser with the new count.
  */
-async function takeAiQuota(userId, { now = Date.now(), resetAt, database = db } = {}) {
-  const ref = database.collection("aiQuota").doc(userId);
+async function takeAiQuota(
+  userId,
+  { now = Date.now(), resetAt = nextResetAt(now), database = db, collection = "aiQuota", limit = AI_DAILY_USER_LIMIT } = {},
+) {
+  const ref = database.collection(collection).doc(userId);
   return database.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     const data = snap.exists ? snap.data() : null;
     if (!data || now >= Number(data.resetAt)) {
       // First question today, or yesterday's window has passed.
       tx.set(ref, { count: 1, resetAt });
-      return AI_DAILY_USER_LIMIT - 1;
+      return limit - 1;
     }
     const count = Number(data.count) || 0;
-    if (count >= AI_DAILY_USER_LIMIT) return -1;
+    if (count >= limit) return -1;
     tx.update(ref, { count: admin.firestore.FieldValue.increment(1) });
-    return AI_DAILY_USER_LIMIT - count - 1;
+    return limit - count - 1;
   });
 }
 
@@ -36,8 +39,8 @@ async function takeAiQuota(userId, { now = Date.now(), resetAt, database = db } 
  * Gives back a question taken by takeAiQuota when no answer came (the model call
  * failed). Only within the same window, and never below zero.
  */
-async function refundAiQuota(userId, { now = Date.now(), database = db } = {}) {
-  const ref = database.collection("aiQuota").doc(userId);
+async function refundAiQuota(userId, { now = Date.now(), database = db, collection = "aiQuota" } = {}) {
+  const ref = database.collection(collection).doc(userId);
   return database.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     const data = snap.exists ? snap.data() : null;
