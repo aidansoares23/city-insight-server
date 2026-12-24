@@ -9,6 +9,7 @@ const saved = [];
 setMock("src/config/env", { AI_ENABLED: true, NODE_ENV: "production" });
 setMock("src/services/ai/agent", { answerQuery: (args) => answerImpl(args) });
 const refunds = [];
+setMock("src/services/personalService", { getAskContext: async () => ({ homeCity: null, interests: [] }) });
 setMock("src/services/ai/quota", { async refundAiQuota(uid) { refunds.push(uid); return true; } });
 setMock("src/services/ai/sessionStore", {
   SESSION_ID_RE: /^[0-9a-f-]{36}$/,

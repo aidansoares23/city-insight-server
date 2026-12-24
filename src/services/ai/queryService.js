@@ -4,6 +4,7 @@ const { tsToIso } = require("../../lib/firestore");
 const { fetchAllCityRows } = require("../cityService");
 const { createTtlCache } = require("../../lib/ttlCache");
 const { searchCities } = require("../../lib/citySearch");
+const { rentShareOfIncome } = require("../cityIndex");
 
 // ---------------------------------------------------------------------------
 // Short-lived city lookup cache — avoids re-fetching the same city docs when
@@ -79,6 +80,9 @@ async function lookupCity(raw) {
         aqiValue: metricsDoc?.aqiValue ?? null,
         walkIndex: metricsDoc?.walkIndex ?? null,
         oceanMiles: metricsDoc?.oceanMiles ?? null,
+        medianIncome: metricsDoc?.medianIncome ?? null,
+        medianHomeValue: metricsDoc?.medianHomeValue ?? null,
+        rentShareOfIncome: rentShareOfIncome(metricsDoc?.medianRent, metricsDoc?.medianIncome),
       },
       climate: {
         comfortableDays: metricsDoc?.comfortableDays ?? null,

@@ -74,6 +74,7 @@ async function taskMetrics({ cities, dryRun = false, verbose = false } = {}) {
         medianRent: row.medianRent,
         medianIncome: row.medianIncome,
         medianFamilyIncome: row.medianFamilyIncome,
+        medianHomeValue: row.medianHomeValue,
         meta: {
           source: `acs:${ACS_YEAR}`,
           syncedAtIso: new Date().toISOString(),

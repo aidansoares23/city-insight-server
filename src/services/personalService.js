@@ -3,6 +3,10 @@ const { AppError } = require("../lib/errors");
 const { updatedTimestamp } = require("../lib/timestamps");
 const { parseInterests, INTEREST_KEYS } = require("../lib/interests");
 const { fetchAllCityRows } = require("./cityService");
+const { createTtlCache } = require("../lib/ttlCache");
+
+// Home city and interests for Ask, so asking several questions in a row costs one read.
+const askContextCache = createTtlCache({ ttlMs: 10 * 60 * 1000, maxEntries: 1000 });
 
 /**
  * Account personalization stored on the user doc: home city, interests, and the count
@@ -32,6 +36,7 @@ async function setHomeCity({ userId, slug }) {
     if (!rows.some((r) => r.id === slug)) throw new AppError("City not found", { status: 404, code: "CITY_NOT_FOUND" });
   }
   await updateUser(userId, { homeCity: slug ?? null });
+  askContextCache.delete(String(userId));
   return slug ?? null;
 }
 
@@ -42,6 +47,7 @@ async function setInterests({ userId, interests }) {
     throw new AppError(`interests must be a list drawn from: ${INTEREST_KEYS.join(", ")}`, { status: 400, code: "VALIDATION_ERROR" });
   }
   await updateUser(userId, { interests: parsed });
+  askContextCache.delete(String(userId));
   return parsed;
 }
 
@@ -50,4 +56,30 @@ async function markAnswersSeen({ userId }) {
   await updateUser(userId, { unreadAnswers: 0 });
 }
 
-module.exports = { setHomeCity, setInterests, markAnswersSeen };
+/**
+ * What Ask may know about a signed-in user: `{ homeCity, interests }`, both from fixed
+ * lists (a covered city's slug, interest keys). Empty on any failure: it's a nicety.
+ */
+async function getAskContext(userId) {
+  if (!userId) return { homeCity: null, interests: [] };
+  try {
+    return await askContextCache.getOrLoad(String(userId), async () => {
+      const snap = await db.collection("users").doc(String(userId)).get();
+      const data = snap.exists ? snap.data() || {} : {};
+      return {
+        homeCity: typeof data.homeCity === "string" ? data.homeCity : null,
+        interests: parseInterests(Array.isArray(data.interests) ? data.interests : []) ?? [],
+      };
+    });
+  } catch (err) {
+    console.warn("[ask] couldn't read the user's preferences:", err.message);
+    return { homeCity: null, interests: [] };
+  }
+}
+
+/** Drops a user's cached Ask context (account deletion). */
+function forgetAskContext(userId) {
+  askContextCache.delete(String(userId));
+}
+
+module.exports = { setHomeCity, setInterests, markAnswersSeen, getAskContext, forgetAskContext };

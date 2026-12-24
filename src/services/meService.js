@@ -6,6 +6,7 @@ const { invalidateReviewLists } = require("./reviewListCache");
 const { AppError } = require("../lib/errors");
 const { hasBlockedWordsInName, BLOCKED_TEXT_MESSAGE } = require("../lib/textFilter");
 const { forgetUser } = require("./sessionRevocation");
+const { forgetAskContext } = require("./personalService");
 const { SUSPENDED_COLLECTION } = require("./admin/suspension");
 const { parseLivabilityWeights } = require("../lib/livabilityWeights");
 const { deleteUserQuestions } = require("./questionService");
@@ -182,6 +183,7 @@ async function deleteAccount({ userId }) {
   invalidateReviewLists();
   // With the doc gone, the account's session cookies are rejected everywhere.
   forgetUser(uid);
+  forgetAskContext(uid);
 
   return { deleted: true };
 }

@@ -12,7 +12,7 @@ const { recordChange } = require("../lib/history");
 
 // Each pipeline owns a specific set of fields — prevents cross-pipeline overwrites.
 const OWNERS = {
-  metricsSync:     new Set(["population", "medianRent", "medianIncome", "medianFamilyIncome"]),
+  metricsSync:     new Set(["population", "medianRent", "medianIncome", "medianFamilyIncome", "medianHomeValue"]),
   safetySync:      new Set(["safetyScore", "crimeIndexPer100k"]),
   airQualitySync:  new Set(["aqiValue", "pm25Avg"]),
   publicDataSync:  new Set([
@@ -30,6 +30,7 @@ const METRIC_FIELDS = [
   { key: "population",         normalize: toOptionalNumOrNull },
   { key: "medianIncome",       normalize: toOptionalNumOrNull },
   { key: "medianFamilyIncome", normalize: toOptionalNumOrNull },
+  { key: "medianHomeValue",    normalize: toOptionalNumOrNull },
   { key: "safetyScore",        normalize: normalizeSafetyTo10 },
   { key: "crimeIndexPer100k",  normalize: toOptionalNumOrNull },
   { key: "aqiValue",           normalize: toOptionalNumOrNull },
@@ -147,6 +148,7 @@ async function getCityMetrics(cityId) {
       population: null,
       medianIncome: null,
       medianFamilyIncome: null,
+      medianHomeValue: null,
       safetyScore: null,
       crimeIndexPer100k: null,
       ...publicFields(),
@@ -163,6 +165,7 @@ async function getCityMetrics(cityId) {
     population:        toNumOrNull(metricsData.population),
     medianIncome:      toOptionalNumOrNull(metricsData.medianIncome),
     medianFamilyIncome: toOptionalNumOrNull(metricsData.medianFamilyIncome),
+    medianHomeValue:   toOptionalNumOrNull(metricsData.medianHomeValue),
     safetyScore:       normalizeSafetyTo10(metricsData.safetyScore),
     crimeIndexPer100k: toNumOrNull(metricsData.crimeIndexPer100k),
     aqiValue:          toNumOrNull(metricsData.aqiValue),

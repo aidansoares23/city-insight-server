@@ -15,6 +15,19 @@ const INTEREST_KEYS = [
   "bigCity",
 ];
 
+/** Plain words for each interest, for Ask's note about the person asking. */
+const INTEREST_WORDS = {
+  coast: "living near the coast",
+  nationalParks: "national parks",
+  skiing: "skiing",
+  themeParks: "theme parks",
+  walkable: "walkable neighborhoods",
+  warm: "warm weather",
+  mild: "mild weather",
+  smallTown: "small-town life",
+  bigCity: "big-city life",
+};
+
 /** The valid, distinct keys in list order; 400-worthy input returns null. */
 function parseInterests(value) {
   if (!Array.isArray(value)) return null;
@@ -22,4 +35,4 @@ function parseInterests(value) {
   return INTEREST_KEYS.filter((k) => value.includes(k));
 }
 
-module.exports = { INTEREST_KEYS, parseInterests };
+module.exports = { INTEREST_KEYS, INTEREST_WORDS, parseInterests };

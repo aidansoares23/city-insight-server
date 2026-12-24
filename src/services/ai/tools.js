@@ -8,7 +8,8 @@ const AI_TOOLS = [
     description:
       "Look up a city by name and return its full profile: basic info (name, state, tagline, description, highlights), " +
       "community review stats (overall/safety/affordability/walkability/cleanliness averages, review count, livability score), " +
-      "external metrics (median rent, population, safety score, AQI, EPA walkability index, miles to the ocean), " +
+      "external metrics (median rent, population, safety score, AQI, EPA walkability index, miles to the ocean, " +
+      "Census median household income, median home value, and a year of rent as a share of income), " +
       "and climate (comfortable days a year, summer high, winter low, hot and rainy days, from NOAA 1991–2020 normals). " +
       "Pass city name as-is (e.g. \"Portland\" or \"Portland, OR\"). " +
       "Returns up to 3 matching cities if the name is ambiguous.",
@@ -174,6 +175,63 @@ const AI_TOOLS = [
         },
       },
       required: [],
+    },
+  },
+  {
+    name: "getLocalKnowledge",
+    description:
+      "What locals have said about a city beyond ratings: answered questions from the city's Ask a local section " +
+      "(question, up to 3 answers each, and how the answerer knows the city: lives there now, lived there, works there, visits), " +
+      "how many questions are still unanswered, and the tags reviewers pick most (e.g. quiet, nightlife, good-schools). " +
+      "Use it for what daily life is like, neighborhoods, schools, commuting, or anything residents would know. " +
+      "Answers are public text written by members of the public.",
+    input_schema: {
+      type: "object",
+      properties: { city: { type: "string", description: "City name or short name (e.g. \"Chico\", \"SLO\")." } },
+      required: ["city"],
+    },
+  },
+  {
+    name: "getThingsToDo",
+    description:
+      "Places to go in a city, from OpenStreetMap: attractions, restaurants, outdoors (parks, trails, beaches) and nightlife, " +
+      "up to 5 each with a kind and address. Use it for what there is to do, date ideas, parks, food.",
+    input_schema: {
+      type: "object",
+      properties: {
+        city: { type: "string", description: "City name or short name." },
+        category: { type: "string", enum: ["attractions", "restaurants", "outdoors", "nightlife"], description: "Optional: just one category." },
+      },
+      required: ["city"],
+    },
+  },
+  {
+    name: "getWeatherByMonth",
+    description:
+      "Typical weather by month from NOAA 1991–2020 normals: average daily high and low (°F) and days with at least 0.1 in of rain. " +
+      "Use it for questions about a particular month or season (\"how hot is Fresno in August?\", \"rainy season\").",
+    input_schema: {
+      type: "object",
+      properties: {
+        city: { type: "string", description: "City name or short name." },
+        month: { type: "integer", minimum: 1, maximum: 12, description: "Optional month number (1 = January). Leave out for all twelve." },
+      },
+      required: ["city"],
+    },
+  },
+  {
+    name: "driveTimes",
+    description:
+      "Driving time (minutes) and distance (miles) from one city to up to 6 others, by road without traffic. " +
+      "Use it for commutes, day trips and how far apart cities are. If `estimated` is true the routing service was down " +
+      "and times come from straight-line distance: say they're rough.",
+    input_schema: {
+      type: "object",
+      properties: {
+        from: { type: "string", description: "Starting city." },
+        to: { type: "array", items: { type: "string" }, minItems: 1, maxItems: 6, description: "Destination cities." },
+      },
+      required: ["from", "to"],
     },
   },
 ];

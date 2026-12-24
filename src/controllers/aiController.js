@@ -4,6 +4,7 @@ const { NODE_ENV } = require("../config/env");
 const { getAiSettings } = require("../services/aiSettings");
 const { badRequest, forbidden, notFound } = require("../lib/errors");
 const { answerQuery } = require("../services/ai/agent");
+const { getAskContext } = require("../services/personalService");
 const { refundAiQuota } = require("../services/ai/quota");
 const { AI_MODEL } = require("../services/ai/model");
 const {
@@ -130,13 +131,16 @@ async function runAiQuery(req, res) {
   const { rawQuery, userQuery } = parseQuery(req.body);
   const requestedSessionId = parseSessionId(req.body?.sessionId);
   const userId = req.user?.sub ?? null;
-  const { sessionId, history } = await resolveSession(requestedSessionId, userId);
+  const [{ sessionId, history }, asker] = await Promise.all([
+    resolveSession(requestedSessionId, userId),
+    getAskContext(userId),
+  ]);
 
   const wantsStream = String(req.headers.accept || "").includes("application/x-ndjson");
   if (!wantsStream) {
     let result;
     try {
-      result = await answerQuery({ userQuery, history });
+      result = await answerQuery({ userQuery, history, asker });
     } catch (err) {
       await refundQuestion(req, res);
       throw err;
@@ -163,7 +167,7 @@ async function runAiQuery(req, res) {
   };
 
   try {
-    const result = await answerQuery({ userQuery, history, onEvent: send, signal: abort.signal });
+    const result = await answerQuery({ userQuery, history, onEvent: send, signal: abort.signal, asker });
     if (abort.signal.aborted) return;
     recordTurn({ sessionId, history, userQuery, rawQuery, userId, result });
     send({ type: "done", ...answerPayload(res, sessionId, result) });

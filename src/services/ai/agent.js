@@ -1,9 +1,10 @@
 const { AI_TOOLS } = require("./tools");
 const { AppError } = require("../../lib/errors");
 const { getCity, aggregateReviews, compareCities, rankCities, filterCities } = require("./queryService");
+const { getLocalKnowledge, getThingsToDo, getWeatherByMonth, driveTimes } = require("./moreTools");
 const { fetchAllCityRows } = require("../cityService");
 const { detectRankingMetric, detectRankingOrder, detectStateFilter, mentionsKnownCity } = require("./intent");
-const { cityLinesFromRows, buildSystemPrompt } = require("./prompt");
+const { cityLinesFromRows, buildSystemPrompt, aboutAskerBlock } = require("./prompt");
 const { createMessage, streamMessage, firstText, isRefusal, AI_MODEL } = require("./model");
 const { addUsage } = require("./usage");
 
@@ -39,6 +40,10 @@ async function executeTool(toolName, toolInput) {
     case "compareCities":    return compareCities(toolInput.cities);
     case "rankCities":       return rankCities(toolInput.metric, toolInput.limit, toolInput.state, toolInput.order);
     case "filterCities":     return filterCities(toolInput);
+    case "getLocalKnowledge": return getLocalKnowledge(toolInput.city);
+    case "getThingsToDo":    return getThingsToDo(toolInput.city, toolInput.category);
+    case "getWeatherByMonth": return getWeatherByMonth(toolInput.city, toolInput.month);
+    case "driveTimes":       return driveTimes(toolInput.from, toolInput.to);
     default:
       throw new AppError(`Unknown tool: ${toolName}`, { status: 500, code: "UNKNOWN_TOOL" });
   }
@@ -66,6 +71,10 @@ function statusFor(name, input = {}) {
     }
     case "rankCities":       return `Ranking cities by ${METRIC_WORDS[input.metric] ?? "that measure"}`;
     case "filterCities":     return "Finding cities that fit";
+    case "getLocalKnowledge": return `Reading what locals answered about ${city(input.city) || "the city"}`;
+    case "getThingsToDo":    return `Finding things to do in ${city(input.city) || "the city"}`;
+    case "getWeatherByMonth": return `Checking the weather in ${city(input.city) || "the city"}`;
+    case "driveTimes":       return `Checking drive times from ${city(input.from) || "there"}`;
     default:                 return "Checking the data";
   }
 }
@@ -286,9 +295,11 @@ function toModelHistory(history) {
  *
  * @returns {Promise<{ response: string, toolCallTrace: object[], cities: object[], compare: string[]|null }>}
  */
-async function answerQuery({ userQuery, history = [], onEvent = null, signal = null }) {
+async function answerQuery({ userQuery, history = [], onEvent = null, signal = null, asker = null }) {
   const cityRows = await fetchAllCityRows();
-  const run = createRun(buildSystemPrompt(cityLinesFromRows(cityRows)), { onEvent, signal });
+  const about = aboutAskerBlock(asker ?? {}, cityRows);
+  const system = buildSystemPrompt(cityLinesFromRows(cityRows));
+  const run = createRun(about ? [...system, about] : system, { onEvent, signal });
   const modelHistory = toModelHistory(history);
   const baseMessages = [...modelHistory, { role: "user", content: userQuery }];
 
