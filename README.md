@@ -724,7 +724,7 @@ The endpoint runs an agentic tool-use loop on `claude-haiku-5-5` (override with 
 
 Requires `ANTHROPIC_API_KEY`. Returns `503 AI_DISABLED` when Ask is switched off (admin switch or `AI_ENABLED=false`), and `503 AI_UNAVAILABLE` for any upstream model error (so a bad key never looks like an expired session).
 
-Rate limit: **20 req / 15 min per IP** plus **50 questions a day per user**.
+Rate limit: **20 req / 15 min per IP** (`GET /api/ai/status` doesn't count) plus **50 questions a day per user**.
 
 Every question is logged to `ai_logs` (with the asker's `userId` and token usage), and every model call, Ask or city summary, adds its tokens and estimated cost to `ai_usage_daily`, shown on the admin overview.
 
