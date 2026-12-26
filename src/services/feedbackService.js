@@ -34,20 +34,24 @@ function cleanDetails({ kind, impact, steps, device } = {}) {
   return out;
 }
 /**
- * Site-wide ceiling per UTC day, on top of the per-IP limit: a cheap backstop if many
- * IPs spam the form. Per process, so it resets on restart, which is fine for a backstop.
+ * Site-wide ceilings per UTC day, on top of the per-IP limit: a cheap backstop if many
+ * IPs spam the form. Signed-in senders have their own allowance, so anonymous spam
+ * can't use up the day and shut out people with accounts. Per process, so they reset
+ * on restart, which is fine for a backstop.
  */
 const MAX_PER_DAY = 200;
-const daily = { day: "", count: 0 };
+const MAX_SIGNED_IN_PER_DAY = 500;
+const daily = { day: "", anonymous: 0, signedIn: 0 };
 
-/** Counts one submission against today's ceiling; throws 429 once it's reached. */
-function takeDailySlot(now = new Date()) {
+/** Counts one submission against today's ceiling for its kind of sender; throws 429 once it's reached. */
+function takeDailySlot(signedIn, now = new Date()) {
   const day = now.toISOString().slice(0, 10);
-  if (daily.day !== day) Object.assign(daily, { day, count: 0 });
-  if (daily.count >= MAX_PER_DAY) {
+  if (daily.day !== day) Object.assign(daily, { day, anonymous: 0, signedIn: 0 });
+  const key = signedIn ? "signedIn" : "anonymous";
+  if (daily[key] >= (signedIn ? MAX_SIGNED_IN_PER_DAY : MAX_PER_DAY)) {
     throw new AppError("We're getting a lot of feedback right now. Please try again tomorrow.", { status: 429, code: "FEEDBACK_BUSY" });
   }
-  daily.count += 1;
+  daily[key] += 1;
 }
 
 /** Validates and stores one piece of feedback. Returns its id. */
@@ -58,7 +62,7 @@ async function submitFeedback({ message, page, contact, details, signedIn = fals
   const reachAt = typeof contact === "string" ? contact.trim().slice(0, MAX_CONTACT) : "";
   // Paths only: a query string could carry someone's search or other input.
   const path = typeof page === "string" ? page.split("?")[0].slice(0, 200) : "";
-  takeDailySlot();
+  takeDailySlot(signedIn === true);
   const ref = await db.collection("feedback").add({
     message: text,
     page: path.startsWith("/") ? path : null,
@@ -70,4 +74,4 @@ async function submitFeedback({ message, page, contact, details, signedIn = fals
   return ref.id;
 }
 
-module.exports = { submitFeedback, MAX_MESSAGE, MAX_PER_DAY };
+module.exports = { submitFeedback, MAX_MESSAGE, MAX_PER_DAY, MAX_SIGNED_IN_PER_DAY };

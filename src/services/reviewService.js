@@ -68,6 +68,18 @@ function nextStatsPatch({ cityId, statsSnap, metricsSnap, normsSnap, deltaCount,
   };
 }
 
+/**
+ * Refuses a new review while a moderator's hidden copy of the author's last one exists:
+ * otherwise hiding would last only until the author posted again (same review id).
+ * An admin unhides or deletes the hidden copy to lift it; deleting the account clears it.
+ */
+function reviewTakenDown() {
+  return new AppError(
+    "A moderator took down your review of this city, so you can't post a new one here for now. If you think that's a mistake, send us feedback from the link at the bottom of the page.",
+    { status: 403, code: "REVIEW_TAKEN_DOWN" },
+  );
+}
+
 /** Throws the 404 used when a review targets a city that doesn't exist. */
 function cityNotFound() {
   return new AppError("City not found", { status: 404, code: "CITY_NOT_FOUND" });
@@ -103,9 +115,13 @@ async function upsertMyReviewForCity({
   const { cityRef, reviewRef, statsRef, metricsRef, normsRef } = refsFor(cityId, reviewId);
 
   const txResult = await db.runTransaction(async (tx) => {
-    // 1. City must exist before accepting a review.
-    const citySnap = await tx.get(cityRef);
+    // 1. City must exist before accepting a review, and the author's last one mustn't be taken down.
+    const [citySnap, hiddenSnap] = await Promise.all([
+      tx.get(cityRef),
+      tx.get(db.collection("hidden_reviews").doc(reviewId)),
+    ]);
     if (!citySnap.exists) throw cityNotFound();
+    if (hiddenSnap.exists) throw reviewTakenDown();
 
     // 2. Create vs. update, and previous ratings for the delta.
     const reviewSnap = await tx.get(reviewRef);
@@ -186,12 +202,13 @@ async function upsertMyReviewForCity({
   };
 }
 
+/** The caller's review of a city, or `review: null`; `takenDown` when a moderator hid their last one. */
 async function getMyReviewForCity({ cityId, userId }) {
   const reviewId = makeReviewId(String(userId).trim(), cityId);
   const snap = await db.collection("reviews").doc(reviewId).get();
-  return snap.exists
-    ? { reviewId, review: snap.data() }
-    : { reviewId, review: null };
+  if (snap.exists) return { reviewId, review: snap.data(), takenDown: false };
+  const hidden = await db.collection("hidden_reviews").doc(reviewId).get();
+  return { reviewId, review: null, takenDown: hidden.exists };
 }
 
 // Same atomicity guarantee as upsert: subtract the deleted review's ratings

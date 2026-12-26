@@ -13,6 +13,8 @@ const { badRequest, notFound, forbidden, serviceUnavailable } = require("../../l
 const { tsToIso } = require("../../lib/firestore");
 const { deleteReviewById, restoreReview, deleteReactionsForReview } = require("../reviewService");
 const { deleteReportsForReview, listReportsByReview } = require("../reportService");
+const { listReportsByPost, deleteReportsForPost } = require("../questionReportService");
+const { COLLECTION: QUESTIONS_COLLECTION, removePost } = require("../questionService");
 const { previewAllLivability, refreshAllLivability } = require("../livabilityRefresh");
 const { invalidateCityListCache, invalidateCityDetailsCache, invalidateCityAttractionsCache, clearAllCityCaches } = require("../cityService");
 const { upsertCityMetrics } = require("../cityMetrics");
@@ -362,6 +364,73 @@ async function dismissReports(reviewId, actor) {
   return { dismissed: true, cleared };
 }
 
+// ─── Ask a local moderation ──────────────────────────────────────────────────
+
+/**
+ * Reported questions and answers, most reported first, each with the post as it
+ * stands (`post: null` once it's gone) and, for an answer, the question it answers.
+ * One read per city with a report.
+ */
+async function listQuestionReports() {
+  const groups = await listReportsByPost();
+  if (!groups.length) return { reports: [] };
+  const cityIds = [...new Set(groups.map((g) => g.cityId))];
+  const [snaps, names] = await Promise.all([
+    db.getAll(...cityIds.map((id) => db.collection(QUESTIONS_COLLECTION).doc(id))),
+    cityNames(),
+  ]);
+  const questionsByCity = new Map(snaps.map((s) => [s.id, s.exists ? s.data()?.questions ?? [] : []]));
+  const found = groups.map((g) => {
+    const q = questionsByCity.get(g.cityId)?.find((x) => x.id === g.questionId) ?? null;
+    const post = g.answerId ? (q?.answers ?? []).find((a) => a.id === g.answerId) ?? null : q;
+    return { q, post };
+  });
+  const users = await usersById(found.map((f) => f.post?.userId));
+  const reports = groups.map((g, i) => {
+    const { q, post } = found[i];
+    const user = post ? users.get(post.userId) : null;
+    return {
+      cityId: g.cityId,
+      cityName: names.get(g.cityId) || g.cityId,
+      questionId: g.questionId,
+      answerId: g.answerId,
+      count: g.count,
+      reasons: g.reasons,
+      notes: g.notes,
+      lastAt: g.lastAt != null ? new Date(g.lastAt).toISOString() : null,
+      question: g.answerId && q ? q.text : null,
+      post: post
+        ? {
+            text: post.text,
+            userId: post.userId,
+            author: user ? { name: user.displayName || null, email: user.email || null, suspended: user.suspended === true } : null,
+            createdAt: new Date(post.createdAtMs).toISOString(),
+          }
+        : null,
+    };
+  });
+  return { reports };
+}
+
+/** Removes a reported question (with its answers) or answer, and clears its reports. */
+async function removeQuestionPost(target, actor) {
+  const removed = await removePost(target);
+  const cleared = await deleteReportsForPost(target);
+  await audit(actor, target.answerId ? "answer.remove" : "question.remove", target.answerId ?? target.questionId, {
+    ...target,
+    userId: removed?.userId ?? null,
+    cleared,
+  });
+  return { removed: true, cleared };
+}
+
+/** Clears a post's reports and leaves it up. */
+async function dismissQuestionReports(target, actor) {
+  const cleared = await deleteReportsForPost(target);
+  await audit(actor, "questionReports.dismiss", target.answerId ?? target.questionId, { ...target, cleared });
+  return { dismissed: true, cleared };
+}
+
 // ─── Data tools ─────────────────────────────────────────────────────────────
 
 /** Rescore every city against fresh ranges. Dry run lists what would change. */
@@ -397,7 +466,7 @@ const RESYNC = {
   census: {
     load: () => require("../../scripts/tasks/metrics").taskMetrics,
     owner: "metricsSync",
-    fields: ["population", "medianRent", "medianIncome", "medianFamilyIncome"],
+    fields: ["population", "medianRent", "medianIncome", "medianFamilyIncome", "medianHomeValue"],
   },
   fbi: {
     load: () => require("../../scripts/tasks/safetyApi").taskSafetyApi,
@@ -633,6 +702,9 @@ module.exports = {
   deleteReview,
   listReports,
   dismissReports,
+  listQuestionReports,
+  removeQuestionPost,
+  dismissQuestionReports,
   runLivability,
   resyncCity,
   regenerateSummary,

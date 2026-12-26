@@ -161,4 +161,7 @@ test("mentionsKnownCity: whole names only", () => {
   assert.equal(mentionsKnownCity("irvine vs others", rows), true);
   assert.equal(mentionsKnownCity("safest city", rows), false);
   assert.equal(mentionsKnownCity("San Joseph", rows), false);
+  const withAlias = [{ name: "San Luis Obispo", aliases: ["slo", "to"] }];
+  assert.equal(mentionsKnownCity("is SLO walkable", withAlias), true);
+  assert.equal(mentionsKnownCity("best places to live", withAlias), false);
 });

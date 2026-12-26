@@ -22,7 +22,10 @@ function sendUnauthenticated(res, message) {
  * Populates `req.user` with `{ sub, email, name, picture, emailVerified, iat }` on success.
  */
 async function requireAuth(req, res, next) {
-  if (isBypassEnabled()) {
+  // Dev bypass applies only to requests that ask for it with x-dev-user; without the
+  // header a request falls through to the session cookie, so real Google sign-in
+  // still works locally alongside dev sign-in.
+  if (isBypassEnabled() && req.header("x-dev-user")) {
     if (!isLocalDevRequest(req)) {
       return sendUnauthenticated(res, "Dev auth bypass only from localhost.");
     }

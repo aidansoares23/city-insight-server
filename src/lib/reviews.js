@@ -1,6 +1,7 @@
 const crypto = require("crypto");
 const { isPlainObject } = require("./objects");
 const { hasBlockedWords } = require("./textFilter");
+const { cleanUserText } = require("./userText");
 
 const REQUIRED_RATING_KEYS = [
   "safety",
@@ -164,7 +165,7 @@ function normalizeIncomingRatings(ratings) {
 /** Trims a comment string; returns `null` if the input is null/undefined or empty after trimming. */
 function normalizeIncomingComment(comment) {
   if (comment == null) return null;
-  const trimmed = String(comment).trim();
+  const trimmed = cleanUserText(String(comment));
   return trimmed ? trimmed : null;
 }
 
@@ -173,7 +174,7 @@ function normalizeIncomingAnswers(answers) {
   if (!isPlainObject(answers)) return null;
   const out = {};
   for (const key of ANSWER_KEYS) {
-    const v = typeof answers[key] === "string" ? answers[key].trim() : "";
+    const v = cleanUserText(answers[key]);
     if (v) out[key] = v;
   }
   return Object.keys(out).length ? out : null;

@@ -42,7 +42,9 @@ function resolveDevBypassUser(req) {
   if (!isLocalDevRequest(req)) return null;
   const devUser = String(req.header("x-dev-user") || "").trim();
   if (!devUser || devUser.length > 128) return null;
-  return { sub: devUser, isDevBypass: true };
+  // A readable name ("dev-mover" -> "Dev mover") so local test accounts aren't blank in lists.
+  const name = devUser.replace(/[-_]+/g, " ").replace(/^./, (c) => c.toUpperCase());
+  return { sub: devUser, name, isDevBypass: true };
 }
 
 /**
@@ -63,6 +65,8 @@ function userFromSessionToken(token) {
       picture: payload.picture || null,
       emailVerified: payload.emailVerified ?? false,
       iat: payload.iat,
+      exp: payload.exp,
+      jti: typeof payload.jti === "string" ? payload.jti : null,
     };
   } catch {
     return null;

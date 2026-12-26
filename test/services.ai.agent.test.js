@@ -36,6 +36,12 @@ setMock("src/config/anthropic.js", {
 setMock("src/services/ai/tools.js", { AI_TOOLS: [] });
 
 const toolCalls = [];
+setMock("src/services/ai/moreTools.js", {
+  getLocalKnowledge: async () => ({ found: true }),
+  getThingsToDo: async () => ({ found: true }),
+  getWeatherByMonth: async () => ({ found: true }),
+  driveTimes: async () => ({ found: true }),
+});
 setMock("src/services/ai/queryService.js", {
   async getCity(name) { toolCalls.push(["getCity", name]); return { found: true, cities: [{ slug: "fresno-ca" }] }; },
   async aggregateReviews() { return { found: false }; },

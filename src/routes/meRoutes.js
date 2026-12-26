@@ -11,6 +11,10 @@ const {
   addFavorite,
   removeFavorite,
   setLivabilityWeights,
+  setHomeCity,
+  setInterests,
+  listMyQuestions,
+  markAnswersSeen,
 } = require("../controllers/meController");
 
 const router = express.Router();
@@ -22,6 +26,10 @@ router.param("slug", validateSlugParam);
 router.get("/", getMe);
 router.patch("/", updateProfile);
 router.put("/livability-weights", setLivabilityWeights);
+router.put("/home-city", setHomeCity);
+router.put("/interests", setInterests);
+router.get("/questions", listMyQuestions);
+router.post("/questions/seen", markAnswersSeen);
 router.delete("/", deleteAccount);
 router.get("/reviews", listMyReviews);
 

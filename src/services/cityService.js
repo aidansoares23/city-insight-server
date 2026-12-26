@@ -7,6 +7,8 @@ const { notFound } = require("../lib/errors");
 const { normalizeSlug: normalizeId } = require("../lib/slugs");
 const { createTtlCache } = require("../lib/ttlCache");
 const { loadCityRows } = require("./cityIndex");
+const { aliasesFor } = require("../lib/cityAliases");
+const { searchCities } = require("../lib/citySearch");
 
 /**
  * Descending comparator that sorts `null` values to the end.
@@ -89,7 +91,10 @@ function cityNotFound() {
  * Concurrent misses share one Firestore read. Callers must not mutate the array.
  */
 function fetchAllCityRows() {
-  return cityRowsCache.getOrLoad(ALL_ROWS_KEY, loadCityRows);
+  return cityRowsCache.getOrLoad(ALL_ROWS_KEY, async () =>
+    // Aliases ("slo", "sf") come from code, not Firestore, so adding one needs no migration.
+    (await loadCityRows()).map((row) => ({ ...row, aliases: aliasesFor(row.id, row.name) })),
+  );
 }
 
 /**
@@ -114,11 +119,10 @@ async function listCities({ limit, q, sort } = {}) {
   let cities = await fetchAllCityRows();
 
   if (search) {
-    cities = cities.filter((city) => {
-      const searchTarget =
-        `${city.name || ""} ${city.state || ""} ${city.slug || ""}`.toLowerCase();
-      return searchTarget.includes(search);
-    });
+    // Names, slugs and aliases ("slo", "S.L.O."), best match first (see lib/citySearch.js).
+    cities = searchCities(cities, search).map((m) => m.row);
+    // Without an explicit sort, keep the best matches first.
+    if (!sort) return { cities: cities.slice(0, safeLimit), meta: { limit: safeLimit, q: search, sort: "relevance" } };
   }
 
   // Sort on a copy so we don't mutate the cached array

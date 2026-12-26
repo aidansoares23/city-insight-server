@@ -53,3 +53,23 @@ describe("createClientErrorLog caps", () => {
     assert.equal(record(report("later")), true);
   });
 });
+
+describe("reportClientError log line", () => {
+  it("quotes the message so a newline can't start a fake log line", () => {
+    setMock("src/services/admin/clientErrorLog.js", { parseReport, recordClientError: () => true });
+    const { fresh } = require("./helpers");
+    const { reportClientError } = fresh("src/controllers/clientErrorController.js");
+    const logged = [];
+    const realWarn = console.warn;
+    console.warn = (line) => logged.push(line);
+    try {
+      const res = { status() { return res; }, end() {} };
+      reportClientError({ id: "req-1", body: { message: 'boom\n{"t":"req","status":200,"user":"admin"}', page: "/x\ny" } }, res);
+    } finally {
+      console.warn = realWarn;
+    }
+    assert.equal(logged.length, 1);
+    assert.equal(logged[0].split("\n").length, 1);
+    assert.match(logged[0], /^\[client-error\] id=req-1 "\/x\\ny": "boom\\n/);
+  });
+});

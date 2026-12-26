@@ -370,6 +370,7 @@ function loadMeService(db) {
   setMock("src/lib/timestamps.js", { serverTimestamps: () => ({}), updatedTimestamp: () => ({}) });
   setMock("src/services/reviewService.js", { deleteMyReviewForCity: async () => {} });
   setMock("src/services/sessionRevocation.js", { forgetUser: () => {} });
+  fresh("src/services/planService.js"); // so it reads this test's db
   return fresh("src/services/meService.js");
 }
 
@@ -427,13 +428,35 @@ describe("meService.deleteAccount", () => {
         if (name === "users") {
           return { doc: () => ({ collection: () => ({ get: async () => ({ docs: [] }) }), delete: async () => {} }) };
         }
-        if (name === "aiQuota") return { doc: () => ({ delete: async () => {} }) };
+        if (name === "aiQuota" || name === "planQuota") return { doc: (id) => ({ delete: async () => { queried.push([name, "id", id]); } }) };
         return emptyQuery(name);
       },
     };
     const { deleteAccount } = loadMeService(db);
     await deleteAccount({ userId: "u1" });
     assert.ok(queried.some(([n, f, v]) => n === "ai_logs" && f === "userId" && v === "u1"));
+  });
+
+  it("also deletes the user's move plans and their daily plan count", async () => {
+    const queried = [];
+    const db = {
+      batch: () => ({ delete() {}, async commit() {} }),
+      collection(name) {
+        if (name === "users") {
+          return { doc: () => ({ collection: () => ({ get: async () => ({ docs: [] }) }), delete: async () => {} }) };
+        }
+        if (name === "aiQuota" || name === "planQuota") return { doc: (id) => ({ delete: async () => { queried.push([name, "id", id]); } }) };
+        return {
+          where(field, op, value) { queried.push([name, field, value]); return this; },
+          limit() { return this; },
+          async get() { return { docs: [] }; },
+        };
+      },
+    };
+    const { deleteAccount } = loadMeService(db);
+    await deleteAccount({ userId: "u1" });
+    assert.ok(queried.some(([n, f, v]) => n === "move_plans" && f === "userId" && v === "u1"));
+    assert.ok(queried.some(([n, f, v]) => n === "planQuota" && f === "id" && v === "u1"));
   });
 });
 

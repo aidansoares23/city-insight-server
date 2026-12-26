@@ -2,12 +2,25 @@ const adminService = require("../services/admin/adminService");
 const { badRequest } = require("../lib/errors");
 
 const { isDocId } = require("../lib/ids");
+const { isValidSlug } = require("../lib/slugs");
 const dataHistory = require("../services/admin/dataHistory");
 
 function idParam(req, name) {
   const id = String(req.params[name] || "");
   if (!isDocId(id)) throw badRequest(`Invalid ${name}`, "BAD_ID");
   return id;
+}
+
+/**
+ * `{ cityId, questionId, answerId }` from a request body for Ask a local moderation;
+ * `answerId` null means the question itself. 400 on anything malformed.
+ */
+function postTarget(body) {
+  const { cityId, questionId, answerId = null } = body ?? {};
+  if (!isValidSlug(cityId)) throw badRequest("Invalid cityId", "BAD_ID");
+  if (!isDocId(questionId)) throw badRequest("Invalid questionId", "BAD_ID");
+  if (answerId !== null && !isDocId(answerId)) throw badRequest("Invalid answerId", "BAD_ID");
+  return { cityId, questionId, answerId };
 }
 
 /** Data tools default to a dry run; only an explicit `dryRun: false` writes. */
@@ -42,6 +55,21 @@ async function deleteReview(req, res) {
 /** GET /api/admin/reports — reported reviews, most reported first. */
 async function listReports(req, res) {
   res.json(await adminService.listReports());
+}
+
+/** GET /api/admin/question-reports — reported Ask a local posts, most reported first. */
+async function listQuestionReports(_req, res) {
+  res.json(await adminService.listQuestionReports());
+}
+
+/** POST /api/admin/question-reports/remove, body `{ cityId, questionId, answerId? }`. */
+async function removeQuestionPost(req, res) {
+  res.json(await adminService.removeQuestionPost(postTarget(req.body), req.user));
+}
+
+/** POST /api/admin/question-reports/dismiss, body `{ cityId, questionId, answerId? }`. */
+async function dismissQuestionReports(req, res) {
+  res.json(await adminService.dismissQuestionReports(postTarget(req.body), req.user));
 }
 
 /** POST /api/admin/reports/:reviewId/dismiss — clear a review's reports, keep the review. */
@@ -122,6 +150,9 @@ module.exports = {
   deleteReview,
   listReports,
   dismissReports,
+  listQuestionReports,
+  removeQuestionPost,
+  dismissQuestionReports,
   runLivability,
   resyncCity,
   regenerateSummary,

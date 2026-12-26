@@ -15,10 +15,11 @@ const ACS_YEAR = "2024";
 const ACS_BASE = `https://api.census.gov/data/${ACS_YEAR}/acs/acs5`;
 
 // B01003_001E = total population, B25064_001E = median gross rent,
-// B19013_001E = median household income, B19113_001E = median family income
+// B19013_001E = median household income, B19113_001E = median family income,
+// B25077_001E = median value of owner-occupied homes
 // (families only: leaves out students and roommates sharing a place, who make college
 // towns look poorer than their working residents are)
-const ACS_VARS = ["B01003_001E", "B25064_001E", "B19013_001E", "B19113_001E", "NAME"];
+const ACS_VARS = ["B01003_001E", "B25064_001E", "B19013_001E", "B19113_001E", "B25077_001E", "NAME"];
 
 /** Maps 2-letter state abbreviation to Census FIPS code. */
 const STATE_FIPS = {
@@ -72,9 +73,10 @@ async function fetchAcsPlacesByState(stateAbbr) {
   const idxRent = header.indexOf("B25064_001E");
   const idxIncome = header.indexOf("B19013_001E");
   const idxFamilyIncome = header.indexOf("B19113_001E");
+  const idxHomeValue = header.indexOf("B25077_001E");
   const idxName = header.indexOf("NAME");
 
-  if (idxPop < 0 || idxRent < 0 || idxIncome < 0 || idxFamilyIncome < 0 || idxName < 0) {
+  if (idxPop < 0 || idxRent < 0 || idxIncome < 0 || idxFamilyIncome < 0 || idxHomeValue < 0 || idxName < 0) {
     throw new Error(`Unexpected ACS response shape for state ${stateAbbr}`);
   }
 
@@ -84,6 +86,7 @@ async function fetchAcsPlacesByState(stateAbbr) {
     medianRent: acsNumber(r[idxRent]),
     medianIncome: acsNumber(r[idxIncome]),
     medianFamilyIncome: acsNumber(r[idxFamilyIncome]),
+    medianHomeValue: acsNumber(r[idxHomeValue]),
   }));
 }
 

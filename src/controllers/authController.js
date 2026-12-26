@@ -1,10 +1,11 @@
 const jwt = require("jsonwebtoken");
+const { randomUUID } = require("node:crypto");
 const { OAuth2Client } = require("google-auth-library");
 const { GOOGLE_CLIENT_ID, SESSION_JWT_SECRET, NODE_ENV } = require("../config/env");
-const { SESSION_COOKIE } = require("../middleware/authHelpers");
+const { SESSION_COOKIE, userFromSessionToken } = require("../middleware/authHelpers");
 const { AppError, badRequest, unauthorized } = require("../lib/errors");
 const { upsertMeFromAuthClaims } = require("../services/meService");
-const { revokeSessions } = require("../services/sessionRevocation");
+const { revokeSessions, revokeToken } = require("../services/sessionRevocation");
 
 const googleClient = new OAuth2Client(GOOGLE_CLIENT_ID);
 const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 7; // 7 days
@@ -65,13 +66,27 @@ async function login(req, res) {
   // treats a session with no user doc as belonging to a deleted account.
   await upsertMeFromAuthClaims(user);
 
-  const sessionToken = jwt.sign(user, SESSION_JWT_SECRET, { algorithm: "HS256", expiresIn: "7d" });
+  // The id (jti) lets signing out end this one session without touching other devices.
+  const sessionToken = jwt.sign(user, SESSION_JWT_SECRET, { algorithm: "HS256", expiresIn: "7d", jwtid: randomUUID() });
   res.cookie(SESSION_COOKIE, sessionToken, cookieOptions());
   res.json({ ok: true, user });
 }
 
-/** POST /api/auth/logout — clears the session cookie. */
-function logout(_req, res) {
+/**
+ * POST /api/auth/logout — ends this session: the token is recorded as signed out, so
+ * a copy of the cookie stops working too, and the cookie is cleared. Other devices
+ * stay signed in (that's logout-all). Signing out never fails for the user: a failed
+ * write is logged, and the cookie is cleared either way.
+ */
+async function logout(req, res) {
+  const session = userFromSessionToken(req.cookies?.[SESSION_COOKIE]);
+  if (session?.jti) {
+    try {
+      await revokeToken({ jti: session.jti, uid: session.sub, expMs: Number(session.exp) * 1000 });
+    } catch (err) {
+      console.error("[auth] could not record sign-out:", err.message);
+    }
+  }
   res.clearCookie(SESSION_COOKIE, { ...cookieOptions(), maxAge: 0 });
   res.json({ ok: true });
 }

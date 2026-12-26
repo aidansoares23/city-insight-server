@@ -8,6 +8,9 @@ let sessions;
 const saved = [];
 setMock("src/config/env", { AI_ENABLED: true, NODE_ENV: "production" });
 setMock("src/services/ai/agent", { answerQuery: (args) => answerImpl(args) });
+const refunds = [];
+setMock("src/services/personalService", { getAskContext: async () => ({ homeCity: null, interests: [] }) });
+setMock("src/services/ai/quota", { async refundAiQuota(uid) { refunds.push(uid); return true; } });
 setMock("src/services/ai/sessionStore", {
   SESSION_ID_RE: /^[0-9a-f-]{36}$/,
   async getSession(id) { return sessions[id] ?? null; },
@@ -43,6 +46,7 @@ const OWN = "11111111-1111-1111-1111-111111111111";
 
 beforeEach(() => {
   saved.length = 0;
+  refunds.length = 0;
   sessions = { [OWN]: { userId: "me", messages: [{ role: "user", content: "earlier" }] } };
   answerImpl = async ({ onEvent }) => {
     onEvent?.({ type: "status", text: "Looking up Fresno" });
@@ -139,5 +143,52 @@ describe("POST /api/ai/query input", () => {
       (e) => e.status === 400 && e.code === "MISSING_QUERY",
     );
     assert.equal(called, false);
+  });
+});
+
+describe("POST /api/ai/query: a failed answer gives the question back", () => {
+  const failing = async () => {
+    throw Object.assign(new Error("Anthropic is down"), { status: 503, code: "AI_UNAVAILABLE" });
+  };
+
+  it("JSON: refunds once, then passes the error on", async () => {
+    answerImpl = failing;
+    const res = fakeRes();
+    res.locals.aiQuotaTaken = true;
+    await assert.rejects(runAiQuery({ body: { query: "hi" }, headers: {}, user: { sub: "me" } }, res), (e) => e.code === "AI_UNAVAILABLE");
+    assert.deepEqual(refunds, ["me"]);
+    assert.equal(res.locals.aiQuotaTaken, false);
+  });
+
+  it("stream: refunds and reports the error, with the restored count", async () => {
+    answerImpl = failing;
+    const res = fakeRes();
+    res.locals.aiQuotaTaken = true;
+    await runAiQuery({ body: { query: "hi" }, headers: { accept: "application/x-ndjson" }, user: { sub: "me" } }, res);
+    assert.deepEqual(refunds, ["me"]);
+    assert.equal(res.locals.aiRemaining, 8);
+    assert.equal(lines(res).at(-1).type, "error");
+  });
+
+  it("doesn't refund an answered question, or one whose quota wasn't taken", async () => {
+    const ok = fakeRes();
+    ok.locals.aiQuotaTaken = true;
+    await runAiQuery({ body: { query: "hi" }, headers: {}, user: { sub: "me" } }, ok);
+    answerImpl = failing;
+    const untaken = fakeRes();
+    await assert.rejects(runAiQuery({ body: { query: "hi" }, headers: {}, user: { sub: "me" } }, untaken));
+    assert.deepEqual(refunds, []);
+  });
+
+  it("doesn't refund when the person closed the stream mid-answer", async () => {
+    const res = fakeRes();
+    res.locals.aiQuotaTaken = true;
+    answerImpl = async ({ signal }) => {
+      res.emit("close");
+      assert.equal(signal.aborted, true);
+      throw new Error("aborted");
+    };
+    await runAiQuery({ body: { query: "hi" }, headers: { accept: "application/x-ndjson" }, user: { sub: "me" } }, res);
+    assert.deepEqual(refunds, []);
   });
 });

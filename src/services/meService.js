@@ -6,8 +6,13 @@ const { invalidateReviewLists } = require("./reviewListCache");
 const { AppError } = require("../lib/errors");
 const { hasBlockedWordsInName, BLOCKED_TEXT_MESSAGE } = require("../lib/textFilter");
 const { forgetUser } = require("./sessionRevocation");
+const { forgetAskContext } = require("./personalService");
+const { deleteUserPlans } = require("./planService");
 const { SUSPENDED_COLLECTION } = require("./admin/suspension");
 const { parseLivabilityWeights } = require("../lib/livabilityWeights");
+const { deleteUserQuestions } = require("./questionService");
+const { cleanUserText } = require("../lib/userText");
+const { fetchAllCityRows } = require("./cityService");
 
 /**
  * Creates or updates the authenticated user's Firestore document from their JWT claims.
@@ -120,7 +125,8 @@ async function bestEffort(uid, steps) {
 /**
  * Permanently deletes the user's account and everything tied to it:
  * reviews (through `deleteMyReviewForCity`, so city stats stay correct),
- * favorites, the reactions they left, their AI sessions and AI quota doc.
+ * favorites, the reactions they left, their questions and answers to locals, their AI
+ * sessions and AI quota doc.
  * @param {{ userId: string }} options
  * @returns {Promise<{ deleted: true }>}
  */
@@ -159,12 +165,18 @@ async function deleteAccount({ userId }) {
     },
     reactions: () => deleteQueryResults(db.collection("review_reactions").where("userId", "==", uid)),
     reports: () => deleteQueryResults(db.collection("review_reports").where("userId", "==", uid)),
+    questionReports: () => deleteQueryResults(db.collection("question_reports").where("userId", "==", uid)),
+    questions: () => deleteUserQuestions(uid),
     aiSessions: () => deleteQueryResults(db.collection("ai_sessions").where("userId", "==", uid)),
     // The audit log of their questions goes too (logs from before Dec 2026 carry no userId).
     aiLogs: () => deleteQueryResults(db.collection("ai_logs").where("userId", "==", uid)),
     aiQuota: () => db.collection("aiQuota").doc(uid).delete(),
     // Reviews an admin hid are kept aside in hidden_reviews; they go with the account.
     hiddenReviews: () => deleteQueryResults(db.collection("hidden_reviews").where("userId", "==", uid)),
+    // Signed-out session records name the account; its sessions all end with the user doc anyway.
+    signedOutSessions: () => deleteQueryResults(db.collection("revoked_sessions").where("uid", "==", uid)),
+    movePlans: () => deleteUserPlans(uid),
+    planQuota: () => db.collection("planQuota").doc(uid).delete(),
   });
 
   // Delete the user document regardless — a partially cleaned up account is
@@ -174,6 +186,7 @@ async function deleteAccount({ userId }) {
   invalidateReviewLists();
   // With the doc gone, the account's session cookies are rejected everywhere.
   forgetUser(uid);
+  forgetAskContext(uid);
 
   return { deleted: true };
 }
@@ -181,7 +194,7 @@ async function deleteAccount({ userId }) {
 /**
  * Returns all cities favorited by `userId`, ordered by most recently added.
  * @param {{ userId: string }} options
- * @returns {Promise<{ cityId: string, createdAt: string|null }[]>}
+ * @returns {Promise<{ cityId: string, createdAt: string|null, savedAs: object|null }[]>}
  */
 async function listMyFavorites({ userId }) {
   const uid = String(userId || "").trim();
@@ -198,6 +211,7 @@ async function listMyFavorites({ userId }) {
   return snap.docs.map((d) => ({
     cityId: d.id,
     createdAt: tsToIso(d.data()?.createdAt),
+    savedAs: d.data()?.savedAs ?? null,
   }));
 }
 
@@ -231,7 +245,10 @@ async function addFavorite({ userId, citySlug }) {
   const ref = db.collection("users").doc(uid).collection("favorites").doc(slug);
   const snap = await ref.get();
   if (!snap.exists) {
-    await ref.set({ cityId: slug, ...serverTimestamps() });
+    // What the city looked like when saved, so Account can say what's changed since.
+    const row = (await fetchAllCityRows()).find((r) => r.id === slug);
+    const savedAs = row ? { reviewCount: row.reviewCount ?? 0, medianRent: row.medianRent ?? null } : null;
+    await ref.set({ cityId: slug, savedAs, ...serverTimestamps() });
   }
   return { cityId: slug };
 }
@@ -259,7 +276,7 @@ async function removeFavorite({ userId, citySlug }) {
 async function updateProfile({ userId, displayName }) {
   const uid = String(userId || "").trim();
   if (!uid) throw new AppError("Missing user identity", { status: 401, code: "UNAUTHENTICATED" });
-  const name = String(displayName || "").trim().replace(/[<>&"'\\]/g, "");
+  const name = cleanUserText(String(displayName || "")).replace(/[<>&"'\\]/g, "");
   if (!name || name.length > 50) throw new AppError("Display name must be 1–50 characters", { status: 400, code: "INVALID_INPUT" });
   if (hasBlockedWordsInName(name)) throw new AppError(BLOCKED_TEXT_MESSAGE, { status: 400, code: "TEXT_NOT_ALLOWED" });
   const ref = db.collection("users").doc(uid);

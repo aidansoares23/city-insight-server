@@ -4,7 +4,8 @@ const { parseReport, recordClientError } = require("../services/admin/clientErro
 function reportClientError(req, res) {
   const report = parseReport(req.body);
   recordClientError(report);
-  console.warn(`[client-error] id=${req.id ?? "-"} ${report.page}: ${report.message}`);
+  // JSON-quoted: a newline in a reported message can't start a fake log line.
+  console.warn(`[client-error] id=${req.id ?? "-"} ${JSON.stringify(report.page)}: ${JSON.stringify(report.message)}`);
   res.status(204).end();
 }
 

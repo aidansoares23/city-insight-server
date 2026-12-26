@@ -347,3 +347,43 @@ describe("aiQueryService — climate, walkability and ocean", () => {
     assert.equal(cities[0].metrics.walkIndex, 16);
   });
 });
+
+// ─── Aliases ("SLO", "sm") ────────────────────────────────────────────────────
+
+describe("getCity — aliases", () => {
+  const withAliases = async (aliases, fn) => {
+    for (const r of ROWS) r.aliases = aliases[r.id] ?? [];
+    try {
+      await fn();
+    } finally {
+      for (const r of ROWS) delete r.aliases;
+    }
+  };
+
+  it("finds a city by its alias", () =>
+    withAliases({ "seattle-wa": ["sea", "emerald city"] }, async () => {
+      const { getCity } = loadService();
+      const result = await getCity("Emerald City");
+      assert.equal(result.found, true);
+      assert.equal(result.cities[0].slug, "seattle-wa");
+    }));
+
+  it("an alias several cities share comes back as ambiguous, with the candidates", () =>
+    withAliases({ "portland-or": ["pdx"], "portland-me": ["pdx"] }, async () => {
+      const { getCity } = loadService();
+      const result = await getCity("PDX");
+      assert.equal(result.found, false);
+      assert.equal(result.ambiguous, true);
+      assert.deepEqual(result.candidates.sort(), ["Portland, ME", "Portland, OR"]);
+      assert.match(result.message, /could mean/);
+    }));
+
+  it("aggregateReviews and compareCities pass the ambiguity on instead of picking one", () =>
+    withAliases({ "portland-or": ["pdx"], "portland-me": ["pdx"] }, async () => {
+      const { aggregateReviews, compareCities } = loadService();
+      assert.equal((await aggregateReviews("pdx")).ambiguous, true);
+      const { cities } = await compareCities(["pdx", "Seattle"]);
+      assert.equal(cities[0].ambiguous, true);
+      assert.equal(cities[1].slug, "seattle-wa");
+    }));
+});

@@ -205,3 +205,34 @@ describe("cityService.getCityBySlug", () => {
     assert.equal(result.data.name, "Portland");
   });
 });
+
+describe("cityService.listCities — search by alias", () => {
+  const cities = [
+    makeCityDoc("san-luis-obispo-ca", { name: "San Luis Obispo", state: "CA" }),
+    makeCityDoc("santa-monica-ca", { name: "Santa Monica", state: "CA" }),
+    makeCityDoc("san-mateo-ca", { name: "San Mateo", state: "CA" }),
+    makeCityDoc("fresno-ca", { name: "Fresno", state: "CA" }),
+  ];
+  const stats = cities.map((c) => makeStatsSnap(c.id, { count: 0 }));
+  const metrics = cities.map((c) => makeMetricsSnap(c.id, {}));
+
+  it("rows carry their aliases, and q matches them", async () => {
+    const { listCities } = loadCityService(cities, stats, metrics);
+    const { cities: slo, meta } = await listCities({ q: "S.L.O." });
+    assert.deepEqual(slo.map((c) => c.id), ["san-luis-obispo-ca"]);
+    assert.ok(slo[0].aliases.includes("slo"));
+    assert.equal(meta.sort, "relevance");
+  });
+
+  it("an alias shared by several cities returns them all", async () => {
+    const { listCities } = loadCityService(cities, stats, metrics);
+    const { cities: sm } = await listCities({ q: "sm" });
+    assert.deepEqual(sm.map((c) => c.id).sort(), ["san-mateo-ca", "santa-monica-ca"]);
+  });
+
+  it("an explicit sort still applies to search results", async () => {
+    const { listCities } = loadCityService(cities, stats, metrics);
+    const { cities: san } = await listCities({ q: "san", sort: "name_asc" });
+    assert.deepEqual(san.map((c) => c.name), ["San Luis Obispo", "San Mateo", "Santa Monica"]);
+  });
+});

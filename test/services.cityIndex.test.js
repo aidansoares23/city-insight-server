@@ -33,7 +33,7 @@ describe("city index", () => {
     store = {
       cities: { b: { name: "Bravo" }, a: { name: "Alpha" } },
       city_stats: { a: { count: 2, livability: { score: 70 } } },
-      city_metrics: { a: { medianRent: 2000, population: "5000", walkIndex: 14.5, oceanMiles: 3.2, countyName: "Ventura County", comfortableDays: 220 }, b: { safetyScore: 6 } },
+      city_metrics: { a: { medianRent: 2000, medianIncome: 80000, medianHomeValue: 700000, population: "5000", walkIndex: 14.5, oceanMiles: 3.2, countyName: "Ventura County", comfortableDays: 220 }, b: { safetyScore: 6 } },
     };
     setMock("src/config/firebase.js", { db: fakeDb(store), admin: {} });
     idx = fresh("src/services/cityIndex.js");
@@ -50,6 +50,10 @@ describe("city index", () => {
     assert.equal(rows[0].countyName, "Ventura County");
     assert.equal(rows[0].comfortableDays, 220);
     assert.equal(rows[1].walkIndex, null);
+    assert.equal(rows[0].medianIncome, 80000);
+    assert.equal(rows[0].medianHomeValue, 700000);
+    assert.equal(rows[0].rentToIncome, 0.3, "a year of $2,000 rent is 30% of $80,000");
+    assert.equal(rows[1].rentToIncome, null);
     assert.equal(store.city_index.rows.rows.length, 2);
   });
 

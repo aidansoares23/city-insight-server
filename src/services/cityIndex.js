@@ -14,7 +14,14 @@ const { toNumOrNull } = require("../lib/numbers");
  * If the document is missing, the next list load rebuilds it.
  */
 const INDEX_REF = () => db.collection("city_index").doc("rows");
-const INDEX_VERSION = 2; // 2: City Match fields (walkIndex, oceanMiles, climate, county)
+const INDEX_VERSION = 3; // 2: City Match fields (walkIndex, oceanMiles, climate, county); 3: income, home value
+
+/** A year of median rent as a share of median household income (0.32 = 32%), or null. */
+function rentShareOfIncome(medianRent, medianIncome) {
+  const rent = toNumOrNull(medianRent);
+  const income = toNumOrNull(medianIncome);
+  return rent > 0 && income > 0 ? Math.round(((rent * 12) / income) * 1000) / 1000 : null;
+}
 
 /** One list row from a city's three documents. */
 function buildCityRow(id, cityDoc = {}, statsDoc = {}, metricsDoc = {}) {
@@ -33,6 +40,10 @@ function buildCityRow(id, cityDoc = {}, statsDoc = {}, metricsDoc = {}) {
     medianRent: metricsDoc?.medianRent ?? null,
     aqiValue: metricsDoc?.aqiValue ?? null,
     population: toNumOrNull(metricsDoc?.population),
+    // Census: household income and owner-occupied home value.
+    medianIncome: toNumOrNull(metricsDoc?.medianIncome),
+    medianHomeValue: toNumOrNull(metricsDoc?.medianHomeValue),
+    rentToIncome: rentShareOfIncome(metricsDoc?.medianRent, metricsDoc?.medianIncome),
     // What a place is like (City Match): from the public-data task.
     walkIndex: toNumOrNull(metricsDoc?.walkIndex),
     oceanMiles: toNumOrNull(metricsDoc?.oceanMiles),
@@ -128,4 +139,4 @@ async function refreshCityIndexRow(cityId) {
   }
 }
 
-module.exports = { buildCityRow, buildAllRows, rebuildCityIndex, lastRebuiltAt, readCityIndex, loadCityRows, refreshCityIndexRow };
+module.exports = { rentShareOfIncome, buildCityRow, buildAllRows, rebuildCityIndex, lastRebuiltAt, readCityIndex, loadCityRows, refreshCityIndexRow };

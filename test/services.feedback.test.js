@@ -58,4 +58,17 @@ describe("feedbackService.submitFeedback", () => {
     await assert.rejects(svc.submitFeedback({ message: "one too many" }), (e) => e.status === 429 && e.code === "FEEDBACK_BUSY");
     assert.equal(added.length, svc.MAX_PER_DAY);
   });
+
+  it("anonymous spam that hits the ceiling doesn't shut out signed-in senders", async () => {
+    for (let i = 0; i < svc.MAX_PER_DAY; i++) await svc.submitFeedback({ message: "spam spam" });
+    await assert.rejects(svc.submitFeedback({ message: "more spam" }), (e) => e.code === "FEEDBACK_BUSY");
+    await svc.submitFeedback({ message: "the map is broken", signedIn: true });
+    assert.equal(added.at(-1)[1].message, "the map is broken");
+  });
+
+  it("signed-in senders have their own, larger ceiling", async () => {
+    for (let i = 0; i < svc.MAX_SIGNED_IN_PER_DAY; i++) await svc.submitFeedback({ message: "hello there", signedIn: true });
+    await assert.rejects(svc.submitFeedback({ message: "one too many", signedIn: true }), (e) => e.code === "FEEDBACK_BUSY");
+    assert.ok(svc.MAX_SIGNED_IN_PER_DAY > svc.MAX_PER_DAY);
+  });
 });

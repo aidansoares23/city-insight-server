@@ -281,16 +281,18 @@ test("DELETE /api/me deletes account with dev auth", async () => {
 });
 
 test("DELETE /api/me requires auth — no header returns 401", async () => {
-  const { response } = await requestJson("/api/me", { method: "DELETE" });
+  // CSRF header sent so this reaches the session check (dev bypass falls back to it without x-dev-user).
+  const { response } = await requestJson("/api/me", { method: "DELETE", headers: { "X-Requested-With": "XMLHttpRequest" } });
   assert.equal(response.status, 401);
 });
 
 test("POST /api/cities/:slug/reviews with no auth returns 401", async () => {
-  // No x-dev-user and no X-Requested-With — unauthenticated request should be rejected with 401.
+  // No x-dev-user and no session cookie: rejected with 401.
   const { response } = await requestJson(
     "/api/cities/san-francisco-ca/reviews",
     {
       method: "POST",
+      headers: { "X-Requested-With": "XMLHttpRequest" },
       body: {
         ratings: { safety: 7, affordability: 4, walkability: 5, cleanliness: 6, overall: 6 },
       },
