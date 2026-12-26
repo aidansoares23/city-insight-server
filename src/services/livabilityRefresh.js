@@ -1,3 +1,4 @@
+const { isDeepStrictEqual } = require("node:util");
 const { db } = require("../config/firebase");
 const { updatedTimestamp } = require("../lib/timestamps");
 const {
@@ -12,18 +13,22 @@ const { invalidateCityListCache, invalidateCityDetailsCache } = require("./cityS
 const { rebuildCityIndex } = require("./cityIndex");
 const { flushRun } = require("../lib/history");
 
-/** Livability is scored against dataset-wide ranges; refresh them at most this often. */
-const REFRESH_EVERY_MS = 24 * 60 * 60 * 1000;
 const BATCH_SIZE = 20;
 
 const normsRef = () => db.collection("livability_config").doc("norms");
+
+/** One document per city from `collection`, in `cityIds` order (getAll rejects an empty list). */
+async function readPerCity(collection, cityIds) {
+  if (!cityIds.length) return [];
+  return db.getAll(...cityIds.map((id) => db.collection(collection).doc(id)));
+}
 
 /** Reads every city's stats + metrics and computes fresh min/max ranges. */
 async function computeCurrentNorms() {
   const cityIds = (await db.collection("cities").get()).docs.map((d) => d.id);
   const [statsSnaps, metricsSnaps] = await Promise.all([
-    Promise.all(cityIds.map((id) => db.collection("city_stats").doc(id).get())),
-    Promise.all(cityIds.map((id) => db.collection("city_metrics").doc(id).get())),
+    readPerCity("city_stats", cityIds),
+    readPerCity("city_metrics", cityIds),
   ]);
   const cityData = cityIds.map((id, i) => {
     const statsDoc = statsSnaps[i].exists ? statsSnaps[i].data() || {} : {};
@@ -34,11 +39,14 @@ async function computeCurrentNorms() {
       count,
       averages: computeAverages(count, sums),
       metrics: normalizeFlatCityMetrics(id, metricsDoc),
-      currentScore: statsDoc.livability?.score ?? null,
+      stored: statsDoc.livability ?? null,
     };
   });
   return { cityIds, cityData, norms: computeLivabilityNorms(cityData) };
 }
+
+/** A city's livability from data already read, against `norms`. */
+const scoreOf = ({ averages, metrics, count }, norms) => computeLivability({ averages, metrics, norms, count });
 
 /**
  * What a full refresh would do, without writing anything: each city's current
@@ -49,68 +57,43 @@ async function previewAllLivability() {
   const { cityData, norms } = await computeCurrentNorms();
   const cities = cityData.map((d) => ({
     cityId: d.id,
-    before: d.currentScore,
-    after: computeLivability({ averages: d.averages, metrics: d.metrics, norms, count: d.count }).score ?? null,
+    before: d.stored?.score ?? null,
+    after: scoreOf(d, norms).score ?? null,
   }));
   return { norms, cities };
 }
 
 /**
  * Recomputes the ranges from today's data, stores them in `livability_config/norms`
- * (where review writes read them), then rescores every city against them.
+ * (where review writes read them), then saves the cities whose livability changed
+ * (score or any part). Run after a data sync. Reviews don't need it: they rescore
+ * their own city, and scores use fixed scales, so no other city's score moves.
+ * `onCity` is called for every city, changed or not.
  * @param {{ onCity?: (cityId: string, livability: object) => void }} [options]
  * @returns {Promise<{ norms: object, cityIds: string[] }>}
  */
 async function refreshAllLivability({ onCity } = {}) {
-  const { cityIds, norms } = await computeCurrentNorms();
+  const { cityIds, cityData, norms } = await computeCurrentNorms();
   await normsRef().set({ version: "v6", ...norms, ...updatedTimestamp() });
 
-  for (let i = 0; i < cityIds.length; i += BATCH_SIZE) {
-    const batch = cityIds.slice(i, i + BATCH_SIZE);
-    const results = await Promise.all(batch.map((id) => recomputeCityLivabilityWithNorms(id, norms)));
-    if (onCity) batch.forEach((id, j) => onCity(id, results[j]));
+  for (let i = 0; i < cityData.length; i += BATCH_SIZE) {
+    const batch = cityData.slice(i, i + BATCH_SIZE);
+    const results = await Promise.all(
+      batch.map((d) => {
+        const next = scoreOf(d, norms);
+        // A changed city is re-read in a transaction, in case a review landed since.
+        return isDeepStrictEqual(next, d.stored) ? next : recomputeCityLivabilityWithNorms(d.id, norms);
+      }),
+    );
+    if (onCity) batch.forEach((d, j) => onCity(d.id, results[j]));
   }
 
   await flushRun("livability recompute");
+  // Even with no score changed: the index also carries the metrics a sync just wrote.
   await rebuildCityIndex();
   invalidateCityListCache();
   cityIds.forEach((id) => invalidateCityDetailsCache(id));
   return { norms, cityIds };
-}
-
-/** Milliseconds since the stored ranges were written, or Infinity if never/unknown. */
-function normsAgeMs(normsDoc, now) {
-  const updatedAt = normsDoc?.updatedAt;
-  const ms = typeof updatedAt?.toMillis === "function" ? updatedAt.toMillis() : NaN;
-  return Number.isFinite(ms) ? now - ms : Infinity;
-}
-
-let running = null;
-
-/**
- * Refreshes livability in the background when the stored ranges are over a day old.
- * Reviews are the only thing that moves the ranges between data syncs (which run
- * `ci livability --all` themselves), so review writes call this after they commit.
- * Never throws and never blocks the caller; one refresh at a time per process.
- * @returns {Promise<boolean>} whether a refresh ran (for tests)
- */
-function maybeRefreshLivability({ now = Date.now() } = {}) {
-  if (running) return running.then(() => false);
-  running = (async () => {
-    try {
-      const snap = await normsRef().get();
-      if (normsAgeMs(snap.exists ? snap.data() : null, now) < REFRESH_EVERY_MS) return false;
-      const { cityIds } = await refreshAllLivability();
-      console.log(`[livability] daily refresh: rescored ${cityIds.length} cities`);
-      return true;
-    } catch (err) {
-      console.error("[livability] daily refresh failed:", err.message);
-      return false;
-    } finally {
-      running = null;
-    }
-  })();
-  return running;
 }
 
 /** The stored ranges, for clients that show how scores are made. */
@@ -138,7 +121,5 @@ async function getLivabilityNorms() {
 module.exports = {
   refreshAllLivability,
   previewAllLivability,
-  maybeRefreshLivability,
   getLivabilityNorms,
-  normsAgeMs,
 };

@@ -38,7 +38,7 @@ Related docs: [`docs/SECURITY.md`](docs/SECURITY.md) (what's protected and how),
 - **City summaries** — AI-generated 3–4 sentence city snapshots that describe the city in words (bands such as "among the safest"), not exact numbers. Cached; rewritten at once when a review is removed or hidden, otherwise at most every 14 days and only after 5 new reviews, the review count doubling, or the city moving band on something the summary describes. Resident comments go into the prompt fenced as quoted data
 - **Attractions** — per-city "things to do" data (restaurants, attractions, outdoors, nightlife) sourced from the OpenStreetMap Overpass API; synced via the `attractions` CLI task
 - **Auth** — Google sign-in issues a signed JWT (HS256, pinned on verify) in an `httpOnly`, `SameSite=Lax` session cookie; no tokens in localStorage. Sessions can be revoked server-side: "sign out everywhere", suspension and account deletion end existing cookies
-- **Data pipelines** — admin CLI syncs Census ACS metrics (population, rent, income), fetches crime data from the FBI Crime Data Explorer API into safety scores, syncs air quality data from OpenAQ, loads committed public data (NOAA climate normals, EPA walkability, miles to the ocean, county), and recomputes livability across all cities (v6: reviews, safety, affordability, air, climate); the server also refreshes livability ranges daily after review writes
+- **Data pipelines** — admin CLI syncs Census ACS metrics (population, rent, income), fetches crime data from the FBI Crime Data Explorer API into safety scores, syncs air quality data from OpenAQ, loads committed public data (NOAA climate normals, EPA walkability, miles to the ocean, county), and recomputes livability across all cities (v6: reviews, safety, affordability, air, climate)
 - **Admin** — `/api/admin` for allowlisted accounts (`ADMIN_EMAILS`): site overview with AI spend and data freshness, review moderation (reports, hide/restore/delete), dry-run-first data tools, and user management (Ask quota reset, suspension)
 - **Rate limiting and CSRF** — per-IP rate limits on all routes and auth endpoints; a transactional per-user daily Ask quota; CSRF-lite via `X-Requested-With` header on state-changing requests
 - **Request ids** — every response carries `X-Request-Id`; error bodies include it as `requestId`, and it is on the request's log line and its `error_logs` record
@@ -104,7 +104,7 @@ src/
 │   ├── cityService.js      # City list/search/sort, details, attractions
 │   ├── cityStats.js        # Aggregation math, livability formulas (v0 fallback, v1–v6), norms
 │   ├── feedbackService.js  # Send feedback: validation, 200/day site-wide ceiling
-│   ├── livabilityRefresh.js # Recompute ranges + rescore every city; daily refresh; norms read
+│   ├── livabilityRefresh.js # Recompute ranges + save the cities whose score changed; norms read
 │   ├── meService.js        # Profile, review history, favorites, account deletion
 │   ├── reactionService.js  # Review reactions
 │   ├── reviewListCache.js  # First page of each city's reviews, cleared by writes in this process
@@ -159,7 +159,7 @@ test/                       # Node built-in test runner; Firestore/Anthropic moc
 | `city_attractions`              | slug                                     | Things-to-do data per city: attractions, restaurants, outdoors, nightlife; written by `attractions` task       |
 | `city_summaries`                | slug                                     | Cached AI city snapshots with what they were written from (review count, bands) and the previous version; see "City summaries" above for when they're rewritten |
 | `city_index`                    | `rows`                                   | Every city's list row in one document, so the city list costs 1 read. Rebuilt when it's missing or its version changes (about 321 reads) |
-| `livability_config`             | `norms`                                  | Dataset-wide min/max per signal (reviewOverall, safetyScore, medianRent, rentToIncome, aqiValue) plus `reviewPrior` (site-wide mean rating); written by `livability --all` and the server's daily refresh, read by every review transaction |
+| `livability_config`             | `norms`                                  | Dataset-wide min/max per signal (reviewOverall, safetyScore, medianRent, rentToIncome, aqiValue) plus `reviewPrior` (site-wide mean rating); written by `livability --all` and the admin recalculation, read by every review transaction |
 | `hidden_reviews`                | review id                                | Reviews an admin hid: off the site and out of the stats, restorable. Deleted with the author's account |
 | `admin_actions`                 | auto                                     | Audit log of every admin change (who, what, when)                                                              |
 | `settings`                      | `ai`                                     | Admin AI switches: `ask`, `summaries` (booleans; missing = on)                                                 |
@@ -376,7 +376,7 @@ Uses Node.js's built-in test runner — no external framework needed. All Firest
 
 About 350 tests in `test/` (run `npm test` for the current count). `test/helpers.js` holds the two helpers every suite uses: `setMock` (put a fake module in `require.cache`) and `fresh` (re-require a module so it picks up the fakes). What they cover:
 
-- **Scoring and data:** aggregation math, livability v0/v1/v3, norms, review shrinkage, rent-to-income, safety formula, Census parsing, metrics writes, the full and daily livability refresh.
+- **Scoring and data:** aggregation math, livability v0/v1/v3, norms, review shrinkage, rent-to-income, safety formula, Census parsing, metrics writes, the full livability refresh.
 - **Reviews:** validation and deterministic ids, the write path end to end against an in-memory Firestore (create, edit, delete keep `city_stats` exact; reactions go with a deleted review), cursors, reactions.
 - **Auth and security:** JWT validation and the HS256 pin, CSRF, session revocation (including cache races), suspension (survives account deletion), login, sign out everywhere, account deletion, `/api/me` field allowlist, request ids, id and limit validation, error formatting, client IP behind the proxies, the Render production guard.
 - **AI:** Ask streaming, session ownership, past chats, ranking intent, the tool loop, refusals, the transactional quota, city summaries (caching, comment fencing, link stripping).
@@ -724,7 +724,7 @@ The endpoint runs an agentic tool-use loop on `claude-haiku-5-5` (override with 
 
 Requires `ANTHROPIC_API_KEY`. Returns `503 AI_DISABLED` when Ask is switched off (admin switch or `AI_ENABLED=false`), and `503 AI_UNAVAILABLE` for any upstream model error (so a bad key never looks like an expired session).
 
-Rate limit: **20 req / 15 min per IP** plus **50 questions a day per user**.
+Rate limit: **20 req / 15 min per IP** (`GET /api/ai/status` doesn't count) plus **50 questions a day per user**.
 
 Every question is logged to `ai_logs` (with the asker's `userId` and token usage), and every model call, Ask or city summary, adds its tokens and estimated cost to `ai_usage_daily`, shown on the admin overview.
 
@@ -829,7 +829,7 @@ node src/scripts/ci.js livability --all
 node src/scripts/ci.js livability --city "portland-or"
 ```
 
-`--all` also recomputes the dataset-wide norms stored in `livability_config/norms`. Run this after any data sync (metrics, safety, air quality) or when cities are added. Between syncs the server keeps the norms current itself: after a review is saved or deleted, if the norms are over a day old it reruns the same refresh in the background (`services/livabilityRefresh.js`).
+`--all` also recomputes the dataset-wide norms stored in `livability_config/norms`. Run this after any data sync (metrics, safety, air quality) or when cities are added. Only cities whose livability changed are written. Reviews don't need it: each one rescores its own city, and scores use fixed scales, so other cities don't move. The one stored norm scoring reads is the median AQI, used for cities with no air reading, so after re-syncing a single city's air quality in Admin, run a full recalculation to update it.
 
 ---
 

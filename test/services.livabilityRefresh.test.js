@@ -2,16 +2,11 @@ const { describe, it, beforeEach } = require("node:test");
 const assert = require("node:assert/strict");
 const { setMock } = require("./helpers");
 
-const DAY = 24 * 60 * 60 * 1000;
-const NOW = Date.UTC(2026, 11, 8);
-
-// In-memory Firestore: two cities, stored norms with a settable age.
+// In-memory Firestore: two cities.
 let store;
 let writes;
-let failReads;
 const doc = (col, id) => ({
   async get() {
-    if (failReads) throw new Error("firestore down");
     const data = store[col]?.[id];
     return { exists: data != null, data: () => data };
   },
@@ -19,6 +14,10 @@ const doc = (col, id) => ({
 });
 setMock("src/config/firebase.js", {
   db: {
+    async getAll(...refs) {
+      assert.ok(refs.length, "Firestore rejects an empty getAll");
+      return Promise.all(refs.map((r) => r.get()));
+    },
     collection: (col) => ({
       doc: (id) => doc(col, id),
       async get() { return { docs: Object.keys(store[col] || {}).map((id) => ({ id })) }; },
@@ -27,9 +26,10 @@ setMock("src/config/firebase.js", {
   admin: {},
 });
 setMock("src/lib/timestamps.js", { updatedTimestamp: () => ({ updatedAt: "server-ts" }) });
+const realStats = require("../src/services/cityStats");
 const rescored = [];
 setMock("src/services/cityStats.js", {
-  ...require("../src/services/cityStats"),
+  ...realStats,
   async recomputeCityLivabilityWithNorms(id) { rescored.push(id); return { version: "v1", score: 50 }; },
 });
 let indexRebuilds = 0;
@@ -40,12 +40,19 @@ setMock("src/services/cityService.js", {
   invalidateCityDetailsCache() {},
 });
 
-const { maybeRefreshLivability, normsAgeMs, refreshAllLivability } = require("../src/services/livabilityRefresh");
+const { refreshAllLivability, previewAllLivability } = require("../src/services/livabilityRefresh");
 
-const normsUpdated = (ageMs) => ({ updatedAt: { toMillis: () => NOW - ageMs } });
+/** What the formula gives a city now, i.e. what an up-to-date city_stats doc holds. */
+function currentLivability(id) {
+  const { count, sums } = realStats.computeAveragesFromStats(store.city_stats[id]);
+  return realStats.computeLivability({
+    averages: realStats.computeAverages(count, sums),
+    metrics: realStats.normalizeFlatCityMetrics(id, store.city_metrics[id]),
+    count,
+  });
+}
 
 beforeEach(() => {
-  failReads = false;
   writes = [];
   rescored.length = 0;
   invalidated = 0;
@@ -57,26 +64,12 @@ beforeEach(() => {
       "b-ca": { count: 2, sums: { overall: 14 } },
     },
     city_metrics: { "a-ca": { medianRent: 1500 }, "b-ca": { medianRent: 2500 } },
-    livability_config: { norms: normsUpdated(2 * DAY) },
   };
 });
 
 describe("livability refresh", () => {
-  it("normsAgeMs: unknown or missing timestamps count as infinitely old", () => {
-    assert.equal(normsAgeMs(null, NOW), Infinity);
-    assert.equal(normsAgeMs({ updatedAt: "server-ts" }, NOW), Infinity);
-    assert.equal(normsAgeMs(normsUpdated(5000), NOW), 5000);
-  });
-
-  it("skips when the ranges are under a day old", async () => {
-    store.livability_config.norms = normsUpdated(DAY - 60_000);
-    assert.equal(await maybeRefreshLivability({ now: NOW }), false);
-    assert.equal(writes.length, 0);
-    assert.equal(rescored.length, 0);
-  });
-
-  it("refreshes stale ranges from current data and rescores every city", async () => {
-    assert.equal(await maybeRefreshLivability({ now: NOW }), true);
+  it("stores fresh ranges and rescores cities that have no score yet", async () => {
+    await refreshAllLivability();
     const [[col, id, norms]] = writes;
     assert.deepEqual([col, id], ["livability_config", "norms"]);
     // Averages 5 and 7 (2 reviews each) shrink toward the site mean 6 with weight 5: 40/7 and 44/7.
@@ -86,32 +79,40 @@ describe("livability refresh", () => {
     assert.deepEqual(norms.medianRent, { min: 1500, max: 2500, count: 2 });
     assert.deepEqual(rescored.sort(), ["a-ca", "b-ca"]);
     assert.equal(invalidated, 1);
-    assert.equal(indexRebuilds, 1, "the city index is rebuilt after a full rescore");
+    assert.equal(indexRebuilds, 1);
   });
 
-  it("runs one refresh at a time", async () => {
-    const [first, second] = await Promise.all([
-      maybeRefreshLivability({ now: NOW }),
-      maybeRefreshLivability({ now: NOW }),
+  it("leaves unchanged cities alone, but still reports them and rebuilds the index", async () => {
+    for (const id of ["a-ca", "b-ca"]) store.city_stats[id].livability = currentLivability(id);
+    const seen = {};
+    const { cityIds } = await refreshAllLivability({ onCity: (id, result) => { seen[id] = result; } });
+    assert.deepEqual(rescored, []);
+    assert.deepEqual(cityIds, ["a-ca", "b-ca"]);
+    assert.deepEqual(seen, { "a-ca": currentLivability("a-ca"), "b-ca": currentLivability("b-ca") });
+    assert.equal(indexRebuilds, 1, "the index also carries metrics a sync just wrote");
+    assert.equal(invalidated, 1);
+  });
+
+  it("rescores a city when only a part changed, not the rounded score", async () => {
+    for (const id of ["a-ca", "b-ca"]) store.city_stats[id].livability = currentLivability(id);
+    const stored = store.city_stats["b-ca"].livability;
+    stored.parts = { ...stored.parts, affordability: stored.parts.affordability + 0.1 };
+    await refreshAllLivability();
+    assert.deepEqual(rescored, ["b-ca"]);
+  });
+
+  it("works with no cities", async () => {
+    store.cities = {};
+    assert.deepEqual((await refreshAllLivability()).cityIds, []);
+  });
+
+  it("previewAllLivability writes nothing and shows before and after", async () => {
+    store.city_stats["a-ca"].livability = { version: "v7", score: 1 };
+    const { cities } = await previewAllLivability();
+    assert.deepEqual(cities, [
+      { cityId: "a-ca", before: 1, after: currentLivability("a-ca").score },
+      { cityId: "b-ca", before: null, after: currentLivability("b-ca").score },
     ]);
-    assert.deepEqual([first, second], [true, false]);
-    assert.equal(rescored.length, 2);
-  });
-
-  it("never throws: a failure is logged and reported as no refresh", async () => {
-    failReads = true;
-    const original = console.error;
-    console.error = () => {};
-    try {
-      assert.equal(await maybeRefreshLivability({ now: NOW }), false);
-    } finally {
-      console.error = original;
-    }
-  });
-
-  it("refreshAllLivability reports each city", async () => {
-    const seen = [];
-    await refreshAllLivability({ onCity: (id) => seen.push(id) });
-    assert.deepEqual(seen.sort(), ["a-ca", "b-ca"]);
+    assert.equal(writes.length, 0);
   });
 });
