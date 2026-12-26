@@ -402,7 +402,7 @@ You get one person's situation and a list of candidate cities the site already p
 How to work:
 1. Use getLocalKnowledge and aggregateReviews on the strongest candidates to learn what living there is like. Use getThingsToDo, getWeatherByMonth or driveTimes when their interests or situation call for it. Keep it to a few rounds of tool calls.
 2. Choose only from the candidates, by slug. Prefer variety when two picks are near-identical.
-3. "why" should connect the city to this person (their priorities, household, commute, interests). "tradeoffs" should name the real downside for them. Don't write numbers in either: the site shows the numbers next to your words.
+3. "why" should connect the city to this person (their priorities, household, commute, interests). "tradeoffs" should name the real downside for them. Don't write numbers in either, or in the summary: the site shows the numbers next to your words. That includes household size: say "your family" or "your household", never "a family of four".
 4. localQuote must be copied word for word from a local's answer or a resident comment in your tool results. If nothing fits, leave it out.
 5. askLocals: one specific question this person should ask locals in that city.
 6. checklist: 6–10 concrete steps for this person's move (renting vs buying, kids and schools, commute, timing).
@@ -418,7 +418,8 @@ function plannerMessage(intake, candidates, { rows, today }) {
     maxCommuteMinutes: intake.maxCommuteMin,
     housing: intake.housing,
     monthlyHousingBudget: intake.monthlyBudget,
-    household: intake.household,
+    // The total is spelled out: given only adults and kids, the model miscounts.
+    household: { ...intake.household, totalPeople: intake.household.adults + intake.household.kids },
     priorities: intake.priorities.length ? intake.priorities : DEFAULT_PRIORITIES,
     interests: intake.interests,
     dealbreakers: intake.dealbreakers,
