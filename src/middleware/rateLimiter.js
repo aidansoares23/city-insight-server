@@ -44,13 +44,14 @@ function clientIp(req) {
   return req.ip || "unknown";
 }
 
-/** Builds a per-visitor limiter; `max: 0` disables it in tests. */
-function perIpLimiter(max) {
+/** Builds a per-visitor limiter; `max: 0` disables it in tests. Requests `skip` matches don't count. */
+function perIpLimiter(max, { skip } = {}) {
   return rateLimit({
     windowMs: FIFTEEN_MIN,
     max: NODE_ENV === "test" ? 0 : max,
     standardHeaders: "draft-7",
     legacyHeaders: false,
+    ...(skip ? { skip } : {}),
     // ipKeyGenerator groups IPv6 addresses by /56 so one host can't rotate through its range.
     keyGenerator: (req) => ipKeyGenerator(clientIp(req)),
     handler,
@@ -66,8 +67,15 @@ const authLimiter = perIpLimiter(20);
 // Feedback is a public write: a handful per visitor is plenty.
 const feedbackLimiter = perIpLimiter(5);
 
+/**
+ * GET /api/ai/status, which every page load makes to see which AI features are on. It
+ * never calls a model, so it only counts toward the general limit. (Paths here are
+ * relative to the /api/ai mount.)
+ */
+const isAiStatusCheck = (req) => req.method === "GET" && /^\/status\/?$/i.test(req.path);
+
 // Each AI query can trigger up to 8 Anthropic calls.
-const aiLimiter = perIpLimiter(20);
+const aiLimiter = perIpLimiter(20, { skip: isAiStatusCheck });
 
 // City summaries can trigger a paid AI generation on a cache miss.
 const summaryLimiter = perIpLimiter(60);
