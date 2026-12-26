@@ -73,7 +73,6 @@ beforeEach(() => {
   });
   setMock("src/lib/timestamps.js", { updatedTimestamp: () => ({}), serverTimestamps: () => ({}) });
   setMock("src/services/cityService.js", { invalidateCityListCache() {}, invalidateCityDetailsCache() {} });
-  setMock("src/services/livabilityRefresh.js", { maybeRefreshLivability() {} });
   fresh("src/services/cityStats.js");
   fresh("src/services/reportService.js");
   svc = fresh("src/services/reviewService.js");
