@@ -529,9 +529,9 @@ Returns empty arrays if the `attractions` sync has not yet run for the city. Cac
 {
   "norms": {
     "reviewOverall": { "min": 6, "max": 6, "count": 4 },
-    "safetyScore":   { "min": 0, "max": 9.2, "count": 107 },
-    "medianRent":    { "min": 1323, "max": 3146, "count": 107 },
-    "rentToIncome":  { "min": 0.196, "max": 0.343, "count": 107 },
+    "safetyScore":   { "min": 0, "max": 9.2, "count": 108 },
+    "medianRent":    { "min": 1323, "max": 3146, "count": 108 },
+    "rentToIncome":  { "min": 0.196, "max": 0.343, "count": 108 },
     "aqiValue":      { "min": 6, "max": 71, "count": 103 },
     "reviewPrior":   { "mean": 6, "weight": 5 },
     "updatedAt": "2026-12-08T18:02:11.000Z"
@@ -734,6 +734,8 @@ Every question is logged to `ai_logs` (with the asker's `userId` and token usage
 
 ## Admin CLI
 
+For everyday jobs (adding a city, fixing a number, refreshing data), follow [docs/CITY_MAINTENANCE.md](docs/CITY_MAINTENANCE.md), which maps plain requests to these commands.
+
 Manages cities, data pipelines, and score recomputation. Never writes to production unless your `FIREBASE_SERVICE_ACCOUNT_PATH` points there.
 
 ```bash
@@ -887,7 +889,7 @@ node src/scripts/ci.js weekly-refresh
 ```
 
 - A step that can't reach its source for some cities doesn't stop the rest; the failures are listed at the end and the command exits non-zero. "No data" (no air monitor nearby, no FBI agency for the city) keeps the previous value and isn't a failure.
-- Cost on the free Firestore quota (estimated, 107 cities): a few thousand reads and about a thousand writes, well inside the daily 50k / 20k.
+- Cost on the free Firestore quota (estimated, every city): a few thousand reads and about a thousand writes, well inside the daily 50k / 20k.
 - The live server caches city data for up to 6 hours (and Vercel's CDN for up to an hour). After a run, press **Reload data** on the admin Data page (`POST /api/admin/data/reload`) so the server drops its copy; the CDN copy expires within the hour.
 
 ---
